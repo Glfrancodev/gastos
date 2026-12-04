@@ -1,0 +1,42 @@
+# --- Gradle / Android ---
+.gradle/
+build/
+**/build/
+local.properties
+captures/
+*.apk
+*.aab
+*.ap_
+output-metadata.json
+
+# --- IDE ---
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# --- Kotlin ---
+.kotlin/
+
+# --- Secretos: nunca se suben ---
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.p12
+*.pem
+.env
+.env.*
+# Excepción a propósito: la keystore de debug no es secreta (plan, sección 4).
+!app/debug.keystore
+
+# --- Datos reales (capturas, audios, comprobantes, etiquetas): nunca se suben ---
+samples/
+
+# --- Sistema ---
+.DS_Store
+Thumbs.db
+
+# --- Logs y temporales ---
+*.log
+*.tmp

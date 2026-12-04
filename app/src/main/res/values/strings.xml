@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gastos</string>
+    <string name="home_title">Gastos</string>
+    <string name="home_subtitle">Pronto vas a poder anotar tus gastos con un toque y tu voz.</string>
+</resources>

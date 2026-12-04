@@ -1,0 +1,43 @@
+# Configuración de detekt: se suma a la configuración por defecto (buildUponDefaultConfig).
+# Solo se anotan las diferencias, con su motivo.
+
+naming:
+  FunctionNaming:
+    # Los @Composable se nombran en PascalCase.
+    ignoreAnnotated: ['Composable']
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    # Nada de `!!` en producción (plan, sección 4). En tests se tolera.
+    active: true
+    excludes: ['**/test/**']
+
+coroutines:
+  GlobalCoroutineUsage:
+    # Nada de GlobalScope (plan, sección 4).
+    active: true
+
+style:
+  ReturnCount:
+    # Los "return" tempranos de validación (cláusulas de guarda) hacen el código más claro.
+    max: 3
+  UnusedPrivateMember:
+    # Las @Preview son privadas y solo las usa el IDE.
+    ignoreAnnotated: ['Preview']
+  MagicNumber:
+    # Las @Preview usan datos de ejemplo.
+    ignoreAnnotated: ['Preview']
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    excludes: ['**/test/**', '**/ui/theme/**']
+
+complexity:
+  LongParameterList:
+    # Los @Composable suelen recibir muchos parámetros (estado + callbacks + modifier).
+    ignoreAnnotated: ['Composable']
+
+Compose:
+  ModifierMissing:
+    active: true
+  ViewModelForwarding:
+    active: true

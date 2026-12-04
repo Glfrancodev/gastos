@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    labels: [chore]
+    commit-message:
+      prefix: build
+    groups:
+      menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Desde la v6, la caché de gradle/actions es un componente propietario
+      # (https://blog.gradle.org/github-actions-for-gradle-v6). Nos quedamos en la v5 (MIT).
+      - dependency-name: gradle/actions
+        update-types: [version-update:semver-major]
+    labels: [ci]
+    commit-message:
+      prefix: ci

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nombre distinto en debug: la versión de prueba convive con la instalada desde Releases. -->
+    <string name="app_name">Gastos (debug)</string>
+</resources>

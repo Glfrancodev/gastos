@@ -1,0 +1,15 @@
+# Categorías de las notas de versión generadas automáticamente (según las etiquetas de los PRs).
+changelog:
+  exclude:
+    labels: [ignorar-en-notas]
+  categories:
+    - title: ✨ Funcionalidades
+      labels: [feat]
+    - title: 🐛 Correcciones
+      labels: [fix]
+    - title: 📚 Documentación
+      labels: [docs]
+    - title: 🔧 Mantenimiento
+      labels: [chore, ci, build, refactor, test]
+    - title: Otros cambios
+      labels: ['*']

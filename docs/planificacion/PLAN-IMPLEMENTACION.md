@@ -1,0 +1,1019 @@
+# Plan de implementación — Gastos
+
+> **Proyecto:** app Android que registra gastos con un botón flotante (un toque → captura + audio) y después los procesa con IA para mostrar en qué se va la plata.
+> **Licencia:** ninguna: todos los derechos reservados (decisión del autor, 2026-12-04).
+> **Distribución:** APK firmado en GitHub Releases, instalado a mano. Sin Play Store.
+> **Documentos relacionados:** [INVESTIGACION-INICIAL.md](INVESTIGACION-INICIAL.md) · [ADRs](../adr/README.md) · [Mapa del código](../MAPA-DEL-CODIGO.md) · [Pruebas manuales](../PRUEBAS-MANUALES.md)
+> **Fecha:** 2026-12-04 · **Estado:** aprobado (2026-12-04), en curso · **Revisión cruzada:** Gemini 4 Neon (2026-12-04)
+
+## Índice
+
+0. [Principios](#0-principios)
+1. [Mapa de fases y versiones](#1-mapa-de-fases-y-versiones)
+2. [Stack tecnológico](#2-stack-tecnológico)
+3. [Arquitectura](#3-arquitectura)
+4. [Estándares de código](#4-estándares-de-código)
+5. [Flujo de trabajo con Git y GitHub](#5-flujo-de-trabajo-con-git-y-github)
+6. [CI/CD](#6-cicd)
+7. [Estrategia de pruebas](#7-estrategia-de-pruebas)
+8. [Documentación](#8-documentación)
+9. [Roles: qué hace el agente y qué hacés vos](#9-roles-qué-hace-el-agente-y-qué-hacés-vos)
+10. [Fases del MVP (F0–F5)](#10-fases-del-mvp-f0f5)
+11. [Funcionalidades extra (E1–E6)](#11-funcionalidades-extra-e1e6)
+12. [Backlog de ideas](#12-backlog-de-ideas-sin-compromiso)
+13. [Riesgos y mitigaciones](#13-riesgos-y-mitigaciones)
+14. [Fuentes](#14-fuentes)
+15. [Historial de cambios](#historial-de-cambios)
+
+---
+
+## 0. Principios
+
+1. **El gesto es sagrado.** Tocar el botón y hablar tiene que andar siempre, aunque falle la captura, la red o la IA. Primero se guarda; después se procesa. Solo "Cancelar" descarta.
+2. **Primero el riesgo, después el producto.** La F1 valida en un celular real que el botón y la captura funcionan con las bancas. Si no funcionan, se ajusta el plan antes de construir encima.
+3. **Las capturas se juntan desde temprano.** La usuaria principal empieza a usar la app en la F3, antes de que exista el procesamiento. Sus capturas quedan guardadas y la F4 las procesa todas.
+4. **Lo determinístico no va a la IA.** El medio de pago (QR o efectivo), la banca, la fecha por defecto y la moneda (Bs) los decide la app. La IA solo interpreta texto y voz.
+5. **Profesional sin sobre-ingeniería (YAGNI).** Un solo módulo Gradle, sin framework de inyección de dependencias, sin servidor y sin librerías de gráficos.
+6. **Nada llega a `main` sin un PR con CI en verde.** La única excepción es el commit inicial del setup.
+7. **Cada decisión importante queda en un ADR corto** y en la tabla de decisiones de AGENTS.md.
+8. **Cada parte verifica lo que puede.** El agente verifica con tests y CI. Vos verificás en el celular lo que no corre en CI: accesibilidad, bancas, micrófono y HiOS.
+9. **Cada versión es un corte que se puede mostrar:** algo que se instala y se ve funcionar.
+10. **Desde que la usuaria principal instala la app, sus datos no se pierden:**
+    - Migraciones de base de datos con tests.
+    - La firma es siempre la misma.
+    - Cada versión se prueba primero instalada encima de la anterior en tu A32.
+
+---
+
+## 1. Mapa de fases y versiones
+
+| Fase | Nombre | Qué se puede ver al terminarla | Versión | Estado |
+|---|---|---|---|---|
+| F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | 🔄 en curso |
+| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ⬜ pendiente |
+| F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ⬜ pendiente |
+| F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
+| F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
+
+| Extra | Nombre | Versión | Estado |
+|---|---|---|---|
+| E1 | Resumen semanal con IA | `v1.1.0` | ⬜ pendiente |
+| E2 | Recordatorio nocturno de efectivo | `v1.2.0` | ⬜ pendiente |
+| E3 | Exportar a CSV | `v1.3.0` | ⬜ pendiente |
+| E4 | Proxy para la API key (**obligatorio antes de publicar para terceros**) | `v1.4.0` | ⬜ pendiente |
+| E5 | Reglas por banca (sin IA para comprobantes conocidos) | `v1.5.0` | ⬜ pendiente |
+| E6 | Transcripción local | `v1.6.0` | ⬜ pendiente |
+
+El orden de los extras se decide al terminar el MVP.
+
+---
+
+## 2. Stack tecnológico
+
+### Base (MVP)
+
+| Área | Tecnología | Notas |
+|---|---|---|
+| Lenguaje y build | Kotlin, Gradle (wrapper), Android Gradle Plugin, catálogo de versiones | **Combinación ya probada en este VPS (proyecto Karaoke):** AGP 9.5.2, Kotlin 2.4.21, Gradle 9.9.2, JDK 17, Compose BOM 2026.11.01. Se parte de ahí y se sube solo a estables compatibles con JDK 17 |
+| SDK | `minSdk 30` (Android 11, requisito de `takeScreenshot`); `compileSdk 37` (minor 2) y `targetSdk 37` | Igual que Karaoke. Tu A32 es Android 13; el Tecno, 13 o 14 (a confirmar en F3) |
+| UI | Jetpack Compose + Material 3 + Navigation Compose | Ver "Navegación" en la sección 3 |
+| Concurrencia | Coroutines + Flow | |
+| Captura | `AccessibilityService`: superposición `TYPE_ACCESSIBILITY_OVERLAY`, `takeScreenshot`, `getWindows()` y lectura de texto | Ver ADR 0002. Plan B: compartir comprobante (sección 3) |
+| Audio | `MediaRecorder(context)` → AAC/M4A, mono, 44,1 kHz, 64 kbps (~120 KB cada 15 s) | Parámetros compatibles con los encoders de MediaTek |
+| Base de datos | Room + KSP, con esquema exportado | Migraciones con tests desde F3 |
+| Preferencias | DataStore (Preferences) | La API key se cifra con Android Keystore (AES-GCM) antes de guardarla |
+| Trabajo en segundo plano | WorkManager | Cola de procesamiento con red y reintentos |
+| OCR | ML Kit Text Recognition v2 (latín), **modelo empaquetado** | Funciona sin conexión desde la instalación (~3–5 MB) |
+| HTTP / JSON | OkHttp + kotlinx.serialization | |
+| IA | OpenAI: `POST /v1/audio/transcriptions` (`gpt-4o-mini-transcribe`) y `POST /v1/responses` con salida JSON estricta | Modelo de texto: el más barato que pase el arnés. Candidatos: `gpt-5-nano`, `gpt-6-luna`, `gpt-5-mini`. Modelos y esfuerzo de razonamiento configurables |
+| Gráficos | **Compose `Canvas`**, sin librería | Barras simples y texto grande; sin dependencias ni licencias que revisar |
+
+### Calidad y pruebas
+
+- **Formato:** Spotless + ktlint.
+- **Análisis estático:**
+  - detekt con un set mínimo: `UnsafeCallOnNullableType` (`!!`) y `GlobalCoroutineUsage`.
+  - Android Lint con `abortOnError` en errores.
+- **Cobertura:** Kover. Reporte en el CI y verificación ≥ 80 % en `processing/` y `analysis/` cuando existan.
+- **Tests JVM:**
+  - JUnit 4 y kotlinx-coroutines-test.
+  - Robolectric 4.18.x con `sdk=35` en `robolectric.properties`, como en Karaoke.
+  - MockWebServer de OkHttp.
+  - En `feat/f2-modelo-datos` se puede evaluar `BundledSQLiteDriver` para los tests de DAOs; por defecto, Robolectric.
+- **Sin tests instrumentados en CI** durante el MVP; ver la sección 7.
+
+### Repo, CI/CD
+
+- **Repo:** GitHub `Glfrancodev/gastos`, público.
+- **Rulesets:** `main` y tags `v*`.
+- **Seguridad:** secret scanning con push protection.
+- **GitHub Actions:**
+  - `ci.yml` en cada PR y push a `main`.
+  - `release.yml` en tags `v*` y a mano (`workflow_dispatch`) para probar la firma.
+- **Dependabot:** Gradle y GitHub Actions, semanal y agrupado.
+- **Release:** R8 activado (minify + shrink resources).
+
+### Para extras (se agregan cuando toquen)
+
+- E1 y E2: notificaciones (`POST_NOTIFICATIONS`).
+- E4: un proxy chico (tecnología a decidir en su ADR).
+- E6: transcripción local (a investigar).
+
+---
+
+## 3. Arquitectura
+
+### Estilo
+
+Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las dependencias se arman a mano en un `AppContainer`, sin Hilt (YAGNI). Toda la lógica que se puede testear sin Android (reglas, agregaciones, parsing) va en clases Kotlin puras.
+
+- `rootProject.name = "gastos"`.
+- Nombre visible: "Gastos" en release y "Gastos (debug)" en debug.
+- `applicationId` a confirmar en F0; `io.github.glfrancodev.gastos` (mismo formato que micparty), con sufijo `.debug` para debug.
+
+### Paquetes
+
+| Paquete | Qué contiene |
+|---|---|
+| `capture/` | `CaptureAccessibilityService`, controlador del botón flotante, captura de pantalla, lectura de texto, detector de "¿la app en pantalla es una banca?" |
+| `recording/` | `RecordingActivity` (pantallita translúcida con micrófono grande) y `AudioRecorder` |
+| `data/` | Room (base, entidades, DAOs), almacenamiento de archivos (capturas y audios en la carpeta privada de la app), repositorios |
+| `settings/` | DataStore: bancas configuradas, API key cifrada, modelos, onboarding |
+| `processing/` | `ProcessingWorker`, OCR, `OpenAiClient`, reglas de armado del gasto (F4) |
+| `analysis/` | Agregaciones puras: semana, mes, categoría y medio de pago (F5) |
+| `ui/` | Pantallas de la usuaria principal (Inicio, Gastos) y de Ajustes (asistente, bancas, IA, capturas, exportar, diagnóstico) |
+| `AppContainer` / `GastosApp` | Arranque y armado de dependencias |
+
+### Navegación: lo de la usuaria principal y lo tuyo
+
+- **Lo que ve la usuaria principal:**
+  - **Inicio:** en F2–F4 muestra "Todo listo ✓, el botón está activo" (o qué falta); desde F5, "Esta semana: Bs X".
+  - **Gastos:** desde F4.
+  - Sin menús escondidos y con una acción principal por pantalla.
+- **Lo tuyo:** todo lo técnico vive en **Ajustes**, a través de un ícono de engranaje chico en la barra superior de Inicio:
+  - asistente de instalación
+  - bancas
+  - IA
+  - capturas
+  - exportar
+  - diagnóstico avanzado
+
+### Botón flotante
+
+- Círculo de **56 dp** visibles, con un área táctil de 64 dp.
+- **60 % de opacidad** en reposo y 100 % al tocarlo.
+- Arrastrable. Se pega al borde lateral más cercano y recuerda su posición.
+- **Toque o arrastre:** si el dedo se mueve menos que el *touch slop* del sistema, es un toque; si no, es un arrastre.
+- **Se oculta** mientras Gastos está en primer plano y durante la grabación. No aparece sobre la pantalla de bloqueo.
+- Sobre teclado o video a pantalla completa sigue visible; se arrastra si molesta. Pausarlo queda en el backlog.
+
+### Modelo de dominio
+
+- **`Capture`:** lo que se guarda en el momento.
+  - Datos de la captura: `id`, `createdAt` (instante + zona `America/La_Paz`), `sourcePackage`, `bankAppId?`, `screenshotFile?`, `screenText?`, `audioFile?`, `audioDurationMs`.
+  - Datos que agrega el procesamiento: `ocrText?`, `transcriptText?`.
+  - Estado y control: `status` (`PENDING`, `PROCESSING`, `DONE`, `FAILED`), `attempts`, `lastError?`, `processingStartedAt?`.
+  - Si la app en pantalla no es una banca configurada, `screenshotFile`, `screenText` y `ocrText` quedan vacíos.
+  - **Borrar una `Capture` borra en cascada** sus `Expense` y sus archivos.
+- **`Expense`:** el gasto ya interpretado. Una captura puede generar 0, 1 o varios.
+  - Campos: `id`, `captureId`, `amountCents` (Long, en Bs), `occurredAt`, `payee?`, `categoryId`, `paymentMethod` (`QR` o `CASH`), `bankAppId?`, `description`, `confidence`, `editedByUser`.
+  - Desde la lista de gastos se pueden editar monto, categoría, destinatario, fecha y descripción, y se puede borrar. La carga manual queda en el backlog.
+- **`Category`:** `id`, `name`, `enabled`, `sortOrder`.
+  - Se siembra con D12 **en la propia migración**.
+  - Nunca se borra, solo se deshabilita. Los gastos históricos conservan su categoría.
+- **`BankApp`** (en DataStore): `packageName`, `displayName`, `enabled`.
+  - Se lista con `<queries>` de apps con ícono (`ACTION_MAIN` + `CATEGORY_LAUNCHER`), sin `QUERY_ALL_PACKAGES`.
+  - Las bancas bolivianas conocidas (paquetes juntados en F1) vienen pre-marcadas, y se puede marcar cualquier otra app (D15).
+
+### Datos y estado
+
+- **Todo vive en el celular.** No hay servidor ni cuentas.
+- Los archivos van en `filesDir/captures/` y `filesDir/audio/`, privados de la app.
+- **Respaldo automático de Android:**
+  - Archivos y preferencias quedan excluidos tanto en `android:fullBackupContent` (API 30) como en `android:dataExtractionRules` (API 31+).
+  - La decisión para la base se toma en F2.
+- **Hacia OpenAI solo salen** el audio (para transcribirlo) y el texto del comprobante (texto directo u OCR). **Nunca** la imagen.
+
+### Flujo de captura (F2)
+
+1. **Toque en el botón.**
+   - El servicio detecta la app en pantalla con `getWindows()` (`FLAG_RETRIEVE_INTERACTIVE_WINDOWS`), filtrando ventanas `TYPE_APPLICATION`.
+   - No alcanza con `rootInActiveWindow`, porque puede devolver el teclado, SystemUI o el propio botón.
+2. **Si es una banca configurada:** `takeScreenshot` (con antirrebote de ≥ 1 s por el límite del sistema) y lectura de texto. Si alguno falla, sigue igual.
+3. **Grabación.** Se abre `RecordingActivity`:
+   - Configuración: `excludeFromRecents`, `taskAffinity` propia y `noHistory`, para no tocar la sesión de la banca ni Recientes.
+   - Graba enseguida. "Listo" o el tope de 30 s la cierran, con vibración y "Anotado ✓".
+4. Se guarda `Capture` con estado `PENDING`.
+
+**Casos borde de la grabación:**
+- **"Listo" sin hablar:** se guarda igual. En una banca, la captura tiene los datos; en efectivo, la extracción puede devolver 0 gastos y la captura queda "sin gasto" en Ajustes → Capturas.
+- **Back, Home, bloqueo de pantalla o llamada entrante:** se corta la grabación y **se guarda** lo grabado. Solo el botón chico "Cancelar" descarta.
+- **Sin permiso de micrófono:**
+  - En una banca, se guarda solo la captura y se muestra "Falta permiso de micrófono".
+  - En efectivo no hay nada que guardar: se muestra el mismo aviso.
+  - El asistente marca ✗ y pide excluir la app de la revocación automática de permisos.
+
+### Plan B por banca (si F1 lo exige)
+
+- **Comprobantes:** la app se registra como destino de "Compartir" (`ACTION_SEND`, `image/*`).
+  - Desde el botón "Compartir comprobante" de la banca, ella elige Gastos y se abre `RecordingActivity` con la imagen adjunta.
+  - Esquiva `FLAG_SECURE`, el ocultamiento de superposiciones y la detección del servicio de accesibilidad.
+  - La imagen pasa por OCR.
+- **Efectivo:** un botón flotante común (`SYSTEM_ALERT_WINDOW`) que solo graba audio. Las bancas ocultan estas superposiciones, pero para efectivo no hace falta estar en una banca.
+- **Plan C:** solo audio para esa banca.
+- El plan que se use en cada banca queda en el ADR 0005.
+
+### Procesamiento (F4)
+
+**Disparadores.** Una sola cola de WorkManager (`enqueueUniqueWork`, red requerida, backoff exponencial) se encola:
+- al guardar una captura
+- al guardar la API key
+- al completar las categorías
+- al abrir la app
+- con un trabajo periódico diario de respaldo
+
+**Sin API key** el trabajo termina sin tocar `attempts`, y las capturas siguen en `PENDING`.
+
+**Recuperación.** Al empezar, toda captura en `PROCESSING` con `processingStartedAt` de hace más de 10 minutos vuelve a `PENDING`. Cubre el caso en que HiOS mató el proceso a mitad de una llamada.
+
+**Etapas reanudables:**
+1. OCR, solo si hay imagen, no hay `screenText` y `ocrText` está vacío.
+2. Transcripción, solo si hay audio y `transcriptText` está vacío.
+3. Extracción en JSON con esquema estricto:
+   - `items[]`, cada uno con `amount`, `payee?`, `category` (enum de habilitadas), `description`, `confidence` y `occurredDate?`.
+   - La app completa medio de pago, banca y moneda.
+
+**Reglas locales:**
+- **Monto:** el que se lee en el comprobante le gana al dicho en el audio.
+- **Formato de montos:** se toleran formatos bolivianos (`1.250,00` y `1,250.00`), y el monto se pasa a centavos en código, con tests.
+- **Categoría:** si no encaja en ninguna habilitada, va a "Otros".
+- **Fecha:** `occurredAt` es `createdAt`, salvo que el comprobante o el audio indiquen otra fecha (`occurredDate`) dentro de los últimos 31 días y no futura.
+
+**Idempotencia y reproceso.** El procesamiento nunca duplica gastos. El "Reprocesar" manual (desde Capturas) reemplaza solo los gastos con `editedByUser = false` y conserva los editados.
+
+### Concurrencia
+
+- El servicio de accesibilidad y la UI corren en el hilo principal. Los archivos y la base usan `Dispatchers.IO`.
+- Una sola cola de procesamiento. Los cambios de estado de `Capture` son transacciones de Room.
+
+### Servicios de plataforma y permisos
+
+| Permiso / servicio | Para qué | Cuándo |
+|---|---|---|
+| `BIND_ACCESSIBILITY_SERVICE` (con `canRetrieveWindowContent`, `canTakeScreenshot`, `flagRetrieveInteractiveWindows`) | Botón, captura y texto | F1 |
+| "Permitir configuración restringida" (Android 13+, APK instalado a mano) | Poder activar la accesibilidad. **No hay API para consultar su estado:** el asistente lo muestra como instrucción y lo da por hecho cuando la accesibilidad queda activa | F1, la habilitás vos |
+| `RECORD_AUDIO` + exclusión de la revocación automática de permisos | Audio | F2 |
+| `VIBRATE` | Confirmación | F2 |
+| `<queries>` con `ACTION_MAIN` + `CATEGORY_LAUNCHER` | Listar apps instaladas para marcar bancas | F2 |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | OpenAI | F4 |
+| `FileProvider` | Compartir el zip exportado | F3 |
+| `POST_NOTIFICATIONS` | Recordatorios y resumen | E1/E2 |
+| `SYSTEM_ALERT_WINDOW` y filtro `ACTION_SEND image/*` | **Solo si F1 activa el plan B** | F2 |
+
+El servicio de accesibilidad se declara con `isAccessibilityTool=false`, porque no es una herramienta de accesibilidad y no lo vamos a disfrazar de una.
+
+### APIs externas (F4)
+
+- **`POST /v1/audio/transcriptions`:** multipart, modelo de transcripción, `language=es`.
+- **`POST /v1/responses`:**
+  - `text.format` de tipo `json_schema` con `strict: true`.
+  - `reasoning.effort` en el valor más bajo que acepte el modelo elegido (configurable).
+  - Al implementar, los nombres de los parámetros se confirman contra la documentación oficial vigente.
+- **API key:** va en el encabezado `Authorization` y nunca se escribe en logs.
+
+---
+
+## 4. Estándares de código
+
+### Kotlin / Android
+
+- Estilo oficial de Kotlin, verificado por ktlint (Spotless). El CI falla si hay diferencias.
+- Sin `!!` ni `GlobalScope` en código de producción (lo verifica detekt).
+- Corrutinas con alcance claro (`viewModelScope`, `lifecycleScope`, scope propio del servicio).
+- **Plata siempre en `Long` de centavos.** Nunca `Double`.
+- Fechas con `java.time`, en zona `America/La_Paz`. La semana va de lunes a domingo (ISO).
+- Textos visibles en `strings.xml`, en español con voseo. El código, los nombres y los comentarios van en inglés.
+- Compose: pantallas sin estado más un `ViewModel`. Previews para las pantallas de la usuaria principal.
+- En lo que usa la usuaria principal:
+  - Objetivos táctiles de al menos 64 dp.
+  - Texto grande.
+  - Una sola acción principal por pantalla.
+  - Nada de menús escondidos.
+- Room:
+  - Esquema exportado a `app/schemas/` y versionado.
+  - **Desde `v0.4.0` está prohibido `fallbackToDestructiveMigration`.** Cada cambio de esquema lleva su migración y un test.
+- R8: cada librería nueva se verifica con `assembleRelease` en el CI. Si hace falta, se agregan reglas en `proguard-rules.pro` con un comentario de por qué.
+
+### Seguridad y privacidad
+
+- **Secretos fuera del repo:** la API key, la keystore de release y sus contraseñas.
+  - Excepción: la keystore de **debug** (`app/debug.keystore`) va en el repo a propósito, para que los APK de debug del CI se instalen uno encima del otro.
+- **La API key** se cifra con Android Keystore (AES-GCM), nunca se exporta y nunca entra en el respaldo.
+- **Ningún dato real en el repo.** Las capturas, los audios, los comprobantes y las etiquetas de evaluación viven en `samples/` (ignorado por git) o en el celular.
+- **Logs sin datos personales:** solo ids, estados y códigos de error. Nunca montos, nombres, texto de pantalla ni transcripciones.
+- El servicio de accesibilidad:
+  - Lee la pantalla **solo cuando se toca el botón**.
+  - No hace llamadas de red.
+  - Descarta todo lo que no sea una banca configurada. El diagnóstico avanzado respeta la misma regla.
+- Cada PR que cambie qué datos se guardan o adónde van actualiza `docs/privacidad/`.
+
+---
+
+## 5. Flujo de trabajo con Git y GitHub
+
+### Ramas y commits
+
+- Una rama por tarea, con prefijo `feat/`, `fix/`, `docs/`, `chore/`, `ci/`, `test/` o `refactor/` más fase y tema. Ejemplo: `feat/f2-grabacion`.
+- **Conventional Commits:** el tipo va en inglés y la descripción en español. Ejemplo: `feat(capture): guardar el audio aunque falle la captura`.
+- Autor: Glfrancodev. **Sin atribución a IAs** en commits ni PRs.
+
+### PRs
+
+- Usan la plantilla, que pide: qué cambia, por qué, cómo se probó y checklist de la Definition of Done.
+- **Un PR activo a la vez.** Squash merge. Después de cada merge se rebasa la siguiente rama.
+- **Revisión cruzada del diff** con un proveedor distinto al que implementó.
+
+### Protección (rulesets)
+
+- **`main`:**
+  - PR obligatorio.
+  - Check `build` en verde.
+  - Historial lineal.
+  - Rama al día (estricto).
+  - Sin force push ni borrado.
+- **Tags `v*`:** no se pueden borrar ni mover.
+- **Secret scanning con push protection** activado.
+
+### Versiones y releases
+
+- **SemVer:** cada fase cierra con un tag `vX.Y.Z` en `main`.
+  - El workflow rechaza los tags que no cumplan `^v\d+\.\d+\.\d+$`.
+- **Antes del primer tag,** la firma se prueba con `workflow_dispatch`, que compila y firma sin publicar.
+- **Si una release falla por algo externo,** se re-ejecuta el job sobre el mismo tag. Si hay que cambiar código, sale un parche (`vX.Y.Z+1`).
+- `versionName` sale del tag.
+- `versionCode = MAJOR*10000 + MINOR*100 + PATCH`, siempre creciente.
+
+### Definition of Done (por PR)
+
+- [ ] Tests nuevos o actualizados y CI en verde (`build`).
+- [ ] `docs/MAPA-DEL-CODIGO.md` actualizado si se agregan, mueven o cambian de rol archivos.
+- [ ] Tareas marcadas `[x]` con el número de PR y la tabla de fases actualizada en este plan, **en el mismo PR**.
+- [ ] Si hay algo que solo se prueba en el celular, los pasos están en `docs/PRUEBAS-MANUALES.md` y en el PR.
+- [ ] `docs/privacidad/` actualizado si cambian los datos guardados o enviados.
+- [ ] ADR nuevo si se tomó una decisión de arquitectura.
+
+---
+
+## 6. CI/CD
+
+### `ci.yml` (job `build`, en PR y push a `main`)
+
+1. Checkout.
+2. JDK 17 (Temurin) y `gradle/actions/setup-gradle` (caché).
+3. `./gradlew spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease`.
+   - `assembleRelease` corre con R8 y se firma con la keystore de debug cuando no hay secrets (en los PRs nunca los hay). Así los problemas de R8 aparecen antes del tag.
+4. Sube `app-debug.apk` como artefacto, con 7 días de retención. Sirve para probar un PR en tu A32 antes de mergear.
+5. Usa `concurrency` para cancelar corridas viejas de la misma rama.
+
+### `release.yml` (en tags `v*` y `workflow_dispatch`)
+
+1. Valida el formato del tag.
+2. Corre los mismos checks que el CI.
+3. `assembleRelease` firmado con la keystore que viene de los secrets.
+4. `versionName` y `versionCode` derivados del tag. En `workflow_dispatch` usa `0.0.0`.
+5. Según cómo se disparó:
+   - **Con tag:** crea la release con `gastos-vX.Y.Z.apk` y las notas generadas por `.github/release.yml`. `mapping.txt` queda como artefacto del workflow.
+   - **Con `workflow_dispatch`:** sube el APK firmado como artefacto, sin publicar.
+
+### Secrets (los cargás vos; el agente nunca ve los valores)
+
+| Secret | Contenido |
+|---|---|
+| `GASTOS_KEYSTORE_BASE64` | La keystore de release en base64 |
+| `GASTOS_KEYSTORE_PASSWORD` | Contraseña de la keystore |
+| `GASTOS_KEY_ALIAS` | Alias de la clave |
+| `GASTOS_KEY_PASSWORD` | Contraseña de la clave |
+
+**Guardá la keystore con al menos una copia fuera del VPS.** Si se pierde, ninguna versión nueva se puede instalar encima de la vieja, y la usuaria principal perdería sus datos al reinstalar.
+
+### Lo que no corre en CI y por qué
+
+- **Servicio de accesibilidad, botón flotante, `takeScreenshot`, micrófono, apps de banco y HiOS:** necesitan un celular real con esas apps y cuentas.
+- **ML Kit:** solo corre en Android. El OCR se prueba en el celular y el export lleva el `ocrText` ya calculado.
+- **Llamadas reales a OpenAI:** no hay API key en el CI. Se prueban con MockWebServer y con el arnés de evaluación local (F4).
+- **Emulador:** no hay en el VPS, y en el CI sería lento y no tendría las bancas.
+
+Todo esto va a `docs/PRUEBAS-MANUALES.md`.
+
+---
+
+## 7. Estrategia de pruebas
+
+### Pirámide
+
+1. **Unitarios JVM (la mayoría).**
+   - Reglas de armado del gasto: monto del comprobante contra monto del audio, varios ítems, "Otros", fecha.
+   - Formatos de montos bolivianos.
+   - Parsing del JSON de la IA.
+   - Máquina de estados de `Capture` y recuperación de `PROCESSING` colgadas.
+   - Agregaciones con bordes de semana y mes.
+   - `versionCode` desde el tag.
+   - Detector de bancas.
+2. **Integración JVM.**
+   - Room con Robolectric (DAOs, cascada, migraciones con siembra de categorías).
+   - `OpenAiClient` contra MockWebServer (éxito, 429, 5xx, timeout, JSON inválido).
+   - `ProcessingWorker` con `TestListenableWorkerBuilder` y fakes (sin key, reanudación por etapas).
+3. **Manual en el celular** (`docs/PRUEBAS-MANUALES.md`):
+   - Todo lo de accesibilidad, captura, micrófono, bancas y HiOS.
+   - La experiencia de uso con la usuaria principal.
+   - **La actualización encima de la versión anterior con datos reales**, primero en tu A32 y después en el Tecno.
+4. **Evaluación de IA (F4).** Un arnés local, fuera del CI, que corre los `samples/` contra los modelos candidatos y reporta el acierto de monto y categoría.
+   - Formato: `samples/<captureId>/capture.json` (del export, con `screenText`, `ocrText` y `transcriptText` si existen), los archivos y un `expected.json` que etiquetás vos (`items: [{amountCents, category, payee?}]`).
+
+### Criterios
+
+- **Fakes antes que mocks:** `FakeOpenAiClient`, `FakeClock`, `FakeFileStore`.
+- **Cobertura (Kover):** ≥ 80 % de líneas en `processing/` y `analysis/`. En UI y en el servicio no hay meta; esos se prueban a mano.
+- **Metas de acierto de la IA (F4)** sobre el set de evaluación:
+  - Monto en comprobantes QR con texto: ≥ 95 %.
+  - Monto en audios de efectivo: ≥ 90 %.
+  - Categoría razonable: ≥ 80 %.
+
+---
+
+## 8. Documentación
+
+| Documento | Qué es | Quién lo actualiza y cuándo |
+|---|---|---|
+| `README.md` | Qué es, cómo compilar, cómo instalar | El agente, cuando cambia algo de eso. Las capturas de pantalla las aportás vos, sin datos reales |
+| `CONTRIBUTING.md` | Ramas, commits, PRs, Definition of Done (para humanos) | Cuando cambia el flujo |
+| `docs/planificacion/INVESTIGACION-INICIAL.md` | Investigación aprobada | Solo si se reabre una decisión |
+| `docs/planificacion/PLAN-IMPLEMENTACION.md` | Este plan | **Cada PR** marca sus tareas y el estado de su fase |
+| `docs/MAPA-DEL-CODIGO.md` | "Dónde toco para…", flujos y notas por archivo | **Cada PR** que agrega, mueve o cambia de rol archivos |
+| `docs/adr/` | Decisiones de arquitectura | Cuando se toma una decisión nueva |
+| `docs/PRUEBAS-MANUALES.md` | Pasos para probar en el celular y resultados por banca | El agente escribe los pasos; vos anotás los resultados |
+| `docs/USO.md` | Cómo se usa, para que se lo expliques a la usuaria principal | Esqueleto en F0, borrador en F2, con lo aprendido en F3, final en F5 |
+| `docs/privacidad/` | Inventario de datos, adónde van, retención | Esqueleto en F0; después, cada PR que cambie datos guardados o enviados |
+| `AGENTS.md` (local, fuera de git) | Reglas para las IAs | Cuando cambia una regla; se respalda en `agent-skills` |
+
+---
+
+## 9. Roles: qué hace el agente y qué hacés vos
+
+| Tema | Agente | Vos |
+|---|---|---|
+| Código y tests | Escribe código, tests y docs de cada tarea | Revisás el PR (o pedís revisión cruzada) |
+| Git | Crea la rama, commitea y abre el PR **con tu permiso cada vez** | Autorizás commit, push, merge y tags |
+| CI/CD | Escribe y mantiene los workflows | Cargás los secrets y creás la keystore |
+| Releases | Prepara las notas y propone el tag | Creás el tag (o autorizás al agente) |
+| Pruebas | Unitarias, integración, arnés de evaluación | Pruebas en el A32 y el Tecno, actualizaciones encima de la versión anterior, prueba de uso con la usuaria principal, etiquetas de evaluación |
+| Decisiones | Propone con pros y contras y escribe el ADR | Decidís |
+| Celulares | — | Instalar APKs, activar permisos, configurar HiOS |
+| Seguridad | No sube secretos ni datos reales, no loguea datos personales | Guardás la API key y la keystore; ponés el límite de gasto en OpenAI |
+
+### Flujo por tarea
+
+1. Abrís un **hilo nuevo** con el modelo sugerido.
+2. Le pedís "la siguiente tarea sin marcar de la fase actual".
+3. El agente lee AGENTS.md, el mapa del código y esta sección del plan.
+4. Implementa en su rama, corre `./gradlew spotlessCheck detekt lint testDebugUnitTest` localmente y abre el PR (con tu permiso).
+5. Revisión cruzada del diff con otro proveedor.
+6. Si hace falta, probás el APK del artefacto del CI en tu A32.
+7. Mergeás o autorizás el merge.
+8. Hilo nuevo para la siguiente tarea.
+
+### Reglas de progreso
+
+- El agente que completa una tarea la marca `[x]` **en el mismo PR**, agrega el número de PR y actualiza la tabla de fases. Si algo se hizo distinto, lo aclara en cursiva: *(hecho distinto porque…)*.
+- Los ítems de "Checklist: Vos" se marcan cuando vos los confirmás.
+
+### Lo que necesitás tener
+
+- Cuenta de GitHub con `gh` logueado (ya está).
+- Tu A32 con Unión, Altoke, Mercantil y Ganadero.
+- El Tecno de la usuaria principal.
+- Cuenta de OpenAI con una API key de un proyecto con límite de gasto (F4).
+- Un lugar seguro para la keystore.
+
+### Límites del agente
+
+- No puede tocar los celulares ni ver la pantalla de las bancas.
+- No ve los secrets.
+- No mergea, no tagea y no cambia la configuración del repo sin tu permiso.
+
+---
+
+## 10. Fases del MVP (F0–F5)
+
+### F0 · Fundaciones → `v0.1.0`
+
+**Objetivo:** un repo profesional con una app Android mínima que compila en el CI y se instala desde GitHub Releases.
+
+**Incluye:**
+- Proyecto Android (Kotlin + Compose) que abre la pantalla "Gastos".
+- Calidad (Spotless/ktlint, detekt, Lint, Kover).
+- CI y release firmado.
+- Archivos de GitHub.
+- Docs base (README, mapa del código, ADRs 0001–0004, esqueletos de pruebas manuales, uso y privacidad).
+- AGENTS.md local.
+
+**No incluye:** ninguna funcionalidad.
+
+**ADRs de F0:**
+- **0001:** Android nativo con Kotlin + Compose (D14).
+- **0002:** Captura con servicio de accesibilidad (superposición de accesibilidad + `takeScreenshot` + texto) y plan B por compartir (D1, D14).
+- **0003:** OCR local y a OpenAI solo texto (D3, D4).
+- **0004:** Todo local y sin servidor; API key en el celular hasta E4 (D2, D5).
+
+**Tareas técnicas:**
+1. **Setup inicial.** Lo hace la Fase 3 del flujo de trabajo, en el hilo de planificación.
+   - Proyecto Android mínimo con las versiones de Karaoke, `applicationId` definitivo y sufijo `.debug`.
+   - Spotless/ktlint, detekt, Lint, Kover y un test de ejemplo.
+   - R8 en release y `app/debug.keystore` compartida.
+   - `ci.yml`.
+   - Archivos de GitHub: CONTRIBUTING, plantillas de PR e issues, dependabot, `release.yml` de notas, `.editorconfig`, `.gitattributes`, `.gitignore` con `samples/`.
+   - Docs base y AGENTS.md local.
+   - Se itera en local hasta que todo compila; recién ahí se arma **un único commit inicial** directo a `main` (única excepción: el repo está vacío y sin protección).
+   - `🧠 Opus 5.5 xhigh` (ya en este hilo).
+2. **Crear el repo y protegerlo.** También en la Fase 3, con tu permiso en cada paso.
+   - Crear `Glfrancodev/gastos` y hacer push.
+   - Verificar el CI en verde.
+   - Aplicar los rulesets de `main` y de `v*`.
+   - Activar secret scanning con push protection.
+   - `🧠 Opus 5.5 xhigh` (por qué: se hace en el mismo hilo del setup; abrir otro no ahorra nada).
+3. **Rama `ci/f0-release-firmado`.**
+   - `release.yml` en tags `v*` y `workflow_dispatch`: validación del tag, firma desde los secrets, `versionName` y `versionCode` desde el tag (con test de la función) y publicación.
+   - Guía en `docs/PRUEBAS-MANUALES.md` para crear la keystore con `keytool` y cargar los secrets.
+   - `⚙️ Sonnet 5.5`.
+
+**Checklist: Agente**
+- [x] El proyecto compila localmente (`spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease` en verde). *(commit inicial)*
+- [ ] `ci.yml` en verde en `main`, incluido `assembleRelease` con R8.
+- [ ] Rulesets aplicados (con permiso) y verificados con `gh api`.
+- [ ] `release.yml` probado con `workflow_dispatch` antes de crear `v0.1.0`.
+- [ ] Mapa del código, ADRs 0001–0004, esqueletos de USO y privacidad, y este plan actualizados.
+
+**Checklist: Vos**
+- [ ] Confirmar el `applicationId` (`io.github.glfrancodev.gastos`, mismo formato que micparty). **No se puede cambiar después** sin reinstalar y perder los datos.
+- [x] Elegir la licencia: **ninguna, todos los derechos reservados** (2026-12-04).
+- [ ] Crear la keystore de release, guardar copias y cargar los 4 secrets.
+- [ ] Autorizar la creación del repo, el push y los rulesets.
+- [ ] Crear el tag `v0.1.0` (o autorizarlo), bajar el APK en el A32 e instalarlo.
+- [ ] **Sin código, ya mismo:**
+  - [ ] Probar captura normal (encendido + bajar volumen) en el comprobante de Unión y Altoke en tu A32, y pedirle a la usuaria principal lo mismo en Económico y Yape.
+  - [ ] Fijarse si cada banca tiene un botón "Compartir comprobante" (lo necesita el plan B).
+  - [ ] Anotar los resultados en `docs/PRUEBAS-MANUALES.md` (o pasármelos).
+
+**Hecho cuando:** el APK de `v0.1.0` se baja de Releases, se instala en el A32 y abre la pantalla "Gastos", y un PR de prueba muestra el check `build` como obligatorio.
+
+---
+
+### F1 · Spike de captura → `v0.2.0`
+
+**Objetivo:** saber, banca por banca, si el botón aparece, si la captura funciona, si se puede leer el texto y si la banca sigue andando con nuestro servicio activo.
+
+**Incluye:**
+- Servicio de accesibilidad mínimo.
+- Botón flotante (superposición de accesibilidad, con la especificación de la sección 3).
+- Al tocar: detección de la app en pantalla con `getWindows()`, `takeScreenshot` con antirrebote y volcado del texto.
+- Pantalla de diagnóstico mínima con los últimos intentos.
+- ADR con los resultados.
+
+**No incluye:** audio, base de datos ni guardado permanente. El diagnóstico vive en memoria. En este spike, en tu A32, se captura cualquier app para medir.
+
+**Tareas técnicas:**
+1. **Rama `feat/f1-spike-accesibilidad`.**
+   - Servicio declarado con su XML de configuración y botón flotante.
+   - Al tocar: paquete en pantalla, resultado de `takeScreenshot` (OK, error de ventana segura, error de intervalo u otro) y texto leído (cantidad de caracteres y muestra en pantalla).
+   - Diagnóstico mínimo: lista con miniatura y texto, sin diseño.
+   - Pasos de prueba en `docs/PRUEBAS-MANUALES.md`.
+   - El código del servicio y del botón se escribe para reutilizarse en F2.
+   - `🧠 Opus 5.5 high` (por qué: APIs de plataforma con muchas restricciones y pocas vueltas de prueba en el celular).
+2. **Rama `docs/f1-adr-captura`.**
+   - ADR 0005 con los resultados por banca y la estrategia de cada una:
+     - **A:** botón de accesibilidad + captura + texto.
+     - **B:** compartir comprobante + botón común solo para efectivo.
+     - **C:** solo audio.
+   - Si alguna banca necesita el plan B, se agrega en F2 la tarea `feat/f2-compartir-comprobante` (`⚙️ Sonnet 5.5`).
+   - `🧠 Opus 5.5 high`.
+
+**Checklist: Agente**
+- [ ] Botón y servicio funcionando en el APK de CI.
+- [ ] Pasos de prueba escritos.
+- [ ] ADR 0005 escrito con tus resultados.
+- [ ] Plan ajustado si hace falta.
+
+**Checklist: Vos**
+- [ ] Instalar el APK en el A32, **permitir configuración restringida** y activar el servicio.
+- [ ] Juntar los nombres de paquete de las 6 bancas. Sale de la URL de Play Store (`id=…`) o de "Información de la app".
+- [ ] Probar Unión y Altoke (y si querés, Mercantil y Ganadero), anotando para cada una:
+  - [ ] ¿La banca abre y opera normal con el servicio activo? (R2)
+  - [ ] ¿El botón se ve sobre el comprobante? (R3)
+  - [ ] ¿Hay captura o sale el error de ventana segura? (R1)
+  - [ ] ¿Se lee el texto con el monto y el destinatario? (R4)
+- [ ] Instalar **Económico y Yape** en el A32, aunque no tengas cuenta, y verificar que abren hasta el login sin quejarse del servicio (R2 parcial).
+- [ ] Si una banca se queja del servicio, **desactivarlo enseguida** y anotarlo.
+
+**Hecho cuando:** ADR 0005 mergeado con resultados de al menos Unión y Altoke, y F2 confirmada o ajustada.
+
+---
+
+### F2 · Flujo principal → `v0.3.0`
+
+**Objetivo:** el gesto completo funciona y nada se pierde: toque → captura (si es banca) → audio → guardado.
+
+**Incluye:**
+- Base de datos de capturas.
+- Bancas configurables.
+- Pantalla de grabación con sus casos borde.
+- El flujo armado de punta a punta.
+- Navegación Inicio / Ajustes.
+- Lista de capturas.
+- Asistente de instalación para vos.
+- Borrador de `docs/USO.md`.
+
+**No incluye:** procesamiento con IA, categorías ni análisis.
+
+**Tareas técnicas:**
+1. **Rama `feat/f2-modelo-datos`.**
+   - Room con `Capture` completa (incluidos `ocrText`, `transcriptText` y `processingStartedAt`, para no migrar después), máquina de estados y esquema exportado.
+   - `FileStore` para imágenes y audios; borrado en cascada de archivos.
+   - Exclusiones de respaldo (`fullBackupContent` + `dataExtractionRules`).
+   - Repositorio y tests.
+   - `⚙️ Sonnet 5.5`.
+2. **Rama `feat/f2-bancas-configurables`.**
+   - `<queries>` de apps con ícono y lista de bancas conocidas (paquetes de F1) pre-marcadas.
+   - Pantalla en Ajustes para marcar cualquier app como banca (D15).
+   - Detector con tests.
+   - `🔎 Neon`.
+3. **Rama `feat/f2-grabacion`.**
+   - `RecordingActivity` (`excludeFromRecents`, `taskAffinity` propia, `noHistory`) que graba al abrirse.
+   - "Listo", tope de 30 s, "Cancelar" chico, vibración y "Anotado ✓" (D11).
+   - Casos borde de la sección 3: Back, Home, bloqueo y llamada guardan; sin permiso de micrófono.
+   - `AudioRecorder` con `MediaRecorder(context)` a 44,1 kHz y 64 kbps.
+   - `⚙️ Sonnet 5.5`.
+4. **Rama `feat/f2-flujo-captura`.**
+   - Une el botón con la detección de banca, la captura y el texto, la grabación y el guardado en `Capture`.
+   - Si no es banca, no guarda ni imagen ni texto. Si falla la captura, sigue con el audio.
+   - El botón se oculta en Gastos y durante la grabación, y recuerda su posición.
+   - El diagnóstico de F1 pasa a Ajustes → Diagnóstico avanzado, solo con bancas configuradas.
+   - `🧠 Opus 5.5 high` (por qué: coordina servicio, actividad, archivos y errores; un bug acá pierde gastos).
+5. **Rama `feat/f2-inicio-y-capturas`.**
+   - Inicio con el estado del botón ("Todo listo ✓" o qué falta) y el engranaje a Ajustes.
+   - Ajustes → Capturas: hora, banca o "efectivo", miniatura, reproducción del audio y borrado.
+   - `🔎 Neon`.
+6. **Rama `feat/f2-asistente-instalacion`.**
+   - Asistente paso a paso en Ajustes:
+     - Configuración restringida, como instrucción (sin ✓, porque no se puede consultar).
+     - Accesibilidad y micrófono, con estado en vivo (✓/✗).
+     - Exclusión de la revocación automática de permisos.
+     - Bancas.
+     - Consejos de batería para Samsung.
+   - Accesos directos a cada pantalla de ajustes.
+   - Borrador de `docs/USO.md`.
+   - `⚙️ Sonnet 5.5`.
+
+**Checklist: Agente**
+- [ ] Tests de `Capture`, cascada, el repositorio y el detector en verde.
+- [ ] Mapa del código actualizado con el flujo de captura.
+- [ ] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`.
+- [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.
+
+**Checklist: Vos**
+- [ ] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3).
+- [ ] Probar en el A32:
+  - [ ] Comprobante de Unión y de Altoke → captura con imagen, texto y audio.
+  - [ ] WhatsApp → solo audio.
+  - [ ] Sin internet → se guarda igual.
+  - [ ] "Cancelar" no guarda nada.
+  - [ ] Home y bloqueo durante la grabación guardan.
+- [ ] Usar el botón vos mismo unos días con tus gastos y anotar lo que moleste (tamaño, opacidad, posición).
+- [ ] Autorizar el tag `v0.3.0`.
+
+**Hecho cuando:** 10 capturas seguidas en el A32 (mezcla de bancas y efectivo) quedan todas en Capturas con su audio, y ninguna se pierde al cerrar la app o reiniciar el celular.
+
+---
+
+### F3 · En manos de la usuaria principal → `v0.4.0`
+
+**Objetivo:** la usuaria principal usa la app de verdad en su Tecno. Se valida lo que solo ahí se puede validar y sus capturas empiezan a acumularse.
+
+**Incluye:**
+- Migraciones seguras.
+- Ajustes de HiOS en el asistente.
+- Indicador de "servicio activo".
+- Exportar capturas.
+- Arreglos de la prueba de campo.
+
+**No incluye:** IA ni análisis (sus capturas se procesan en F4).
+
+**Tareas técnicas:**
+1. **Rama `feat/f3-migraciones`.**
+   - Prohibir migraciones destructivas.
+   - Test de migración base y plantilla para las próximas.
+   - `⚙️ Sonnet 5.5`.
+2. **Rama `feat/f3-ajustes-hios`.**
+   - Pasos de Tecno/HiOS en el asistente, según dontkillmyapp: Power Saving Management, inicio automático en Phone Master, bloqueo en Recientes, Power Boost.
+   - Aviso visible en Inicio si el servicio de accesibilidad se apagó.
+   - `🔎 Neon`.
+3. **Rama `feat/f3-exportar-capturas`.**
+   - Exportar **las filas como JSON + los archivos** (no el `.db`, para evitar problemas con WAL) en un zip armado en streaming en `cacheDir`.
+   - Se comparte con `FileProvider` y se borra el temporal al volver y al arrancar.
+   - En la pantalla, un aviso de que el zip tiene datos personales y va sin cifrar.
+   - `⚙️ Sonnet 5.5`.
+4. **Ramas `fix/f3-…`.**
+   - Un PR por problema encontrado en la prueba de campo.
+   - `⚙️ Sonnet 5.5` (escalar a `🧠 Opus 5.5 high` si dos intentos no lo arreglan).
+
+**Checklist: Agente**
+- [ ] Tests de migración en verde.
+- [ ] Asistente con los pasos de HiOS.
+- [ ] `docs/USO.md` actualizado con lo aprendido.
+- [ ] ADR 0005 actualizado con los resultados de Económico y Yape.
+
+**Checklist: Vos**
+- [ ] **Primero en tu A32:** instalar `v0.4.0` encima de `v0.3.0` con capturas guardadas y verificar que siguen ahí.
+- [ ] Ver la versión de Android del Tecno (Ajustes → Acerca del teléfono).
+- [ ] Instalar `v0.4.0` en el Tecno desde Releases: habilitar "instalar apps desconocidas" para el navegador, configuración restringida, accesibilidad, micrófono y pasos de HiOS.
+- [ ] **Con ella al lado:** abrir Económico y Yape con el servicio activo. Si alguna se queja, desactivar y anotar (plan B o C para esa banca).
+- [ ] Validar en el Tecno el botón, la captura y el texto sobre los comprobantes de sus 4 bancas.
+- [ ] Explicarle en un minuto: "pagás, tocás el botoncito y decís qué compraste".
+- [ ] Una semana de uso. Anotar en `docs/PRUEBAS-MANUALES.md`:
+  - [ ] ¿El botón sigue ahí cada día? (HiOS)
+  - [ ] ¿Cuántas capturas por día?
+  - [ ] ¿Qué le costó o no entendió?
+- [ ] Exportar sus capturas al final de la semana para el set de evaluación. **Quedan fuera del repo.**
+- [ ] Autorizar el tag `v0.4.0` (y los parches que hagan falta).
+
+**Hecho cuando:** 7 días seguidos con el servicio vivo en el Tecno, capturas de al menos 3 de sus 4 bancas o efectivo, y su feedback anotado.
+
+---
+
+### F4 · Procesamiento con IA → `v0.5.0`
+
+**Objetivo:** cada captura se convierte sola en uno o varios gastos correctos, y lo que esté mal se corrige en dos toques.
+
+**Incluye:**
+- Cliente OpenAI y ajustes de IA.
+- Categorías.
+- OCR.
+- Gastos.
+- Reglas de extracción.
+- Cola de procesamiento.
+- Arnés de evaluación.
+- Lista y edición de gastos.
+
+**No incluye:** gráficos ni resúmenes.
+
+**Tareas técnicas** (en este orden):
+1. **Rama `feat/f4-cliente-openai`.**
+   - `OpenAiClient` para transcripción (`/v1/audio/transcriptions`) y extracción (`/v1/responses` con `json_schema` estricto y esfuerzo de razonamiento configurable).
+   - Manejo de 429, 5xx, timeouts y JSON inválido.
+   - Tests con MockWebServer y `FakeOpenAiClient`.
+   - `⚙️ Sonnet 5.5`.
+2. **Rama `feat/f4-ajustes-ia`.**
+   - Ajustes → IA: API key cifrada con Android Keystore (AES-GCM), modelos, esfuerzo de razonamiento y "Probar conexión" (usa el cliente).
+   - `⚙️ Sonnet 5.5`.
+3. **Rama `feat/f4-categorias`.**
+   - `Category` con su migración, que **siembra D12**.
+   - Pantalla de categorías para la usuaria principal la primera vez (con su propio indicador de onboarding, porque para ella `v0.5.0` no es una instalación nueva) y edición posterior en Ajustes.
+   - Las categorías no se borran, se deshabilitan.
+   - `🔎 Neon`.
+4. **Rama `feat/f4-ocr`.**
+   - OCR con ML Kit empaquetado cuando hay imagen y no hay texto directo.
+   - El export de F3 pasa a incluir el `ocrText` calculado en el celular.
+   - `🔎 Neon`.
+5. **Rama `feat/f4-modelo-gasto`.**
+   - `Expense` con su migración, FK a `Capture` con cascada y DAOs.
+   - Reglas de reproceso (conserva los editados).
+   - Tests de migración.
+   - `⚙️ Sonnet 5.5`.
+6. **Rama `feat/f4-reglas-extraccion`.**
+   - Prompt y esquema (`items[]`).
+   - Reglas locales: el monto del comprobante gana, formatos de montos bolivianos, medio y banca determinísticos, "Otros", fecha dentro de 31 días.
+   - Tests.
+   - `🧠 Opus 5.5 high` (por qué: la precisión de montos y categorías es el valor del producto).
+7. **Rama `feat/f4-processing-worker`.**
+   - `ProcessingWorker` con cola única, disparadores, red requerida y backoff.
+   - Etapas reanudables, recuperación de `PROCESSING` colgadas y comportamiento sin API key.
+   - Procesa también las capturas acumuladas desde F3.
+   - Tests con fakes.
+   - `🧠 Opus 5.5 high` (por qué: corre sobre los datos reales de la usuaria principal; mismo riesgo que `feat/f2-flujo-captura`).
+8. **Rama `feat/f4-arnes-evaluacion`.**
+   - Arnés JVM fuera del CI (tarea Gradle propia) que lee `samples/` con el formato de la sección 7, llama a OpenAI con la key de una variable de entorno y reporta el acierto por modelo, solo con números.
+   - `⚙️ Sonnet 5.5`.
+9. **Rama `docs/f4-adr-modelo`.**
+   - ADR 0006 con el modelo elegido, el reporte del arnés y el costo estimado.
+   - Se hace después de que corras el arnés.
+   - `⚙️ Sonnet 5.5`.
+10. **Rama `feat/f4-lista-gastos`.**
+    - Pantalla Gastos con edición de monto, categoría, destinatario, fecha y descripción (`editedByUser`) y borrado.
+    - "Ver captura", "escuchar audio" y "qué entendió la IA" (transcripción).
+    - En Ajustes → Capturas: reprocesar y reintentar las fallidas.
+    - `🔎 Neon`.
+
+**Checklist: Agente**
+- [ ] Cobertura ≥ 80 % en `processing/` (Kover verificado en CI).
+- [ ] Arnés de evaluación documentado.
+- [ ] `docs/privacidad/` con lo que se manda a OpenAI y la retención de OpenAI.
+- [ ] ADR 0006 escrito con tus resultados.
+
+**Checklist: Vos**
+- [ ] Crear un proyecto en OpenAI con **límite de gasto mensual** y una API key solo para Gastos.
+- [ ] Copiar las capturas exportadas (de la usuaria principal y algunas tuyas, después de `feat/f4-ocr`) a `samples/` en el VPS, fuera de git.
+- [ ] Etiquetar `expected.json` en al menos 30 muestras.
+- [ ] Correr el arnés.
+- [ ] Elegir el modelo con el reporte (o aceptar la recomendación).
+- [ ] **Primero en tu A32:** instalar `v0.5.0` encima de `v0.4.0` con datos y verificar las migraciones.
+- [ ] Cargar la API key en tu A32 y en el Tecno.
+- [ ] Revisar 20 gastos procesados de la usuaria principal contra la realidad.
+- [ ] Autorizar el tag `v0.5.0`.
+
+**Hecho cuando:** las capturas acumuladas de la usuaria principal quedan procesadas, y el set de evaluación cumple las metas de la sección 7 (monto QR ≥ 95 %, efectivo ≥ 90 %, categoría ≥ 80 %).
+
+---
+
+### F5 · Análisis y cierre del MVP → `v1.0.0`
+
+**Objetivo:** la usuaria principal ve en qué se le va la plata sin aprender nada, y el MVP queda documentado.
+
+**Incluye:**
+- Agregaciones.
+- Pantalla de inicio.
+- Pantalla de análisis.
+- Retención de archivos.
+- Docs finales.
+- Release `v1.0.0`.
+
+**No incluye:** resúmenes con IA, recordatorios ni exportar (son extras).
+
+**Tareas técnicas:**
+1. **Rama `feat/f5-agregaciones`.**
+   - Agregaciones puras con semana ISO (lunes a domingo) en zona La Paz.
+   - Comparación "a esta altura de la semana pasada" (mismos días transcurridos).
+   - Mes actual contra el anterior, por categoría (incluidas las deshabilitadas con historial), por medio de pago y por banca.
+   - Tests con bordes.
+   - `⚙️ Sonnet 5.5`.
+2. **Rama `feat/f5-pantalla-inicio`.**
+   - Inicio para la usuaria principal: número grande ("Esta semana: Bs 850"), las 3 categorías principales y la comparación en palabras.
+   - Previews.
+   - `🔎 Neon`.
+3. **Rama `feat/f5-pantalla-analisis`.**
+   - Análisis con Compose `Canvas`:
+     - barras por categoría
+     - barra proporcional QR / efectivo
+     - barras por mes
+   - Previews.
+   - `🔎 Neon`.
+4. **Rama `feat/f5-retencion`.**
+   - Trabajo diario que borra imagen y audio de las capturas `DONE` más viejas que el plazo elegido. Los gastos y los textos quedan.
+   - Plazo configurable en Ajustes.
+   - Tests.
+   - `⚙️ Sonnet 5.5`.
+5. **Rama `docs/f5-cierre`.**
+   - `docs/USO.md` final.
+   - `docs/privacidad/` final, verificado contra el código.
+   - `docs/PRUEBAS-MANUALES.md` completo.
+   - README con las capturas que aportes.
+   - `⚙️ Sonnet 5.5`.
+
+**Checklist: Agente**
+- [ ] Cobertura ≥ 80 % en `analysis/` (Kover verificado en CI).
+- [ ] Previews de las pantallas.
+- [ ] Docs finales.
+- [ ] Notas de release de `v1.0.0`.
+
+**Checklist: Vos**
+- [ ] Decidir la retención de capturas y audios (propuesta: 90 días).
+- [ ] Aportar capturas de pantalla para el README, con datos de prueba o tapados.
+- [ ] **Primero en tu A32:** instalar `v1.0.0` encima de `v0.5.0` con datos.
+- [ ] Mostrarle la pantalla de inicio a la usuaria principal y anotar si la entiende sin explicación.
+- [ ] Autorizar el tag `v1.0.0`.
+
+**Hecho cuando:** la usuaria principal abre la app y puede decir cuánto gastó esta semana y en qué, sin ayuda, y `v1.0.0` está publicada.
+
+---
+
+## 11. Funcionalidades extra (E1–E6)
+
+### E1 · Resumen semanal con IA → `v1.1.0`
+
+- **Objetivo:** una notificación los domingos, con dos o tres frases ("Esta semana gastaste Bs 850, más que la anterior; lo que más subió fue carne").
+- **Tareas:**
+  - `feat/e1-resumen-semanal`: WorkManager periódico, prompt con los agregados (no con los gastos crudos) y `POST_NOTIFICATIONS`. `⚙️ Sonnet 5.5`.
+- **Hecho cuando:** llega cada domingo en el Tecno.
+
+### E2 · Recordatorio nocturno de efectivo → `v1.2.0`
+
+- **Objetivo:** a la noche, "¿Gastaste algo en efectivo hoy?". Al tocarlo se abre la grabación.
+- **Tareas:**
+  - `feat/e2-recordatorio`: notificación programada, horario configurable y acceso directo a `RecordingActivity`. `🔎 Neon`.
+
+### E3 · Exportar a CSV → `v1.3.0`
+
+- **Objetivo:** exportar los gastos a una planilla para revisarlos o respaldarlos.
+- **Tareas:**
+  - `feat/e3-exportar-csv`: RFC 4180, BOM UTF-8 para Excel, montos desde centavos y fechas en zona La Paz. `🔎 Neon`.
+
+### E4 · Proxy para la API key → `v1.4.0` (obligatorio antes de publicar para terceros)
+
+- **Objetivo:** que la API key deje de vivir en el celular (D5).
+- **Tareas:**
+  - `docs/e4-adr-proxy`: ADR con la tecnología y el hosting. `🧠 Opus 5.5 high`.
+  - `feat/e4-proxy`: el proxy. `⚙️ Sonnet 5.5`.
+  - `feat/e4-app-usa-proxy`: la app usa el proxy. `⚙️ Sonnet 5.5`.
+
+### E5 · Reglas por banca → `v1.5.0`
+
+- **Objetivo:** leer monto y destinatario de los comprobantes conocidos sin IA, más barato y más rápido.
+- **Tareas:**
+  - `feat/e5-reglas-<banca>`: un PR por banca. `🔎 Neon`.
+
+### E6 · Transcripción local → `v1.6.0`
+
+- **Objetivo:** transcribir sin red ni costo, si existe un motor que ande bien en el Tecno.
+- **Tareas:**
+  - `docs/e6-investigacion`: investigación. `🧠 Opus 5.5 high`.
+  - Spike. `🔥 Neon high`.
+
+---
+
+## 12. Backlog de ideas (sin compromiso)
+
+- Pausar u ocultar el botón por un rato.
+- Cargar un gasto a mano, sin botón.
+- Ingresos además de gastos.
+- Presupuestos o topes por categoría.
+- Varias monedas (hoy solo Bs, D10).
+- Sincronización o respaldo en la nube.
+- Versión para iPhone (no posible con este enfoque).
+- Publicación en Play Store (requiere revisar las políticas de accesibilidad).
+- Widget de pantalla de inicio con el total de la semana.
+- Detección automática de "pagaste y no anotaste" (necesitaría señales que hoy no tenemos).
+
+---
+
+## 13. Riesgos y mitigaciones
+
+| # | Riesgo | Impacto | Mitigación | Cuándo se valida |
+|---|---|---|---|---|
+| R1 | Una banca bloquea capturas (`FLAG_SECURE`) | Alto | Texto directo de pantalla; si tampoco, plan B (compartir comprobante) o C para esa banca | F0 (prueba manual), F1, F3 |
+| R2 | Una banca se niega a funcionar con el servicio activo | **Muy alto** | Probar primero en el A32; con la usuaria principal al lado en el Tecno; desactivar al primer aviso; plan B (compartir comprobante, sin accesibilidad) | F1, F3 |
+| R3 | La banca oculta el botón | Alto | Superposición de accesibilidad (ventana confiable); si no, plan B | F1, F3 |
+| R4 | No se puede leer el texto | Medio | OCR con ML Kit | F1, F4 |
+| R5 | HiOS cierra el servicio | Medio | Pasos de dontkillmyapp en el asistente, aviso de servicio caído, una semana de prueba | F3 |
+| R6 | La transcripción falla con ruido o acento | Medio | Arnés con audios reales; modelo de transcripción configurable | F4 |
+| R7 | La extracción se equivoca | Medio | Reglas locales, monto del comprobante prioritario, tests de formatos bolivianos, edición rápida, metas medidas | F4 |
+| R8 | La usuaria principal no adopta el botón | Alto | Prueba de uso temprana (F3) antes de invertir en IA y gráficos; observar sin explicar de más | F3 |
+| R9 | La API key se filtra desde el APK o el celular | Bajo hoy, alto si se publica | Key cargada en ajustes y cifrada con Keystore, límite de gasto, E4 antes de publicar | F4, E4 |
+| R10 | Diferencias entre el A32 (Samsung) y el Tecno (HiOS) | Medio | Validación final en el Tecno (F3) | F3 |
+| R11 | Se pierde la keystore de release | Alto | Copias fuera del VPS; aviso en este plan y en PRUEBAS-MANUALES | F0 |
+| R12 | Una migración o una actualización borra los datos de la usuaria principal | Alto | Migraciones obligatorias con tests desde F3; prueba de actualización en tu A32 antes de cada versión; exportar capturas como respaldo | F3+ |
+| R13 | Se sube un dato real o un secreto al repo público | Alto | `samples/` en `.gitignore`, push protection, regla de logs sin datos personales | Siempre |
+| R14 | OpenAI retira o cambia el modelo o el endpoint | Bajo | Modelos configurables; cliente aislado en `processing/` | F4+ |
+| R15 | Versiones de AGP, Kotlin o SDK incompatibles con JDK 17 | Bajo | Se parte de la combinación probada en Karaoke | F0 |
+| R16 | R8 rompe algo en release | Medio | `assembleRelease` en cada PR; prueba manual del APK de release antes de cada tag | F0+ |
+
+---
+
+## 14. Fuentes
+
+Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 10](INVESTIGACION-INICIAL.md#10-fuentes). Adicionales para este plan:
+
+- dontkillmyapp — [Tecno](https://dontkillmyapp.com/tecno) (pasos de HiOS para el asistente, F3).
+- Android Developers — [Media projection](https://developer.android.com/media/grow/media-projection) (por qué el plan B no usa MediaProjection).
+- OpenAI — [API pricing](https://developers.openai.com/api/docs/pricing) y [Your data](https://developers.openai.com/api/docs/guides/your-data) (F4).
+- Proyecto Karaoke del mismo VPS: combinación de versiones de build probada (AGP 9.5.2, Kotlin 2.4.21, Gradle 9.9.2, JDK 17, `compileSdk 37`, Robolectric 4.18.1 con `sdk=35`).
+
+---
+
+## Historial de cambios
+
+- 2026-12-04 — Primera versión.
+- 2026-12-04 — Revisión cruzada con Gemini 4 Neon:
+  - **Aceptado:**
+    - Plan B por "compartir comprobante" en lugar de MediaProjection.
+    - Gráficos con Compose `Canvas` en lugar de Vico.
+    - API key cifrada con Keystore.
+    - `ocrText` y `transcriptText` persistidos y etapas reanudables.
+    - Audio a 44,1 kHz y 64 kbps.
+    - ML Kit empaquetado.
+    - detekt y Kover.
+    - R8 con `assembleRelease` en el CI.
+    - `workflow_dispatch` y validación de tags.
+    - Especificación del botón, casos borde de la grabación y navegación Inicio / Ajustes.
+    - `getWindows()`, antirrebote y atributos de `RecordingActivity`.
+    - Reglas de `Capture` y `Expense` (cascada, reproceso, fecha).
+    - Siembra de categorías en la migración.
+    - Recuperación y disparadores del worker.
+    - Export como JSON + archivos.
+    - Formato del set de evaluación.
+    - Retención implementada.
+    - Pruebas de actualización encima de la versión anterior.
+    - Tareas divididas: extracción, pipeline y pantallas de F5.
+    - Modelos ajustados: export y cierre a Sonnet, worker a Opus, CSV a Neon.
+  - **Ya cubierto o descartado:**
+    - SDK 37 con JDK 17: ya probado en Karaoke.
+    - Partir el commit inicial: se itera en local antes del único commit.
+    - Bajar el modelo de la creación del repo: se hace en el mismo hilo.

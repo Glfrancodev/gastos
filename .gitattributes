@@ -1,0 +1,12 @@
+# Normaliza los finales de línea en el repo
+* text=auto eol=lf
+
+# Scripts de Windows
+*.bat text eol=crlf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.webp binary
+*.jar binary
+*.keystore binary
