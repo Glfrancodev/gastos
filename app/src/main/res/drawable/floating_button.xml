@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Botón flotante: círculo verde de 56 dp con borde blanco (para verse sobre fondos verdes) y un "+". -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="@dimen/floating_button_inset"
+        android:left="@dimen/floating_button_inset"
+        android:right="@dimen/floating_button_inset"
+        android:top="@dimen/floating_button_inset">
+        <shape android:shape="oval">
+            <size
+                android:width="@dimen/floating_button_visible_size"
+                android:height="@dimen/floating_button_visible_size" />
+            <solid android:color="@color/floating_button_background" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/floating_button_foreground" />
+        </shape>
+    </item>
+    <item
+        android:width="28dp"
+        android:height="28dp"
+        android:drawable="@drawable/ic_floating_button_glyph"
+        android:gravity="center" />
+</layer-list>

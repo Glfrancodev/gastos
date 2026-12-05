@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Botón flotante (plan, sección 3): 56 dp visibles dentro de un área táctil de 64 dp. -->
+    <dimen name="floating_button_touch_size">64dp</dimen>
+    <dimen name="floating_button_visible_size">56dp</dimen>
+    <dimen name="floating_button_inset">4dp</dimen>
+</resources>

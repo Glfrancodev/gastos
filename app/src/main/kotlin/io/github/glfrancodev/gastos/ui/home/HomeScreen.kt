@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,11 +19,11 @@ import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 /**
- * Pantalla de inicio. Por ahora solo presenta la app; desde F2 muestra el estado del botón
- * y desde F5, cuánto se gastó en la semana.
+ * Pantalla de inicio. Por ahora presenta la app y lleva al diagnóstico de captura (spike de F1);
+ * desde F2 muestra el estado del botón y desde F5, cuánto se gastó en la semana.
  */
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(onOpenDiagnostics: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(modifier = modifier) { padding ->
         Column(
             modifier =
@@ -42,6 +43,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
+            TextButton(onClick = onOpenDiagnostics) {
+                Text(stringResource(R.string.home_open_diagnostics))
+            }
         }
     }
 }
@@ -50,6 +54,6 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun HomeScreenPreview() {
     GastosTheme {
-        HomeScreen()
+        HomeScreen(onOpenDiagnostics = {})
     }
 }
