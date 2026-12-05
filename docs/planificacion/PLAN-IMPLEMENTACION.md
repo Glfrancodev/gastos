@@ -130,7 +130,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 
 - `rootProject.name = "gastos"`.
 - Nombre visible: "Gastos" en release y "Gastos (debug)" en debug.
-- `applicationId` a confirmar en F0; `io.github.glfrancodev.gastos` (mismo formato que micparty), con sufijo `.debug` para debug.
+- `applicationId` definitivo: `io.github.glfrancodev.gastos` (mismo formato que micparty), con sufijo `.debug` para debug. Confirmado en F0 (2026-12-05); no se cambia sin reinstalar y perder los datos.
 
 ### Paquetes
 
@@ -387,7 +387,7 @@ El servicio de accesibilidad se declara con `isAccessibilityTool=false`, porque 
    - **Con tag:** un segundo job (`publish`, el único con permiso de escritura) crea la release con `gastos-vX.Y.Z.apk` y las notas generadas por `.github/release.yml`. Si se re-ejecuta sobre el mismo tag, reemplaza el APK. `mapping.txt` queda como artefacto del workflow (90 días).
    - **Con `workflow_dispatch`:** sube el APK firmado como artefacto (7 días), sin publicar.
 
-### Secrets (los cargás vos; el agente nunca ve los valores)
+### Secrets (se cargan sin que el agente vea los valores)
 
 | Secret | Contenido |
 |---|---|
@@ -466,7 +466,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 |---|---|---|
 | Código y tests | Escribe código, tests y docs de cada tarea, y delega la revisión cruzada del diff al otro proveedor | Revisás el PR |
 | Git | Crea la rama, commitea y abre el PR **con tu permiso cada vez** | Autorizás commit, push, merge y tags |
-| CI/CD | Escribe y mantiene los workflows | Cargás los secrets y creás la keystore |
+| CI/CD | Escribe y mantiene los workflows | Cargás los secrets y creás la keystore (o autorizás al agente, que lo hace sin ver los valores) |
 | Releases | Prepara las notas y propone el tag | Creás el tag (o autorizás al agente) |
 | Pruebas | Unitarias, integración, arnés de evaluación | Pruebas en el A32 y el Tecno, actualizaciones encima de la versión anterior, prueba de uso con la usuaria principal, etiquetas de evaluación |
 | Decisiones | Propone con pros y contras y escribe el ADR | Decidís |
@@ -556,27 +556,27 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `release.yml` en tags `v*` y `workflow_dispatch`: validación del tag, firma desde los secrets, `versionName` y `versionCode` desde el tag (con test de la función) y publicación.
    - Guía en `docs/PRUEBAS-MANUALES.md` para crear la keystore con `keytool` y cargar los secrets.
    - `⚙️ Sonnet 5.5`.
-   - ✅ Hecho en #3 (2026-12-05). Falta probarlo con `workflow_dispatch` (checklist de abajo), que necesita los secrets cargados.
+   - ✅ Hecho en #3 (2026-12-05). Probado con `workflow_dispatch` (corrida 47555748693) y usado para publicar `v0.1.0` (corrida 47561903786).
 
 **Checklist: Agente**
 - [x] El proyecto compila localmente (`spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease` en verde). *(commit inicial)*
 - [x] `ci.yml` en verde en `main`, incluido `assembleRelease` con R8. *(setup, 2026-12-04)*
 - [x] Rulesets aplicados (con permiso) y verificados con `gh api`. *(setup, 2026-12-04)*
-- [ ] `release.yml` probado con `workflow_dispatch` antes de crear `v0.1.0`.
-- [ ] Mapa del código, ADRs 0001–0004, esqueletos de USO y privacidad, y este plan actualizados.
+- [x] `release.yml` probado con `workflow_dispatch` antes de crear `v0.1.0`. *(#6, 2026-12-05: firma verificada contra la keystore de release, `versionName` `0.0.0`, `publish` omitido)*
+- [x] Mapa del código, ADRs 0001–0004, esqueletos de USO y privacidad, y este plan actualizados. *(setup, #3 y #6)*
 
 **Checklist: Vos**
-- [ ] Confirmar el `applicationId` (`io.github.glfrancodev.gastos`, mismo formato que micparty). **No se puede cambiar después** sin reinstalar y perder los datos.
+- [x] Confirmar el `applicationId` (`io.github.glfrancodev.gastos`, mismo formato que micparty). **No se puede cambiar después** sin reinstalar y perder los datos. *(2026-12-05)*
 - [x] Elegir la licencia: **ninguna, todos los derechos reservados** (2026-12-04).
-- [ ] Crear la keystore de release, guardar copias y cargar los 4 secrets.
+- [x] Crear la keystore de release, guardar copias y cargar los 4 secrets. *(2026-12-05: la generó el agente en el VPS con tu autorización y cargó los secrets sin ver los valores; el respaldo está en tu laptop y en tu Drive, con el hash verificado, y se borró del VPS)*
 - [x] Autorizar la creación del repo, el push y los rulesets (2026-12-04).
-- [ ] Crear el tag `v0.1.0` (o autorizarlo), bajar el APK en el A32 e instalarlo.
+- [x] Crear el tag `v0.1.0` (o autorizarlo), bajar el APK en el A32 e instalarlo. *(2026-12-05: tag creado por el agente con tu autorización; el APK de Releases se instaló en el A32 y abre la pantalla "Gastos")*
 - [ ] **Sin código, ya mismo:**
   - [ ] Probar captura normal (encendido + bajar volumen) en el comprobante de Unión y Altoke en tu A32, y pedirle a la usuaria principal lo mismo en Económico y Yape.
   - [ ] Fijarse si cada banca tiene un botón "Compartir comprobante" (lo necesita el plan B).
   - [ ] Anotar los resultados en `docs/PRUEBAS-MANUALES.md` (o pasármelos).
 
-**Hecho cuando:** el APK de `v0.1.0` se baja de Releases, se instala en el A32 y abre la pantalla "Gastos", y un PR de prueba muestra el check `build` como obligatorio.
+**Hecho cuando:** el APK de `v0.1.0` se baja de Releases, se instala en el A32 y abre la pantalla "Gastos", un PR de prueba muestra el check `build` como obligatorio, y los resultados de la prueba de captura en las bancas (sin código) están anotados en `docs/PRUEBAS-MANUALES.md`.
 
 ---
 
