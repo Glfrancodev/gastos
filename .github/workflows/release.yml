@@ -29,8 +29,14 @@ jobs:
       - name: Validar el tag y calcular la versión
         run: |
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            # SemVer: números sin ceros a la izquierda (v0.01.0 chocaría con el versionCode de v0.1.0).
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
               echo "::error::El tag '$GITHUB_REF_NAME' no tiene el formato vX.Y.Z (por ejemplo v1.2.3)."
+              exit 1
+            fi
+            # 0.0.0 es la versión de workflow_dispatch y tiene el mismo versionCode (1) que 0.0.1.
+            if [ "$GITHUB_REF_NAME" = "v0.0.0" ]; then
+              echo "::error::v0.0.0 está reservado para las pruebas con workflow_dispatch."
               exit 1
             fi
             if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -70,7 +76,7 @@ jobs:
               exit 1
             fi
           done
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/release.jks"
 
       - name: Compilar el APK de release firmado
         env:
@@ -102,7 +108,8 @@ jobs:
             exit 1
           fi
 
-          BADGING=$("${BUILD_TOOLS}aapt2" dump badging "$APK_NAME" | head -n 1)
+          # sed (y no head): con pipefail, head cierra el pipe y aapt2 muere con SIGPIPE (exit 141).
+          BADGING=$("${BUILD_TOOLS}aapt2" dump badging "$APK_NAME" | sed -n '1p')
           echo "$BADGING"
           case "$BADGING" in
             *"versionName='$VERSION'"*) ;;
@@ -152,6 +159,8 @@ jobs:
           APK="gastos-$TAG.apk"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
+            # Si un intento anterior quedó a medias, la release puede haber quedado como borrador.
+            gh release edit "$TAG" --draft=false
           else
             gh release create "$TAG" "$APK" --verify-tag --title "gastos $TAG" --generate-notes
           fi

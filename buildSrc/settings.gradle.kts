@@ -1,4 +1,4 @@
-// buildSrc no hereda el settings de la raíz: se le declara el mismo catálogo de versiones.
+// buildSrc does not inherit the root settings: it gets the same version catalog.
 dependencyResolutionManagement {
     versionCatalogs {
         create("libs") {

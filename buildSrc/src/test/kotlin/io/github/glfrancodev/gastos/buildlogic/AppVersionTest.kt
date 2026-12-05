@@ -46,9 +46,16 @@ class AppVersionTest {
     }
 
     @Test
+    fun `rejects leading zeros and non ASCII digits because codes would collide`() {
+        listOf("0.01.0", "01.2.3", "1.2.03", "00.0.0", "1.٢.3").forEach {
+            assertFailure { AppVersion.versionCode(it) }.isInstanceOf<IllegalArgumentException>()
+        }
+    }
+
+    @Test
     fun `rejects minor or patch over 99 because codes would collide`() {
         assertFailure { AppVersion.versionCode("1.100.0") }
-            .hasMessage("Versión inválida '1.100.0': MINOR y PATCH no pueden pasar de 99")
+            .hasMessage("Invalid version '1.100.0': MINOR and PATCH cannot be over 99")
         assertFailure { AppVersion.versionCode("1.0.100") }.isInstanceOf<IllegalArgumentException>()
     }
 

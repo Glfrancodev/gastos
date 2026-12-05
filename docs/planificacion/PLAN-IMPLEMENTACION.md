@@ -378,7 +378,7 @@ El servicio de accesibilidad se declara con `isAccessibilityTool=false`, porque 
 
 ### `release.yml` (en tags `v*` y `workflow_dispatch`)
 
-1. Valida el formato del tag (`^v[0-9]+\.[0-9]+\.[0-9]+$`) y que el commit esté en `main`.
+1. Valida el formato del tag (`vX.Y.Z`, sin ceros a la izquierda y sin `v0.0.0`, que es la versión de `workflow_dispatch`) y que el commit esté en `main`.
 2. Corre los mismos checks que el CI (menos cobertura y APK de debug), sin acceso a los secrets: tests de `buildSrc`, Spotless, detekt, Lint y tests unitarios.
 3. `assembleRelease` firmado con la keystore que viene de los secrets.
 4. `versionName` y `versionCode` derivados del tag (`AppVersion` en `buildSrc`, con tests). En `workflow_dispatch` usa `0.0.0`.
@@ -478,7 +478,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 1. Abrís un **hilo nuevo** con el modelo de la tarea (el agente puede abrírtelo con el prompt listo si se lo pedís).
 2. Le pedís "la siguiente tarea sin marcar de la fase actual".
 3. El agente lee AGENTS.md, el mapa del código y esta sección del plan, y verifica que es el modelo de la tarea.
-4. Implementa en su rama, marca la tarea en el plan en el mismo PR, corre `./gradlew spotlessCheck detekt lint testDebugUnitTest` localmente y abre el PR (con tu permiso).
+4. Implementa en su rama, marca la tarea en el plan en el mismo PR, corre `./gradlew -p buildSrc test` y `./gradlew spotlessCheck detekt lint testDebugUnitTest` localmente y abre el PR (con tu permiso).
 5. El agente delega la revisión cruzada del diff a un subagente del otro proveedor: si implementó Claude, revisa Neon; si implementó Neon, revisa Sonnet u Opus.
 6. Si hace falta, probás el APK del artefacto del CI en tu A32.
 7. Mergeás o autorizás el merge.
