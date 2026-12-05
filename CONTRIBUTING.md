@@ -7,6 +7,7 @@
 3. Commits con [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/): el tipo en inglés y la descripción en español (`feat(capture): guardar el audio aunque falle la captura`).
 4. Antes de abrir el PR, corré lo mismo que el CI:
    ```bash
+   ./gradlew -p buildSrc test
    ./gradlew spotlessCheck detekt lint testDebugUnitTest
    ```
 5. Abrí el PR con la plantilla. `main` está protegida: PR obligatorio, check `build` en verde, historial lineal y rama al día.
@@ -32,6 +33,6 @@
 ## Releases
 
 - Cada fase cierra con un tag `vX.Y.Z` en `main` (solo ese formato). El workflow de release compila, firma y publica el APK en GitHub Releases.
-- `versionCode = MAJOR*10000 + MINOR*100 + PATCH`.
+- `versionName` sale del tag y `versionCode = MAJOR*10000 + MINOR*100 + PATCH` (la función está en `buildSrc`, con sus tests). Por eso MINOR y PATCH no pasan de 99.
 - La firma usa estos secrets del repo: `GASTOS_KEYSTORE_BASE64`, `GASTOS_KEYSTORE_PASSWORD`, `GASTOS_KEY_ALIAS`, `GASTOS_KEY_PASSWORD`. Cómo crear la keystore: [docs/PRUEBAS-MANUALES.md](docs/PRUEBAS-MANUALES.md).
 - La keystore de release se guarda con copias fuera del servidor. Si se pierde, ninguna versión nueva se instala encima de la vieja.

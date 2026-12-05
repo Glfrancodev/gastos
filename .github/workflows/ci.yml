@@ -26,6 +26,9 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Tests de buildSrc (cálculo de la versión de la app)
+        run: ./gradlew -p buildSrc test --console=plain
+
       - name: Formato, detekt, Lint, tests, cobertura y compilación (debug y release con R8)
         run: >-
           ./gradlew spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug

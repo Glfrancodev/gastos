@@ -1,3 +1,5 @@
+import io.github.glfrancodev.gastos.build.AppVersion
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,16 +10,11 @@ plugins {
  * Versión de la app.
  * - En el workflow de release viene del tag (variable `GASTOS_VERSION`, por ejemplo `1.2.3`).
  * - En builds locales y del CI es `0.0.0-dev`.
- * versionCode = major·10000 + minor·100 + patch (siempre creciente entre releases).
+ * El cálculo de `versionCode` vive en `buildSrc` (`AppVersion`), con sus tests.
  */
-val appVersionName: String = providers.environmentVariable("GASTOS_VERSION").orElse("0.0.0-dev").get()
-val appVersionCode: Int =
-    appVersionName
-        .substringBefore('-')
-        .split('.')
-        .map { it.toIntOrNull() ?: 0 }
-        .let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
-        .coerceAtLeast(1)
+val appVersionName: String =
+    providers.environmentVariable("GASTOS_VERSION").orElse(AppVersion.DEV_VERSION_NAME).get()
+val appVersionCode: Int = AppVersion.versionCode(appVersionName)
 
 android {
     namespace = "io.github.glfrancodev.gastos"

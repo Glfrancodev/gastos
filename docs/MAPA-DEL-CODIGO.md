@@ -8,9 +8,11 @@
 |---|---|
 | Cambiar una versión de librería o del SDK | `gradle/libs.versions.toml` |
 | Cambiar la configuración de la app (id, firma, R8, versión) | `app/build.gradle.kts` |
+| Cambiar cómo se calcula `versionCode` | `buildSrc/src/main/kotlin/io/github/glfrancodev/gastos/build/AppVersion.kt` (y su test) |
 | Agregar una regla de R8 | `app/proguard-rules.pro` (con comentario de por qué) |
 | Cambiar formato o análisis estático | `build.gradle.kts` (Spotless, detekt), `config/detekt/detekt.yml`, `.editorconfig` |
 | Cambiar lo que corre el CI | `.github/workflows/ci.yml` (el job `build` lo exige el ruleset de `main`) |
+| Cambiar cómo se firma y publica una versión | `.github/workflows/release.yml` |
 | Cambiar un texto visible | `app/src/main/res/values/strings.xml` |
 | Cambiar la pantalla de inicio | `app/src/main/kotlin/io/github/glfrancodev/gastos/ui/home/HomeScreen.kt` |
 | Cambiar colores o tema | `ui/theme/Theme.kt` (Compose) y `res/values*/colors.xml`, `res/values/themes.xml` (ventana) |
@@ -28,13 +30,17 @@ Hoy la app solo abre la pantalla de inicio: `MainActivity` → `GastosTheme` →
 - `AGENTS.md`: reglas para los agentes de IA (Claude, Gemini, Codex); `CLAUDE.md` y `GEMINI.md` solo lo importan.
 - `settings.gradle.kts`: repositorios y módulos (solo `:app`).
 - `build.gradle.kts`: plugins compartidos, Spotless + ktlint (con reglas de Compose) y detekt.
+- `buildSrc/`: código que usan los scripts de Gradle, con sus propios tests (`./gradlew -p buildSrc test`; el CI y el release los corren).
+  - `settings.gradle.kts`: le declara el catálogo de versiones, porque buildSrc no hereda el de la raíz.
+  - `src/main/kotlin/io/github/glfrancodev/gastos/build/AppVersion.kt`: `versionCode` a partir de la versión (`MAJOR·10000 + MINOR·100 + PATCH`).
+  - `src/test/kotlin/io/github/glfrancodev/gastos/build/AppVersionTest.kt`: tests de `AppVersion`.
 - `gradle.properties`: memoria de Gradle, caché, configuration cache.
 - `gradle/libs.versions.toml`: catálogo de versiones (misma combinación de toolchain que micparty).
 - `config/detekt/detekt.yml`: diferencias con la configuración por defecto de detekt, cada una con su motivo.
 
 ### `app/`
 
-- `build.gradle.kts`: `applicationId`, versión desde `GASTOS_VERSION`, firma (debug compartida; release desde variables `GASTOS_*`), R8 en release, Compose, Kover.
+- `build.gradle.kts`: `applicationId`, versión desde `GASTOS_VERSION` (usa `AppVersion`), firma (debug compartida; release desde variables `GASTOS_*`), R8 en release, Compose, Kover.
 - `debug.keystore`: keystore de debug **compartida a propósito** (no es secreta) para que los APK de debug del CI se instalen uno encima del otro.
 - `proguard-rules.pro`: reglas propias de R8 (vacío por ahora).
 - `src/main/AndroidManifest.xml`: actividad principal; respaldo de Android apagado.
@@ -50,7 +56,8 @@ Hoy la app solo abre la pantalla de inicio: `MainActivity` → `GastosTheme` →
 ### `.github/`
 
 - `workflows/ci.yml`: job `build` en cada PR y push a `main`.
-- `dependabot.yml`, `release.yml` (categorías de notas), plantillas de PR e issues.
+- `workflows/release.yml`: en tags `v*` valida el tag, compila el APK firmado y lo publica en Releases (`mapping.txt` queda como artefacto). A mano (`workflow_dispatch`) firma con versión `0.0.0` y no publica.
+- `dependabot.yml`, `release.yml` (categorías de las notas de versión; no confundir con el workflow), plantillas de PR e issues.
 
 ### `docs/`
 

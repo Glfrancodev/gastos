@@ -371,20 +371,21 @@ El servicio de accesibilidad se declara con `isAccessibilityTool=false`, porque 
 
 1. Checkout.
 2. JDK 17 (Temurin) y `gradle/actions/setup-gradle` (caché).
-3. `./gradlew spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease`.
+3. `./gradlew -p buildSrc test` y `./gradlew spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease`.
    - `assembleRelease` corre con R8 y se firma con la keystore de debug cuando no hay secrets (en los PRs nunca los hay). Así los problemas de R8 aparecen antes del tag.
 4. Sube `app-debug.apk` como artefacto, con 7 días de retención. Sirve para probar un PR en tu A32 antes de mergear.
 5. Usa `concurrency` para cancelar corridas viejas de la misma rama.
 
 ### `release.yml` (en tags `v*` y `workflow_dispatch`)
 
-1. Valida el formato del tag.
-2. Corre los mismos checks que el CI.
+1. Valida el formato del tag (`^v[0-9]+\.[0-9]+\.[0-9]+$`) y que el commit esté en `main`.
+2. Corre los mismos checks que el CI (menos cobertura y APK de debug), sin acceso a los secrets: tests de `buildSrc`, Spotless, detekt, Lint y tests unitarios.
 3. `assembleRelease` firmado con la keystore que viene de los secrets.
-4. `versionName` y `versionCode` derivados del tag. En `workflow_dispatch` usa `0.0.0`.
-5. Según cómo se disparó:
-   - **Con tag:** crea la release con `gastos-vX.Y.Z.apk` y las notas generadas por `.github/release.yml`. `mapping.txt` queda como artefacto del workflow.
-   - **Con `workflow_dispatch`:** sube el APK firmado como artefacto, sin publicar.
+4. `versionName` y `versionCode` derivados del tag (`AppVersion` en `buildSrc`, con tests). En `workflow_dispatch` usa `0.0.0`.
+5. Verifica el APK: la firma tiene que ser la de la keystore de release (no la de debug, que es la de reserva si faltan los secrets) y el `versionName` tiene que coincidir.
+6. Según cómo se disparó:
+   - **Con tag:** un segundo job (`publish`, el único con permiso de escritura) crea la release con `gastos-vX.Y.Z.apk` y las notas generadas por `.github/release.yml`. Si se re-ejecuta sobre el mismo tag, reemplaza el APK. `mapping.txt` queda como artefacto del workflow (90 días).
+   - **Con `workflow_dispatch`:** sube el APK firmado como artefacto (7 días), sin publicar.
 
 ### Secrets (los cargás vos; el agente nunca ve los valores)
 
@@ -555,6 +556,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `release.yml` en tags `v*` y `workflow_dispatch`: validación del tag, firma desde los secrets, `versionName` y `versionCode` desde el tag (con test de la función) y publicación.
    - Guía en `docs/PRUEBAS-MANUALES.md` para crear la keystore con `keytool` y cargar los secrets.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #3 (2026-12-05). Falta probarlo con `workflow_dispatch` (checklist de abajo), que necesita los secrets cargados.
 
 **Checklist: Agente**
 - [x] El proyecto compila localmente (`spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease` en verde). *(commit inicial)*
