@@ -8,7 +8,7 @@
 |---|---|
 | Cambiar una versión de librería o del SDK | `gradle/libs.versions.toml` |
 | Cambiar la configuración de la app (id, firma, R8, versión) | `app/build.gradle.kts` |
-| Cambiar cómo se calcula `versionCode` | `buildSrc/src/main/kotlin/io/github/glfrancodev/gastos/build/AppVersion.kt` (y su test) |
+| Cambiar cómo se calcula `versionCode` | `buildSrc/src/main/kotlin/io/github/glfrancodev/gastos/buildlogic/AppVersion.kt` (y su test) |
 | Agregar una regla de R8 | `app/proguard-rules.pro` (con comentario de por qué) |
 | Cambiar formato o análisis estático | `build.gradle.kts` (Spotless, detekt), `config/detekt/detekt.yml`, `.editorconfig` |
 | Cambiar lo que corre el CI | `.github/workflows/ci.yml` (el job `build` lo exige el ruleset de `main`) |
@@ -32,8 +32,8 @@ Hoy la app solo abre la pantalla de inicio: `MainActivity` → `GastosTheme` →
 - `build.gradle.kts`: plugins compartidos, Spotless + ktlint (con reglas de Compose) y detekt.
 - `buildSrc/`: código que usan los scripts de Gradle, con sus propios tests (`./gradlew -p buildSrc test`; el CI y el release los corren).
   - `settings.gradle.kts`: le declara el catálogo de versiones, porque buildSrc no hereda el de la raíz.
-  - `src/main/kotlin/io/github/glfrancodev/gastos/build/AppVersion.kt`: `versionCode` a partir de la versión (`MAJOR·10000 + MINOR·100 + PATCH`).
-  - `src/test/kotlin/io/github/glfrancodev/gastos/build/AppVersionTest.kt`: tests de `AppVersion`.
+  - `src/main/kotlin/io/github/glfrancodev/gastos/buildlogic/AppVersion.kt`: `versionCode` a partir de la versión (`MAJOR·10000 + MINOR·100 + PATCH`).
+  - `src/test/kotlin/io/github/glfrancodev/gastos/buildlogic/AppVersionTest.kt`: tests de `AppVersion`.
 - `gradle.properties`: memoria de Gradle, caché, configuration cache.
 - `gradle/libs.versions.toml`: catálogo de versiones (misma combinación de toolchain que micparty).
 - `config/detekt/detekt.yml`: diferencias con la configuración por defecto de detekt, cada una con su motivo.

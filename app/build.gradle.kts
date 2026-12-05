@@ -1,4 +1,4 @@
-import io.github.glfrancodev.gastos.build.AppVersion
+import io.github.glfrancodev.gastos.buildlogic.AppVersion
 
 plugins {
     alias(libs.plugins.android.application)
