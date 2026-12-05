@@ -23,6 +23,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Servicio de accesibilidad: botón flotante, captura y texto (ADR 0002). Solo el sistema
+            puede conectarse (BIND_ACCESSIBILITY_SERVICE). En Android 13+, con el APK instalado a
+            mano, hay que "permitir configuración restringida" antes de activarlo.
+        -->
+        <service
+            android:name=".capture.CaptureAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/capture_accessibility_service" />
+        </service>
     </application>
 
 </manifest>

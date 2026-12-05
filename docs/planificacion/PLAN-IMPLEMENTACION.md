@@ -50,7 +50,7 @@
 | Fase | Nombre | Qué se puede ver al terminarla | Versión | Estado |
 |---|---|---|---|---|
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
-| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ⬜ pendiente |
+| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | 🔄 en curso (tarea 1) |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ⬜ pendiente |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
@@ -601,6 +601,8 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Pasos de prueba en `docs/PRUEBAS-MANUALES.md`.
    - El código del servicio y del botón se escribe para reutilizarse en F2.
    - `🧠 Opus 5.5 high` (por qué: APIs de plataforma con muchas restricciones y pocas vueltas de prueba en el celular).
+   - 🔄 En curso en #8 (2026-12-05): código, tests y pasos de prueba listos; falta la prueba en el A32.
+   - Notas para F2: el botón se oculta ~150 ms antes de capturar para que no salga en la imagen, y las capturas se espacian ≥ 1 s (límite de Android 11); cualquier error al capturar vuelve como "otro error" sin trabar el botón; en Android 13 una ventana segura sale negra (sin error), por eso el diagnóstico muestra el "% negro"; la posición del botón se recuerda solo en memoria (pasa a DataStore en F2).
 2. **Rama `docs/f1-adr-captura`.**
    - ADR 0005 con los resultados por banca y la estrategia de cada una:
      - **A:** botón de accesibilidad + captura + texto.
@@ -611,13 +613,13 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 **Checklist: Agente**
 - [ ] Botón y servicio funcionando en el APK de CI.
-- [ ] Pasos de prueba escritos.
+- [x] Pasos de prueba escritos. *(#8)*
 - [ ] ADR 0005 escrito con tus resultados.
 - [ ] Plan ajustado si hace falta.
 
 **Checklist: Vos**
 - [ ] Instalar el APK en el A32, **permitir configuración restringida** y activar el servicio.
-- [ ] Juntar los nombres de paquete de las 6 bancas. Sale de la URL de Play Store (`id=…`) o de "Información de la app".
+- [ ] Juntar los nombres de paquete de las 6 bancas. Sale de la URL de Play Store (`id=…`) o de "Información de la app"; desde #8, también lo muestra el diagnóstico de captura.
 - [ ] Probar Unión y Altoke (y si querés, Mercantil y Ganadero), anotando para cada una:
   - [ ] ¿La banca abre y opera normal con el servicio activo? (R2)
   - [ ] ¿El botón se ve sobre el comprobante? (R3)

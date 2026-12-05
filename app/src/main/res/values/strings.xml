@@ -3,4 +3,33 @@
     <string name="app_name">Gastos</string>
     <string name="home_title">Gastos</string>
     <string name="home_subtitle">Pronto vas a poder anotar tus gastos con un toque y tu voz.</string>
+    <string name="home_open_diagnostics">Diagnóstico de captura</string>
+
+    <!-- Servicio de accesibilidad y botón flotante -->
+    <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás, detecta la app en pantalla, lee su texto y saca una captura. En esta versión de prueba (F1) el resultado queda solo en memoria, en el diagnóstico de captura, y se borra al cerrarse la app. No envía nada por internet.</string>
+    <string name="floating_button_description">Anotar gasto</string>
+
+    <!-- Diagnóstico de captura (spike de F1) -->
+    <string name="diagnostics_title">Diagnóstico de captura</string>
+    <string name="diagnostics_service_on">Servicio activo. Abrí otra app y tocá el botón flotante; acá aparecen los últimos intentos (hasta %1$d, solo en memoria).</string>
+    <string name="diagnostics_service_off">Servicio inactivo. Activalo en Ajustes → Accesibilidad → Gastos.</string>
+    <string name="diagnostics_open_settings">Abrir ajustes de accesibilidad</string>
+    <string name="diagnostics_back">Volver</string>
+    <string name="diagnostics_clear">Borrar intentos</string>
+    <string name="diagnostics_empty">Todavía no hay intentos.</string>
+    <string name="diagnostics_no_app">(no se encontró la app en pantalla)</string>
+    <string name="diagnostics_screenshot_ok">Captura: OK, %1$d × %2$d, %3$d %% negro, %4$d ms</string>
+    <string name="diagnostics_screenshot_secure">Captura: error de ventana segura (%1$s), %2$d ms</string>
+    <string name="diagnostics_screenshot_interval">Captura: error de intervalo (%1$s), %2$d ms</string>
+    <string name="diagnostics_screenshot_other">Captura: otro error (%1$s), %2$d ms</string>
+    <string name="diagnostics_code">código %1$d</string>
+    <string name="diagnostics_no_code">sin código</string>
+    <string name="diagnostics_thumbnail">Miniatura de la captura</string>
+    <plurals name="diagnostics_text_count">
+        <item quantity="one">Texto: %1$d carácter, leído en %2$d ms</item>
+        <item quantity="many">Texto: %1$d caracteres, leído en %2$d ms</item>
+        <item quantity="other">Texto: %1$d caracteres, leído en %2$d ms</item>
+    </plurals>
+    <string name="diagnostics_text_none">Texto: no se leyó (no se encontró la app)</string>
+    <string name="diagnostics_text_expand">Tocá el texto para verlo completo.</string>
 </resources>

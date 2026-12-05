@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Configuración del servicio de accesibilidad (ADR 0002, plan sección 3).
+    - Eventos: solo cambios de ventana, para ocultar el botón cuando Gastos está en primer plano.
+    - flagRetrieveInteractiveWindows + canRetrieveWindowContent: getWindows() y el texto de la
+      ventana, que se leen solo al tocar el botón.
+    - canTakeScreenshot: takeScreenshot (API 30+).
+    - isAccessibilityTool="false": no es una herramienta de accesibilidad y no se disfraza de una
+      (el atributo existe desde la API 31; en la 30 se ignora).
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:description="@string/capture_service_description"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="100"
+    tools:targetApi="31" />

@@ -3,6 +3,7 @@ package io.github.glfrancodev.gastos
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -21,5 +22,17 @@ class MainActivityTest {
 
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText(subtitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun opensCaptureDiagnosticsAndComesBack() {
+        val open = composeRule.activity.getString(R.string.home_open_diagnostics)
+        val title = composeRule.activity.getString(R.string.diagnostics_title)
+        val back = composeRule.activity.getString(R.string.diagnostics_back)
+
+        composeRule.onNodeWithText(open).performClick()
+        composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(open).assertIsDisplayed()
     }
 }

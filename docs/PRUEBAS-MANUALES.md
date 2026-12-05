@@ -58,6 +58,61 @@ En la pantalla del comprobante de un pago, sacar una captura normal (**encendido
 - [x] El APK de `v0.1.0` se baja de Releases y se instala en el A32. *(2026-12-05)*
 - [x] Abre la pantalla "Gastos". *(2026-12-05)*
 
+## F1 · Spike de captura (A32)
+
+Se prueba con el APK de debug del PR (`gastos-debug-apk`), que se instala como **"Gastos (debug)"** al lado de `v0.1.0` (esa versión no tiene el servicio). En el spike el botón captura **cualquier app**, y lo capturado queda **solo en memoria** (los últimos 10 intentos) hasta que se cierra la app o tocás "Borrar intentos".
+
+> **Datos reales:** el diagnóstico muestra el texto del comprobante. Para pasarme los resultados, contestá sí/no (y el paquete), no copies montos, nombres ni cuentas. Al terminar, "Borrar intentos" o forzar la detención de Gastos (debug).
+
+### 1. Instalar y activar el servicio
+
+1. Bajar el artefacto `gastos-debug-apk` del PR, descomprimirlo e instalarlo: `adb install -r app-debug.apk`.
+2. Abrir **Gastos (debug)** → **Diagnóstico de captura**. Tiene que decir "Servicio inactivo".
+3. Tocar **Abrir ajustes de accesibilidad** → *Aplicaciones instaladas* → **Gastos (debug)** e intentar activarlo. Como el APK se instaló a mano, Android 13 lo bloquea con "Configuración restringida".
+4. **Permitir configuración restringida:** *Ajustes → Aplicaciones → Gastos (debug) → ⋮ (arriba a la derecha) → Permitir configuración restringida* (pide huella o PIN). Esto se hace una sola vez por instalación.
+5. Volver a *Accesibilidad → Aplicaciones instaladas → Gastos (debug)*, activarlo y aceptar el aviso de permisos ("ver y controlar la pantalla").
+6. Volver a Gastos (debug) → Diagnóstico de captura: tiene que decir "Servicio activo".
+
+### 2. El botón (cualquier app, por ejemplo Ajustes o Chrome)
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| B1 | Salir de Gastos al inicio del celular | Aparece un círculo verde con "+" en el borde derecho, translúcido | |
+| B2 | Volver a abrir Gastos (debug) | El botón desaparece mientras Gastos está en pantalla | |
+| B3 | Arrastrar el botón y soltarlo cerca de la mitad izquierda | Sigue al dedo, se ve opaco mientras se toca y al soltarlo se pega al borde izquierdo. Arrastrar **no** cuenta como toque (no aparece un intento nuevo) | |
+| B4 | Bloquear el celular y prenderlo sin desbloquear | El botón no aparece sobre la pantalla de bloqueo. Al desbloquear, vuelve en el mismo lugar | |
+| B5 | Abrir Ajustes del celular, tocar el botón una vez y volver a Gastos → Diagnóstico | Un intento con `com.android.settings`, "Captura: OK", la miniatura **sin el botón**, "% negro" bajo y el texto de la pantalla | |
+| B6 | Tocar el botón dos veces seguidas, rápido (menos de 1 s) | Se registra un solo intento (antirrebote) | |
+| B7 | Abrir el teclado en cualquier app (por ejemplo, el buscador de Ajustes) y tocar el botón | El paquete del intento es el de la app, no el del teclado | |
+
+### 3. Bancas (R1–R4 del plan)
+
+Para cada banca: abrirla con el servicio activo, hacer un pago chico (o abrir un comprobante anterior), tocar el botón sobre el comprobante, y mirar el intento en el diagnóstico.
+
+- **R2 · ¿Opera normal?** La banca abre, deja entrar y pagar sin quejarse del servicio. **Si se queja o se cierra, desactivar el servicio enseguida** (*Accesibilidad → Gastos (debug) → apagado*) y anotarlo.
+- **R3 · ¿Se ve el botón** sobre el comprobante?
+- **R1 · ¿Captura?** "Captura: OK" con miniatura legible. En Android 13 una pantalla protegida (`FLAG_SECURE`) **no da error: sale negra**, así que un "% negro" cerca de 90–100 % cuenta como bloqueada. "Error de ventana segura" solo aparece en Android 14 o más nuevo.
+- **R4 · ¿Se lee el texto** con el monto y el destinatario? Tocá el texto para verlo completo.
+- **Paquete:** el diagnóstico lo muestra arriba de cada intento (sirve para la lista de bancas de F2).
+
+| Banca | Paquete | R2 opera normal | R3 botón visible | R1 captura (OK / % negro / error) | R4 texto con monto y destinatario | Tiempos (texto / captura, ms) | Notas |
+|---|---|---|---|---|---|---|---|
+| Banco Unión | | | | | | | |
+| Altoke (BancoSol) | | | | | | | |
+| Banco Mercantil (opcional) | | | | | | | |
+| Banco Ganadero (opcional) | | | | | | | |
+
+### 4. Económico y Yape en el A32 (R2 parcial)
+
+Instalarlas aunque no tengas cuenta y abrirlas hasta el login con el servicio activo. Si alguna se queja del servicio, desactivarlo enseguida y anotarlo.
+
+| App | Paquete | ¿Abre hasta el login sin quejarse? | Notas |
+|---|---|---|---|
+| Banco Económico | | | |
+| Yape | | | |
+
+Con estos resultados se escribe el ADR 0005 (rama `docs/f1-adr-captura`).
+
 ## Próximas fases
 
-Los pasos de F1 (spike de captura), F2 (flujo completo) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
+Los pasos de F2 (flujo completo) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
