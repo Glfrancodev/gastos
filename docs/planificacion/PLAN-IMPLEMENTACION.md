@@ -602,7 +602,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - El código del servicio y del botón se escribe para reutilizarse en F2.
    - `🧠 Opus 5.5 high` (por qué: APIs de plataforma con muchas restricciones y pocas vueltas de prueba en el celular).
    - 🔄 En curso en #8 (2026-12-05): código, tests y pasos de prueba listos; falta la prueba en el A32.
-   - Notas para F2: el botón se oculta ~150 ms antes de capturar para que no salga en la imagen; en Android 13 una ventana segura sale negra (sin error), por eso el diagnóstico muestra el "% negro"; la posición del botón se recuerda solo en memoria (pasa a DataStore en F2).
+   - Notas para F2: el botón se oculta ~150 ms antes de capturar para que no salga en la imagen, y las capturas se espacian ≥ 1 s (límite de Android 11); cualquier error al capturar vuelve como "otro error" sin trabar el botón; en Android 13 una ventana segura sale negra (sin error), por eso el diagnóstico muestra el "% negro"; la posición del botón se recuerda solo en memoria (pasa a DataStore en F2).
 2. **Rama `docs/f1-adr-captura`.**
    - ADR 0005 con los resultados por banca y la estrategia de cada una:
      - **A:** botón de accesibilidad + captura + texto.

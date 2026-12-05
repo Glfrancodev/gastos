@@ -20,7 +20,7 @@
 | Cambiar qué eventos recibe o qué puede hacer el servicio | `res/xml/capture_accessibility_service.xml` |
 | Cambiar cómo se elige la app en pantalla | `capture/ForegroundAppDetector.kt` (y su test) |
 | Cambiar cómo se lee el texto de la pantalla | `capture/ScreenTextReader.kt` (y su test) |
-| Cambiar la captura de pantalla o el antirrebote | `capture/ScreenshotCapturer.kt`, `capture/TapDebouncer.kt` |
+| Cambiar la captura de pantalla, el antirrebote o el espaciado entre capturas | `capture/ScreenshotCapturer.kt`, `capture/TapDebouncer.kt`, `capture/ScreenshotPacer.kt` |
 | Cambiar el diagnóstico de captura | `capture/CaptureDiagnostics.kt` (registro en memoria), `ui/diagnostics/DiagnosticsScreen.kt` |
 | Cambiar colores o tema | `ui/theme/Theme.kt` (Compose) y `res/values*/colors.xml`, `res/values/themes.xml` (ventana) |
 | Cambiar el ícono | `res/drawable/ic_launcher_foreground.xml`, `res/mipmap-anydpi/` |
@@ -29,7 +29,7 @@
 ## Flujo principal
 
 - **App:** `MainActivity` → `GastosTheme` → navegación mínima entre `HomeScreen` y `DiagnosticsRoute` (diagnóstico de captura).
-- **Captura (spike de F1):** el sistema conecta `CaptureAccessibilityService`, que agrega el botón (`FloatingButtonController`). Los cambios de ventana solo deciden si el botón se oculta (Gastos en primer plano, pantalla bloqueada). Al tocarlo: `TapDebouncer` → `findForegroundApp()` (`getWindows()`) → `ScreenTextReader` → se oculta el botón → `ScreenshotCapturer` (`takeScreenshot`) → `CaptureDiagnostics.record` (en memoria) → la pantalla de diagnóstico lo muestra.
+- **Captura (spike de F1):** el sistema conecta `CaptureAccessibilityService`, que agrega el botón (`FloatingButtonController`). Los cambios de ventana solo deciden si el botón se oculta (Gastos en primer plano, pantalla bloqueada). Al tocarlo: `TapDebouncer` → `findForegroundApp()` (`getWindows()`) → `ScreenTextReader` → se oculta el botón y se espera (`ScreenshotPacer`) → `ScreenshotCapturer` (`takeScreenshot`) → `CaptureDiagnostics.record` (en memoria) → la pantalla de diagnóstico lo muestra.
 - En F2 el toque pasa a filtrar por banca configurada, abrir la grabación y guardar; ver el [plan, sección 3](planificacion/PLAN-IMPLEMENTACION.md#3-arquitectura).
 
 ## Archivo por archivo
@@ -62,7 +62,8 @@
     - `ForegroundAppDetector.kt`: regla pura para elegir la app en primer plano y su adaptador sobre `getWindows()`.
     - `ScreenTextReader.kt`: texto de la ventana (texto + descripción, sin contraseñas, con topes).
     - `ScreenshotCapturer.kt`: `takeScreenshot`, copia del buffer en un hilo propio y clasificación de errores (`ScreenshotError`).
-    - `TapDebouncer.kt`: antirrebote de ≥ 1 s.
+    - `TapDebouncer.kt`: antirrebote de ≥ 1 s desde el toque.
+    - `ScreenshotPacer.kt`: espacia las llamadas a `takeScreenshot` según el intervalo mínimo del sistema (1 s en Android 11).
     - `CaptureDiagnostics.kt`: registro **en memoria** de los últimos 10 intentos (spike de F1), con miniatura y "% negro".
   - `ui/home/HomeScreen.kt`: pantalla de inicio (con el acceso al diagnóstico).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.
@@ -73,7 +74,7 @@
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
   - `MainActivityTest.kt`: prueba de humo de la pantalla de inicio y de la navegación al diagnóstico.
-  - `capture/`: tests JVM de la lógica pura (app en pantalla, texto, antirrebote, geometría del botón, registro y errores).
+  - `capture/`: tests JVM de la lógica pura (app en pantalla, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
 
 ### `.github/`

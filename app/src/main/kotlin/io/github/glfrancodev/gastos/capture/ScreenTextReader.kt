@@ -16,7 +16,7 @@ interface TextNode {
  * nodo y su descripción (algunas apps, como las hechas con Flutter, ponen ahí el texto).
  *
  * - Recorre en profundidad y en orden, así el resultado sigue el orden de la pantalla.
- * - Saltea los campos de contraseña.
+ * - Saltea los campos de contraseña, con todo lo que tengan adentro.
  * - Descarta repeticiones seguidas (texto y descripción iguales, o nodos anidados con el mismo
  *   texto).
  * - Tiene topes de nodos y de caracteres para no trabar el hilo principal con pantallas enormes.
@@ -33,7 +33,10 @@ object ScreenTextReader {
         while (pending.isNotEmpty() && visited < maxNodes && chars < maxChars) {
             val node = pending.removeLast()
             visited++
-            if (!node.isPassword) chars += node.pieces().sumOf { pieces.appendIfNotRepeated(it) }
+            // Un campo de contraseña se saltea entero, con sus hijos (algunos campos de PIN son un
+            // contenedor marcado como contraseña con un nodo por dígito).
+            if (node.isPassword) continue
+            chars += node.pieces().sumOf { pieces.appendIfNotRepeated(it) }
             // Al revés, para que el primer hijo salga primero de la pila.
             node.children().asReversed().forEach(pending::addLast)
         }

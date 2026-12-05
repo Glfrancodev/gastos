@@ -28,7 +28,10 @@ sealed interface ScreenshotSummary {
         fun of(screenshot: Bitmap): Captured {
             val width = THUMBNAIL_WIDTH_PX.coerceAtMost(screenshot.width)
             val height = (screenshot.height * width.toFloat() / screenshot.width).roundToInt().coerceAtLeast(1)
-            val thumbnail = screenshot.scale(width, height)
+            // Si no hace falta achicarla, scale() devuelve la misma captura, que el capturador
+            // libera al terminar: en ese caso se copia.
+            val scaled = screenshot.scale(width, height)
+            val thumbnail = if (scaled === screenshot) screenshot.copy(Bitmap.Config.ARGB_8888, false) else scaled
             val pixels = IntArray(width * height)
             thumbnail.getPixels(pixels, 0, width, 0, 0, width, height)
             return Captured(thumbnail, screenshot.width, screenshot.height, blackPixelRatio(pixels))

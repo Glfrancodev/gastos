@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.Display
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /** Por qué falló una captura, en las categorías que interesan para decidir el plan por banca. */
 enum class ScreenshotError {
@@ -57,17 +58,21 @@ class ScreenshotCapturer(private val service: AccessibilityService) {
      * @param process corre en el hilo propio con la captura completa.
      * @param onResult corre en el hilo principal. No se llama si antes se llamó a [close].
      */
+    // Se atrapa cualquier error del sistema al pedir la captura: el gesto no se puede trabar.
+    @Suppress("TooGenericExceptionCaught")
     fun <T> capture(process: (Bitmap) -> T, onResult: (ScreenshotOutcome<T>) -> Unit) {
         val callback =
             object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                    if (worker.isShutdown) {
+                    try {
+                        worker.execute {
+                            val outcome = convertSafely(result, process)
+                            service.mainExecutor.execute { if (!worker.isShutdown) onResult(outcome) }
+                        }
+                    } catch (e: RejectedExecutionException) {
+                        // Se llamó a close() mientras se sacaba la captura: se descarta.
+                        Log.w(TAG, "Captura descartada: el servicio se cerró", e)
                         result.hardwareBuffer.close()
-                        return
-                    }
-                    worker.execute {
-                        val outcome = convert(result, process)
-                        service.mainExecutor.execute { if (!worker.isShutdown) onResult(outcome) }
                     }
                 }
 
@@ -79,9 +84,9 @@ class ScreenshotCapturer(private val service: AccessibilityService) {
             }
         try {
             service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, callback)
-        } catch (e: SecurityException) {
-            // Sin canTakeScreenshot en la configuración. Se informa como un error más para que el
-            // toque siga su curso (el gesto no se puede trabar).
+        } catch (e: RuntimeException) {
+            // Por ejemplo, sin canTakeScreenshot en la configuración. Se informa como un error más
+            // para que el toque siga su curso: el gesto no se puede trabar (plan, principio 1).
             Log.w(TAG, "takeScreenshot rechazado", e)
             onResult(ScreenshotOutcome.Failure(ScreenshotError.OTHER, code = null))
         }
@@ -92,18 +97,34 @@ class ScreenshotCapturer(private val service: AccessibilityService) {
         worker.shutdown()
     }
 
+    /**
+     * Como [convert], pero cualquier error (buffer ilegible, falta de memoria al copiar, o un
+     * `process` que falla, como un disco lleno en F2) vuelve como [ScreenshotError.OTHER]: una
+     * excepción en el hilo propio mataría el proceso y dejaría el servicio en error.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private fun <T> convertSafely(
+        result: AccessibilityService.ScreenshotResult,
+        process: (Bitmap) -> T
+    ): ScreenshotOutcome<T> = try {
+        convert(result, process)
+    } catch (e: Exception) {
+        Log.w(TAG, "No se pudo procesar la captura", e)
+        ScreenshotOutcome.Failure(ScreenshotError.OTHER, code = null)
+    }
+
     private fun <T> convert(
         result: AccessibilityService.ScreenshotResult,
         process: (Bitmap) -> T
     ): ScreenshotOutcome<T> {
         val buffer = result.hardwareBuffer
+        var hardware: Bitmap? = null
         val bitmap =
             try {
-                val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
-                val software = hardware?.copy(Bitmap.Config.ARGB_8888, false)
-                hardware?.recycle()
-                software
+                hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                hardware?.copy(Bitmap.Config.ARGB_8888, false)
             } finally {
+                hardware?.recycle()
                 buffer.close()
             }
         if (bitmap == null) return ScreenshotOutcome.Failure(ScreenshotError.OTHER, code = null)

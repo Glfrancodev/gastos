@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
@@ -27,6 +28,7 @@ import io.github.glfrancodev.gastos.capture.FloatingButtonController.HideReason
 class CaptureAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val debouncer = TapDebouncer(clock = SystemClock::elapsedRealtime)
+    private val pacer = ScreenshotPacer(clock = SystemClock::elapsedRealtime)
     private var button: FloatingButtonController? = null
     private var screenshots: ScreenshotCapturer? = null
     private var capturing = false
@@ -90,7 +92,11 @@ class CaptureAccessibilityService : AccessibilityService() {
         val controller = button ?: return
         // Mientras se arrastra o se captura, los cambios de ventana los causa el propio botón.
         if (controller.isDragging || capturing) return
-        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        // Pantalla apagada (o Always On Display) o bloqueada. Con el bloqueo demorado, la pantalla se
+        // apaga antes de que el celular quede bloqueado.
+        val locked =
+            !getSystemService(PowerManager::class.java).isInteractive ||
+                getSystemService(KeyguardManager::class.java).isKeyguardLocked
         controller.setHidden(HideReason.KEYGUARD, locked)
         if (!locked) {
             controller.setHidden(HideReason.OWN_APP_IN_FOREGROUND, findForegroundApp()?.packageName == packageName)
@@ -109,10 +115,12 @@ class CaptureAccessibilityService : AccessibilityService() {
         val screenText = foreground?.let { ScreenTextReader.read(it.root) }
         val textReadMs = SystemClock.elapsedRealtime() - textStart
 
-        // Se oculta el botón y se espera a que se redibuje la pantalla para que no salga en la captura.
+        // Se oculta el botón y se espera a que se redibuje la pantalla para que no salga en la
+        // captura (y, si hace falta, a que pase el intervalo mínimo del sistema entre capturas).
         controller.setHidden(HideReason.CAPTURING, true)
         mainHandler.postDelayed(
             {
+                pacer.markRequested()
                 val shotStart = SystemClock.elapsedRealtime()
                 capturer.capture(process = ScreenshotSummary::of) { outcome ->
                     val summary =
@@ -136,7 +144,7 @@ class CaptureAccessibilityService : AccessibilityService() {
                     updateButtonVisibility()
                 }
             },
-            HIDE_BEFORE_SCREENSHOT_MS
+            pacer.delayBeforeNext(minDelayMs = HIDE_BEFORE_SCREENSHOT_MS)
         )
     }
 

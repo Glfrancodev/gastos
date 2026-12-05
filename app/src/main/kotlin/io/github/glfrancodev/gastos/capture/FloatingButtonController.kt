@@ -4,10 +4,13 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.graphics.Rect
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageView
 import io.github.glfrancodev.gastos.R
@@ -52,7 +55,11 @@ class FloatingButtonController(private val service: AccessibilityService, privat
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START }
+        ).apply {
+            // LEFT y no START: x se cuenta siempre desde la izquierda (como rawX), también en RTL.
+            @SuppressLint("RtlHardcoded")
+            gravity = Gravity.TOP or Gravity.LEFT
+        }
     private var view: ImageView? = null
 
     /** `true` mientras se arrastra: el servicio no recalcula la visibilidad en ese momento. */
@@ -69,10 +76,11 @@ class FloatingButtonController(private val service: AccessibilityService, privat
     @SuppressLint("ClickableViewAccessibility")
     fun attach(initialPosition: Point? = null) {
         if (view != null) return
-        val screen = windowManager.currentWindowMetrics.bounds
-        val start = initialPosition ?: Point(screen.width(), (screen.height() * INITIAL_Y_FRACTION).roundToInt())
-        params.x = FloatingButtonGeometry.snapX(start.x, sizePx, screen.width())
-        params.y = FloatingButtonGeometry.clampY(start.y, sizePx, screen.height())
+        val area = usableArea()
+        val start = initialPosition ?: Point(area.right, (area.height() * INITIAL_Y_FRACTION).roundToInt())
+        params.x = start.x
+        params.y = start.y
+        placeInside(area)
         val button =
             ImageView(service).apply {
                 setImageResource(R.drawable.floating_button)
@@ -81,14 +89,19 @@ class FloatingButtonController(private val service: AccessibilityService, privat
                 setOnClickListener { onTap() }
                 setOnTouchListener(DragTouchListener())
             }
-        view = button
         applyVisibility(button)
         windowManager.addView(button, params)
+        view = button
     }
 
     /** Saca el botón de la pantalla. */
     fun detach() {
-        view?.let { windowManager.removeViewImmediate(it) }
+        try {
+            view?.let { windowManager.removeViewImmediate(it) }
+        } catch (e: IllegalArgumentException) {
+            // Ya no estaba en pantalla (por ejemplo, el sistema la sacó al desconectar el servicio).
+            Log.w(TAG, "El botón ya no estaba agregado", e)
+        }
         view = null
         isDragging = false
     }
@@ -119,14 +132,43 @@ class FloatingButtonController(private val service: AccessibilityService, privat
             } else {
                 params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             }
-        if (!visible) button.alpha = IDLE_ALPHA
+        if (!visible) {
+            button.alpha = IDLE_ALPHA
+            // Si se oculta en pleno arrastre (por ejemplo, se apagó la pantalla), puede no llegar
+            // nunca el ACTION_UP: se termina el arrastre acá para que el servicio no quede
+            // esperando, y el botón queda pegado al borde.
+            if (isDragging) {
+                isDragging = false
+                placeInside(usableArea())
+            }
+        }
     }
 
     private fun snapToEdge(button: View) {
-        val screen = windowManager.currentWindowMetrics.bounds
-        params.x = FloatingButtonGeometry.snapX(params.x, sizePx, screen.width())
-        params.y = FloatingButtonGeometry.clampY(params.y, sizePx, screen.height())
+        placeInside(usableArea())
         windowManager.updateViewLayout(button, params)
+    }
+
+    /** Pega la posición actual al borde más cercano del área usable. */
+    private fun placeInside(area: Rect) {
+        params.x = FloatingButtonGeometry.snapX(params.x, sizePx, area.left, area.right)
+        params.y = FloatingButtonGeometry.clampY(params.y, sizePx, area.top, area.bottom)
+    }
+
+    /** La pantalla sin las barras del sistema ni el recorte de la cámara. */
+    private fun usableArea(): Rect {
+        val metrics = windowManager.currentWindowMetrics
+        val insets =
+            metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+        val bounds = metrics.bounds
+        return Rect(
+            bounds.left + insets.left,
+            bounds.top + insets.top,
+            bounds.right - insets.right,
+            bounds.bottom - insets.bottom
+        )
     }
 
     private inner class DragTouchListener : View.OnTouchListener {
@@ -136,6 +178,8 @@ class FloatingButtonController(private val service: AccessibilityService, privat
         private var startY = 0
 
         override fun onTouch(v: View, event: MotionEvent): Boolean {
+            // Oculto, se ignora lo que quede del gesto: ni arrastre ni toque.
+            if (hideReasons.isNotEmpty()) return true
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
@@ -176,6 +220,7 @@ class FloatingButtonController(private val service: AccessibilityService, privat
     }
 
     private companion object {
+        const val TAG = "FloatingButton"
         const val IDLE_ALPHA = 0.6f
         const val PRESSED_ALPHA = 1f
 

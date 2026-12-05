@@ -51,6 +51,14 @@ class ScreenTextReaderTest {
     }
 
     @Test
+    fun skipsEverythingInsideAPasswordContainer() {
+        // Campo de PIN armado como contenedor de contraseña con un nodo (sin marcar) por dígito.
+        val pin = Node(isPassword = true, kids = listOf(Node(text = "4"), Node(contentDescription = "7")))
+        val root = Node(kids = listOf(Node(text = "PIN"), pin, Node(text = "Confirmar")))
+        assertThat(ScreenTextReader.read(root)).isEqualTo("PIN\nConfirmar")
+    }
+
+    @Test
     fun respectsNodeLimit() {
         val root = Node(kids = (1..10).map { Node(text = "n$it") })
         // La raíz cuenta como nodo visitado.
