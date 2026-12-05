@@ -25,6 +25,7 @@ Hoy la app solo abre la pantalla de inicio: `MainActivity` → `GastosTheme` →
 
 ### Raíz
 
+- `AGENTS.md`: reglas para los agentes de IA (Claude, Gemini, Codex); `CLAUDE.md` y `GEMINI.md` solo lo importan.
 - `settings.gradle.kts`: repositorios y módulos (solo `:app`).
 - `build.gradle.kts`: plugins compartidos, Spotless + ktlint (con reglas de Compose) y detekt.
 - `gradle.properties`: memoria de Gradle, caché, configuration cache.
