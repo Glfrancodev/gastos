@@ -48,10 +48,10 @@ En la pantalla del comprobante de un pago, sacar una captura normal (**encendido
 |---|---|---|---|---|
 | Banco Unión | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
 | Altoke (BancoSol) | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
-| Banco Mercantil | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
-| Banco Ganadero | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
-| Banco Económico | Tecno (usuaria principal) | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
-| Yape | Tecno (usuaria principal) | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
+| Banco Mercantil | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` si se prueba (es opcional en F1) |
+| Banco Ganadero | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` si se prueba (es opcional en F1) |
+| Banco Económico | Tecno (usuaria principal) | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F3 lo confirma con `takeScreenshot` en el Tecno |
+| Yape | Tecno (usuaria principal) | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F3 lo confirma con `takeScreenshot` en el Tecno |
 
 ## F0 · Instalar `v0.1.0`
 
