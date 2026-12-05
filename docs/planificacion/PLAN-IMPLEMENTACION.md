@@ -49,7 +49,7 @@
 
 | Fase | Nombre | Qué se puede ver al terminarla | Versión | Estado |
 |---|---|---|---|---|
-| F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | 🔄 en curso |
+| F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ⬜ pendiente |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ⬜ pendiente |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
@@ -571,10 +571,10 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [x] Crear la keystore de release, guardar copias y cargar los 4 secrets. *(2026-12-05: la generó el agente en el VPS con tu autorización y cargó los secrets sin ver los valores; el respaldo está en tu laptop y en tu Drive, con el hash verificado, y se borró del VPS)*
 - [x] Autorizar la creación del repo, el push y los rulesets (2026-12-04).
 - [x] Crear el tag `v0.1.0` (o autorizarlo), bajar el APK en el A32 e instalarlo. *(2026-12-05: tag creado por el agente con tu autorización; el APK de Releases se instaló en el A32 y abre la pantalla "Gastos")*
-- [ ] **Sin código, ya mismo:**
-  - [ ] Probar captura normal (encendido + bajar volumen) en el comprobante de Unión y Altoke en tu A32, y pedirle a la usuaria principal lo mismo en Económico y Yape.
-  - [ ] Fijarse si cada banca tiene un botón "Compartir comprobante" (lo necesita el plan B).
-  - [ ] Anotar los resultados en `docs/PRUEBAS-MANUALES.md` (o pasármelos).
+- [x] **Sin código, ya mismo:** *(#7, 2026-12-05: las 6 bancas dejan captura normal y tienen "Compartir comprobante"; ninguna bloquea)*
+  - [x] Probar captura normal (encendido + bajar volumen) en el comprobante de Unión y Altoke en tu A32, y pedirle a la usuaria principal lo mismo en Económico y Yape. *(también se probaron Mercantil y Ganadero)*
+  - [x] Fijarse si cada banca tiene un botón "Compartir comprobante" (lo necesita el plan B).
+  - [x] Anotar los resultados en `docs/PRUEBAS-MANUALES.md` (o pasármelos).
 
 **Hecho cuando:** el APK de `v0.1.0` se baja de Releases, se instala en el A32 y abre la pantalla "Gastos", un PR de prueba muestra el check `build` como obligatorio, y los resultados de la prueba de captura en las bancas (sin código) están anotados en `docs/PRUEBAS-MANUALES.md`.
 

@@ -46,12 +46,12 @@ En la pantalla del comprobante de un pago, sacar una captura normal (**encendido
 
 | Banca | Celular | ¿Captura normal? (sí / sale negra / "no se permite") | ¿Tiene "Compartir comprobante"? | Notas |
 |---|---|---|---|---|
-| Banco Unión | A32 |  |  |  |
-| Altoke (BancoSol) | A32 |  |  |  |
-| Banco Mercantil | A32 |  |  |  |
-| Banco Ganadero | A32 |  |  |  |
-| Banco Económico | Tecno (usuaria principal) |  |  |  |
-| Yape | Tecno (usuaria principal) |  |  |  |
+| Banco Unión | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
+| Altoke (BancoSol) | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
+| Banco Mercantil | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
+| Banco Ganadero | A32 | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
+| Banco Económico | Tecno (usuaria principal) | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
+| Yape | Tecno (usuaria principal) | Sí | Sí | Sin bloqueo (2026-12-05, informado por el autor); F1 lo confirma con `takeScreenshot` |
 
 ## F0 · Instalar `v0.1.0`
 
