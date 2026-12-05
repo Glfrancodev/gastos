@@ -130,7 +130,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 
 - `rootProject.name = "gastos"`.
 - Nombre visible: "Gastos" en release y "Gastos (debug)" en debug.
-- `applicationId` a confirmar en F0; `io.github.glfrancodev.gastos` (mismo formato que micparty), con sufijo `.debug` para debug.
+- `applicationId` definitivo: `io.github.glfrancodev.gastos` (mismo formato que micparty), con sufijo `.debug` para debug. Confirmado en F0 (2026-12-05); no se cambia sin reinstalar y perder los datos.
 
 ### Paquetes
 
@@ -466,7 +466,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 |---|---|---|
 | Código y tests | Escribe código, tests y docs de cada tarea, y delega la revisión cruzada del diff al otro proveedor | Revisás el PR |
 | Git | Crea la rama, commitea y abre el PR **con tu permiso cada vez** | Autorizás commit, push, merge y tags |
-| CI/CD | Escribe y mantiene los workflows | Cargás los secrets y creás la keystore |
+| CI/CD | Escribe y mantiene los workflows | Cargás los secrets y creás la keystore (o autorizás al agente, que lo hace sin ver los valores) |
 | Releases | Prepara las notas y propone el tag | Creás el tag (o autorizás al agente) |
 | Pruebas | Unitarias, integración, arnés de evaluación | Pruebas en el A32 y el Tecno, actualizaciones encima de la versión anterior, prueba de uso con la usuaria principal, etiquetas de evaluación |
 | Decisiones | Propone con pros y contras y escribe el ADR | Decidís |
@@ -563,7 +563,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [x] `ci.yml` en verde en `main`, incluido `assembleRelease` con R8. *(setup, 2026-12-04)*
 - [x] Rulesets aplicados (con permiso) y verificados con `gh api`. *(setup, 2026-12-04)*
 - [x] `release.yml` probado con `workflow_dispatch` antes de crear `v0.1.0`. *(#6, 2026-12-05: firma verificada contra la keystore de release, `versionName` `0.0.0`, `publish` omitido)*
-- [x] Mapa del código, ADRs 0001–0004, esqueletos de USO y privacidad, y este plan actualizados. *(setup y #3)*
+- [x] Mapa del código, ADRs 0001–0004, esqueletos de USO y privacidad, y este plan actualizados. *(setup, #3 y #6)*
 
 **Checklist: Vos**
 - [x] Confirmar el `applicationId` (`io.github.glfrancodev.gastos`, mismo formato que micparty). **No se puede cambiar después** sin reinstalar y perder los datos. *(2026-12-05)*
@@ -576,7 +576,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
   - [ ] Fijarse si cada banca tiene un botón "Compartir comprobante" (lo necesita el plan B).
   - [ ] Anotar los resultados en `docs/PRUEBAS-MANUALES.md` (o pasármelos).
 
-**Hecho cuando:** el APK de `v0.1.0` se baja de Releases, se instala en el A32 y abre la pantalla "Gastos", y un PR de prueba muestra el check `build` como obligatorio.
+**Hecho cuando:** el APK de `v0.1.0` se baja de Releases, se instala en el A32 y abre la pantalla "Gastos", un PR de prueba muestra el check `build` como obligatorio, y los resultados de la prueba de captura en las bancas (sin código) están anotados en `docs/PRUEBAS-MANUALES.md`.
 
 ---
 

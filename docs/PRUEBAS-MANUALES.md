@@ -36,7 +36,7 @@ Compila y firma con versión `0.0.0`, sin publicar nada. Necesita los 4 secrets 
    - [x] El job verificó que la firma es la de la keystore de release y que `versionName` es `0.0.0`. *(2026-12-05)*
    - [x] Existe el artefacto `mapping-v0.0.0`. *(2026-12-05)*
    - [x] El job `publish` figura como omitido y no se creó ninguna release. *(2026-12-05)*
-   - [x] El APK se instala y abre la pantalla "Gastos". *(se probó directamente con el de `v0.1.0`, que sale del mismo workflow)*
+   - [x] El APK se instala y abre la pantalla "Gastos". *(2026-12-05: se probó directamente con el de `v0.1.0`, que sale del mismo workflow)*
 
 Con el tag `v0.1.0`, el mismo workflow además crea la release con `gastos-v0.1.0.apk`.
 
