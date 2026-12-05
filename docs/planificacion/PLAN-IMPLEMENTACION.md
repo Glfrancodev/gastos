@@ -347,12 +347,16 @@ El servicio de accesibilidad se declara con `isAccessibilityTool=false`, porque 
 
 ### Versiones y releases
 
-- **SemVer:** cada fase cierra con un tag `vX.Y.Z` en `main`.
-  - El workflow rechaza los tags que no cumplan `^v\d+\.\d+\.\d+$`.
+- **Pruebas en dos etapas** (desde #10):
+  - **Antes del merge:** prueba rápida, solo de lo que el CI no cubre, con el APK de debug del PR (`gastos-debug-apk`, app aparte "Gastos (debug)"). Es opcional.
+  - **Beta:** con los PRs de la fase en `main`, tag `vX.Y.Z-beta.N`. Se publica como *pre-release* con la firma y el `applicationId` de la estable, así que se instala encima y prueba R8, la firma real y la actualización con datos. Ahí se hacen las pruebas completas. Si algo falla: PR de corrección y `beta.N+1`.
+  - **Estable:** cuando una beta pasa, tag `vX.Y.Z` en `main`, publicada como última versión. La usuaria principal solo recibe estables; nunca betas cuando ya tenga datos reales (Android no deja volver atrás sin desinstalar).
+- **SemVer:** cada fase cierra con un tag `vX.Y.Z` en `main`, precedido de al menos una beta.
+  - El workflow rechaza los tags que no cumplan `vX.Y.Z` o `vX.Y.Z-beta.N` (N de 1 a 98), y las betas de una versión ya publicada.
 - **Antes del primer tag,** la firma se prueba con `workflow_dispatch`, que compila y firma sin publicar.
-- **Si una release falla por algo externo,** se re-ejecuta el job sobre el mismo tag. Si hay que cambiar código, sale un parche (`vX.Y.Z+1`).
+- **Si una release falla por algo externo,** se re-ejecuta el job sobre el mismo tag. Si hay que cambiar código, sale otra beta (o un parche `vX.Y.Z+1` si ya era estable).
 - `versionName` sale del tag.
-- `versionCode = MAJOR*10000 + MINOR*100 + PATCH`, siempre creciente.
+- `versionCode = (MAJOR*10000 + MINOR*100 + PATCH)*100 + etapa`, con etapa `N` en `beta.N` y `99` en la estable: siempre creciente, y la estable por encima de sus betas. `v0.1.0` salió con la fórmula anterior (código 100), que queda por debajo de todo lo nuevo.
 
 ### Definition of Done (por PR)
 
@@ -378,13 +382,13 @@ El servicio de accesibilidad se declara con `isAccessibilityTool=false`, porque 
 
 ### `release.yml` (en tags `v*` y `workflow_dispatch`)
 
-1. Valida el formato del tag (`vX.Y.Z`, sin ceros a la izquierda y sin `v0.0.0`, que es la versión de `workflow_dispatch`) y que el commit esté en `main`.
+1. Valida el formato del tag (`vX.Y.Z` o `vX.Y.Z-beta.N`, sin ceros a la izquierda y sin `v0.0.0`, que es la versión de `workflow_dispatch`), que el commit esté en `main` y que una beta no sea de una versión ya publicada.
 2. Corre los mismos checks que el CI (menos cobertura y APK de debug), sin acceso a los secrets: tests de `buildSrc`, Spotless, detekt, Lint y tests unitarios.
 3. `assembleRelease` firmado con la keystore que viene de los secrets.
 4. `versionName` y `versionCode` derivados del tag (`AppVersion` en `buildSrc`, con tests). En `workflow_dispatch` usa `0.0.0`.
 5. Verifica el APK: la firma tiene que ser la de la keystore de release (no la de debug, que es la de reserva si faltan los secrets) y el `versionName` tiene que coincidir.
 6. Según cómo se disparó:
-   - **Con tag:** un segundo job (`publish`, el único con permiso de escritura) crea la release con `gastos-vX.Y.Z.apk` y las notas generadas por `.github/release.yml`. Si se re-ejecuta sobre el mismo tag, reemplaza el APK. `mapping.txt` queda como artefacto del workflow (90 días).
+   - **Con tag:** un segundo job (`publish`, el único con permiso de escritura) crea la release con `gastos-<tag>.apk` y las notas generadas por `.github/release.yml`. Una beta sale como *pre-release* (no figura como última versión); una estable, como última versión y con notas desde la estable anterior. Si se re-ejecuta sobre el mismo tag, reemplaza el APK. `mapping.txt` queda como artefacto del workflow (90 días).
    - **Con `workflow_dispatch`:** sube el APK firmado como artefacto (7 días), sin publicar.
 
 ### Secrets (se cargan sin que el agente vea los valores)
@@ -428,7 +432,8 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 3. **Manual en el celular** (`docs/PRUEBAS-MANUALES.md`):
    - Todo lo de accesibilidad, captura, micrófono, bancas y HiOS.
    - La experiencia de uso con la usuaria principal.
-   - **La actualización encima de la versión anterior con datos reales**, primero en tu A32 y después en el Tecno.
+   - **La actualización encima de la versión anterior con datos reales**: la beta en tu A32 y, cuando pasa, la estable en el Tecno.
+   - En dos etapas: antes del merge, prueba rápida opcional con el APK de debug del PR; las pruebas completas, en la beta de la fase (sección 5).
 4. **Evaluación de IA (F4).** Un arnés local, fuera del CI, que corre los `samples/` contra los modelos candidatos y reporta el acierto de monto y categoría.
    - Formato: `samples/<captureId>/capture.json` (del export, con `screenText`, `ocrText` y `transcriptText` si existen), los archivos y un `expected.json` que etiquetás vos (`items: [{amountCents, category, payee?}]`).
 
@@ -601,9 +606,13 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Pasos de prueba en `docs/PRUEBAS-MANUALES.md`.
    - El código del servicio y del botón se escribe para reutilizarse en F2.
    - `🧠 Opus 5.5 high` (por qué: APIs de plataforma con muchas restricciones y pocas vueltas de prueba en el celular).
-   - 🔄 En curso en #8 (2026-12-05): código, tests y pasos de prueba listos; falta la prueba en el A32.
+   - 🔄 Código mergeado en #8 (2026-12-05), con las correcciones de la revisión cruzada de Neon; falta la prueba en el A32, que se hace con `v0.2.0-beta.1`.
    - Notas para F2: el botón se oculta ~150 ms antes de capturar para que no salga en la imagen, y las capturas se espacian ≥ 1 s (límite de Android 11); cualquier error al capturar vuelve como "otro error" sin trabar el botón; en Android 13 una ventana segura sale negra (sin error), por eso el diagnóstico muestra el "% negro"; la posición del botón se recuerda solo en memoria (pasa a DataStore en F2).
-2. **Rama `docs/f1-adr-captura`.**
+2. **Rama `ci/release-betas`** (agregada el 2026-12-05).
+   - Betas `vX.Y.Z-beta.N` como pre-release, `versionCode` con etapa (con tests) y el flujo de pruebas en dos etapas en el plan, CONTRIBUTING y `docs/PRUEBAS-MANUALES.md`.
+   - `🧠 Opus 5.5 high` (por qué: lo pidió el autor en el mismo hilo del spike, para probarlo con una beta).
+   - 🔄 En curso en #10 (2026-12-05).
+3. **Rama `docs/f1-adr-captura`.**
    - ADR 0005 con los resultados por banca y la estrategia de cada una:
      - **A:** botón de accesibilidad + captura + texto.
      - **B:** compartir comprobante + botón común solo para efectivo.
@@ -612,13 +621,13 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `🧠 Opus 5.5 high`.
 
 **Checklist: Agente**
-- [ ] Botón y servicio funcionando en el APK de CI.
+- [ ] Botón y servicio funcionando en la beta `v0.2.0-beta.N`.
 - [x] Pasos de prueba escritos. *(#8)*
 - [ ] ADR 0005 escrito con tus resultados.
 - [ ] Plan ajustado si hace falta.
 
 **Checklist: Vos**
-- [ ] Instalar el APK en el A32, **permitir configuración restringida** y activar el servicio.
+- [ ] Instalar `v0.2.0-beta.1` desde Releases en el A32 (encima de `v0.1.0`), **permitir configuración restringida** si lo pide y activar el servicio.
 - [ ] Juntar los nombres de paquete de las 6 bancas. Sale de la URL de Play Store (`id=…`) o de "Información de la app"; desde #8, también lo muestra el diagnóstico de captura.
 - [ ] Probar Unión y Altoke (y si querés, Mercantil y Ganadero), anotando para cada una:
   - [ ] ¿La banca abre y opera normal con el servicio activo? (R2)
@@ -628,7 +637,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] Instalar **Económico y Yape** en el A32, aunque no tengas cuenta, y verificar que abren hasta el login sin quejarse del servicio (R2 parcial).
 - [ ] Si una banca se queja del servicio, **desactivarlo enseguida** y anotarlo.
 
-**Hecho cuando:** ADR 0005 mergeado con resultados de al menos Unión y Altoke, y F2 confirmada o ajustada.
+**Hecho cuando:** ADR 0005 mergeado con resultados de al menos Unión y Altoke (probados en la beta), F2 confirmada o ajustada, y `v0.2.0` publicada.
 
 ---
 
@@ -1040,3 +1049,7 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
     - Marcar la tarea en el plan va en el paso 4, dentro del mismo PR.
     - En Roles, la revisión cruzada la delega el agente.
     - Los `fix/f3-…` escalan a Opus xhigh.
+- 2026-12-05 — Pruebas en dos etapas (#10), después de una investigación de buenas prácticas (Claude y Gemini en paralelo):
+  - Antes del merge, prueba rápida opcional con el APK de debug del PR; las pruebas completas, en una beta `vX.Y.Z-beta.N` publicada como pre-release; si pasa, `vX.Y.Z` como última versión.
+  - `versionCode` con etapa (`N` en las betas, 99 en la estable).
+  - F1: nueva tarea 2 (`ci/release-betas`; el ADR pasa a ser la tarea 3); la prueba del spike se hace con `v0.2.0-beta.1`.

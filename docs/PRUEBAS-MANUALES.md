@@ -4,8 +4,11 @@ Lo que no se puede probar en el CI (celulares reales, bancas, accesibilidad, mic
 
 ## Cómo instalar una versión para probar
 
-- **Versión de un PR (debug):** en el PR, *Checks → build → Artifacts → `gastos-debug-apk`*. Se instala como "Gastos (debug)", al lado de la versión normal. Desde la laptop: `adb install -r app-debug.apk`.
-- **Versión publicada (release):** bajar `gastos-vX.Y.Z.apk` de [Releases](../../../releases) e instalarlo encima de la anterior.
+Las pruebas van en dos etapas:
+
+- **Prueba rápida antes del merge (debug, opcional):** solo cuando un PR toca algo que el CI no cubre. En el PR, *Checks → build → Artifacts → `gastos-debug-apk`*. Se instala como "Gastos (debug)", al lado de la versión normal y sin tocar sus datos. Desde la laptop: `adb install -r app-debug.apk`. Al terminar, conviene desinstalarla para no tener dos servicios de accesibilidad.
+- **Pruebas completas en la beta:** bajar `gastos-vX.Y.Z-beta.N.apk` de [Releases](../../../releases) (marcada como *Pre-release*) e instalarla encima de la versión normal: es la misma app "Gastos", con los mismos datos y firma. Acá se corren todos los pasos de la fase. Si algo falla, sale `beta.N+1`.
+- **Versión estable:** cuando la beta pasa, se publica `gastos-vX.Y.Z.apk` como última versión. Es la única que va al Tecno de la usuaria principal. El enlace [última versión](../../../releases/latest) nunca muestra betas.
 - **Antes de llevar una versión al Tecno de la usuaria principal:** instalarla primero en tu A32 **encima de la versión anterior, con datos**, y verificar que no se perdió nada.
 
 ## Keystore de release (F0, una sola vez)
@@ -60,25 +63,26 @@ En la pantalla del comprobante de un pago, sacar una captura normal (**encendido
 
 ## F1 · Spike de captura (A32)
 
-Se prueba con el APK de debug del PR (`gastos-debug-apk`), que se instala como **"Gastos (debug)"** al lado de `v0.1.0` (esa versión no tiene el servicio). En el spike el botón captura **cualquier app**, y lo capturado queda **solo en memoria** (los últimos 10 intentos) hasta que se cierra la app o tocás "Borrar intentos".
+Se prueba con la beta **`v0.2.0-beta.1`** (o la última `beta.N`), que se instala como **"Gastos"** encima de `v0.1.0`. Si tenés instalada "Gastos (debug)" de un PR, desinstalala antes para no tener dos botones. En el spike el botón captura **cualquier app**, y lo capturado queda **solo en memoria** (los últimos 10 intentos) hasta que se cierra la app o tocás "Borrar intentos".
 
 > **Datos reales:** el diagnóstico muestra el texto del comprobante. Para pasarme los resultados, contestá sí/no (y el paquete), no copies montos, nombres ni cuentas. Al terminar, "Borrar intentos" o forzar la detención de Gastos (debug).
 
 ### 1. Instalar y activar el servicio
 
-1. Bajar el artefacto `gastos-debug-apk` del PR, descomprimirlo e instalarlo: `adb install -r app-debug.apk`.
-2. Abrir **Gastos (debug)** → **Diagnóstico de captura**. Tiene que decir "Servicio inactivo".
-3. Tocar **Abrir ajustes de accesibilidad** → *Aplicaciones instaladas* → **Gastos (debug)** e intentar activarlo. Como el APK se instaló a mano, Android 13 lo bloquea con "Configuración restringida".
-4. **Permitir configuración restringida:** *Ajustes → Aplicaciones → Gastos (debug) → ⋮ (arriba a la derecha) → Permitir configuración restringida* (pide huella o PIN). Esto se hace una sola vez por instalación.
-5. Volver a *Accesibilidad → Aplicaciones instaladas → Gastos (debug)*, activarlo y aceptar el aviso de permisos ("ver y controlar la pantalla").
-6. Volver a Gastos (debug) → Diagnóstico de captura: tiene que decir "Servicio activo".
+1. Bajar `gastos-v0.2.0-beta.1.apk` de [Releases](../../../releases) (en el celular, o desde la laptop con `adb install -r gastos-v0.2.0-beta.1.apk`) e instalarlo encima de `v0.1.0`.
+2. Abrir **Gastos** → **Diagnóstico de captura**. Tiene que decir "Servicio inactivo".
+3. Tocar **Abrir ajustes de accesibilidad** → *Aplicaciones instaladas* → **Gastos** e intentar activarlo. Si el APK se instaló desde el navegador o el administrador de archivos, Android 13 lo bloquea con "Configuración restringida".
+4. **Permitir configuración restringida** (solo si apareció ese bloqueo): *Ajustes → Aplicaciones → Gastos → ⋮ (arriba a la derecha) → Permitir configuración restringida* (pide huella o PIN). Se hace una sola vez.
+5. Volver a *Accesibilidad → Aplicaciones instaladas → Gastos*, activarlo y aceptar el aviso de permisos ("ver y controlar la pantalla").
+6. Volver a Gastos → Diagnóstico de captura: tiene que decir "Servicio activo".
+7. Las betas siguientes (`beta.2`, …) se instalan encima: el servicio queda activado.
 
 ### 2. El botón (cualquier app, por ejemplo Ajustes o Chrome)
 
 | # | Qué hacer | Qué tiene que pasar | Resultado |
 |---|---|---|---|
 | B1 | Salir de Gastos al inicio del celular | Aparece un círculo verde con "+" en el borde derecho, translúcido | |
-| B2 | Volver a abrir Gastos (debug) | El botón desaparece mientras Gastos está en pantalla | |
+| B2 | Volver a abrir Gastos | El botón desaparece mientras Gastos está en pantalla | |
 | B3 | Arrastrar el botón y soltarlo cerca de la mitad izquierda | Sigue al dedo, se ve opaco mientras se toca y al soltarlo se pega al borde izquierdo. Arrastrar **no** cuenta como toque (no aparece un intento nuevo) | |
 | B4 | Bloquear el celular y prenderlo sin desbloquear | El botón no aparece sobre la pantalla de bloqueo. Al desbloquear, vuelve en el mismo lugar | |
 | B5 | Abrir Ajustes del celular, tocar el botón una vez y volver a Gastos → Diagnóstico | Un intento con `com.android.settings`, "Captura: OK", la miniatura **sin el botón**, "% negro" bajo y el texto de la pantalla | |

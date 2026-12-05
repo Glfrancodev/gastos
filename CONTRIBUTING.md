@@ -32,7 +32,9 @@
 
 ## Releases
 
-- Cada fase cierra con un tag `vX.Y.Z` en `main` (solo ese formato). El workflow de release compila, firma y publica el APK en GitHub Releases.
-- `versionName` sale del tag y `versionCode = MAJOR*10000 + MINOR*100 + PATCH` (la función está en `buildSrc`, con sus tests). Por eso MINOR y PATCH no pasan de 99.
+- **Pruebas en dos etapas:** antes del merge, prueba rápida en el celular (solo de lo que el CI no cubre) con el APK de debug del PR; las pruebas completas, en una beta.
+- **Beta:** tag `vX.Y.Z-beta.N` en `main` (N de 1 a 98). El workflow de release compila, firma y la publica en GitHub Releases como *pre-release*. Si falla algo, PR de corrección y `beta.N+1`.
+- **Estable:** cuando una beta pasa las pruebas, tag `vX.Y.Z` en `main`. Se publica como última versión, que es la única que recibe la usuaria principal. No se puede sacar una beta de una versión ya publicada.
+- `versionName` sale del tag y `versionCode = (MAJOR*10000 + MINOR*100 + PATCH)*100 + etapa`, con etapa `N` en `beta.N` y `99` en la estable (la función está en `buildSrc`, con sus tests). Así cada beta sube el número, la estable queda arriba de sus betas, y MINOR y PATCH no pasan de 99.
 - La firma usa estos secrets del repo: `GASTOS_KEYSTORE_BASE64`, `GASTOS_KEYSTORE_PASSWORD`, `GASTOS_KEY_ALIAS`, `GASTOS_KEY_PASSWORD`. Cómo crear la keystore: [docs/PRUEBAS-MANUALES.md](docs/PRUEBAS-MANUALES.md).
 - La keystore de release se guarda con copias fuera del servidor. Si se pierde, ninguna versión nueva se instala encima de la vieja.

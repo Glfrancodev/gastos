@@ -55,6 +55,6 @@ Repo privado de skills: `~/.agents/skills` (GitHub `Glfrancodev/agent-skills`). 
 |---|---|
 | Proveedores | Claude (Opus, Sonnet, Haiku) + Gemini Neon (Antigravity: investigación, revisión final xhigh, implementación, documentos) |
 | Idioma | Español (voseo) en docs/UI/commits; inglés en código |
-| Repo | `Glfrancodev/gastos`, público (carpeta local: `prueba`) |
+| Repo | `Glfrancodev/gastos`, público (carpeta local: `gastos`) |
 | Módulos activos | AGENTS.md (versionado), skill `model-routing`, investigación, plan, mapa del código, ADRs, archivos de GitHub, CI, protección de `main` y `v*`, releases SemVer, APK firmado en Releases, pruebas manuales, guía de uso, privacidad |
 | Módulos apagados | Milestones/labels, registro de correcciones, IaC, observabilidad, registro de riesgos aparte |
