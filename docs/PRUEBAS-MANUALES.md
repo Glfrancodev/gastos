@@ -23,6 +23,8 @@ Lo que no se puede probar en el CI (celulares reales, bancas, accesibilidad, mic
    - `GASTOS_KEY_PASSWORD`
 4. Nunca subir el `.jks` al repo (el `.gitignore` lo bloquea).
 
+Alternativa que se usó en F0: que el agente la genere en el VPS con una contraseña aleatoria guardada en un archivo `600` fuera del repo, y cargue los secrets con `gh secret set … < archivo` sin imprimir ningún valor. Después bajás el `.jks` y la contraseña (por ejemplo con WinSCP), verificás el hash con `sha256sum` / `Get-FileHash`, guardás una segunda copia fuera del VPS y recién ahí se borra todo del VPS.
+
 ## F0 · Probar el release firmado (antes de crear `v0.1.0`)
 
 Compila y firma con versión `0.0.0`, sin publicar nada. Necesita los 4 secrets cargados y el workflow ya mergeado en `main`.
@@ -31,10 +33,10 @@ Compila y firma con versión `0.0.0`, sin publicar nada. Necesita los 4 secrets 
 2. Esperar a que el job `release` termine en verde. Si falta algún secret, el error dice cuál.
 3. Bajar el artefacto `gastos-apk-firmado` (*Actions → la corrida → Artifacts*), descomprimirlo e instalar `gastos-v0.0.0.apk` en el A32 por `adb install -r`.
 4. Resultado esperado:
-   - [ ] El job verificó que la firma es la de la keystore de release y que `versionName` es `0.0.0`.
-   - [ ] Existe el artefacto `mapping-v0.0.0`.
-   - [ ] El job `publish` figura como omitido y no se creó ninguna release.
-   - [ ] El APK se instala y abre la pantalla "Gastos".
+   - [x] El job verificó que la firma es la de la keystore de release y que `versionName` es `0.0.0`. *(2026-12-05)*
+   - [x] Existe el artefacto `mapping-v0.0.0`. *(2026-12-05)*
+   - [x] El job `publish` figura como omitido y no se creó ninguna release. *(2026-12-05)*
+   - [x] El APK se instala y abre la pantalla "Gastos". *(se probó directamente con el de `v0.1.0`, que sale del mismo workflow)*
 
 Con el tag `v0.1.0`, el mismo workflow además crea la release con `gastos-v0.1.0.apk`.
 
@@ -53,8 +55,8 @@ En la pantalla del comprobante de un pago, sacar una captura normal (**encendido
 
 ## F0 · Instalar `v0.1.0`
 
-- [ ] El APK de `v0.1.0` se baja de Releases y se instala en el A32.
-- [ ] Abre la pantalla "Gastos".
+- [x] El APK de `v0.1.0` se baja de Releases y se instala en el A32. *(2026-12-05)*
+- [x] Abre la pantalla "Gastos". *(2026-12-05)*
 
 ## Próximas fases
 
