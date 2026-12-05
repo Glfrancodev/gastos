@@ -474,14 +474,21 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 ### Flujo por tarea
 
-1. Abrís un **hilo nuevo** con el modelo sugerido.
+1. Abrís un **hilo nuevo** con el modelo de la tarea (el agente puede abrírtelo con el prompt listo si se lo pedís).
 2. Le pedís "la siguiente tarea sin marcar de la fase actual".
-3. El agente lee AGENTS.md, el mapa del código y esta sección del plan.
+3. El agente lee AGENTS.md, el mapa del código y esta sección del plan, y verifica que es el modelo de la tarea.
 4. Implementa en su rama, corre `./gradlew spotlessCheck detekt lint testDebugUnitTest` localmente y abre el PR (con tu permiso).
-5. Revisión cruzada del diff con otro proveedor.
+5. El agente delega la revisión cruzada del diff a un subagente del otro proveedor: si implementó Claude, revisa Neon; si implementó Neon, revisa Sonnet u Opus.
 6. Si hace falta, probás el APK del artefacto del CI en tu A32.
 7. Mergeás o autorizás el merge.
-8. Hilo nuevo para la siguiente tarea.
+8. El agente marca el avance y ofrece abrir el hilo de la siguiente tarea.
+
+### Modelos
+
+- **La etiqueta de modelo de cada tarea es obligatoria.** Si el hilo no es ese modelo, el agente lo avisa y no sigue sin tu OK.
+- **La implementación se reparte entre Claude y Gemini:** en el MVP, 13 tareas cada uno. Así cada proveedor revisa el trabajo del otro y el uso se reparte entre las dos suscripciones.
+- **Documentos** (PDF, Word, planillas, escaneos): los procesa solo Gemini.
+- **Investigaciones** (por ejemplo, E6): un subagente de Claude y uno de Gemini por tema, comparados por el modelo que lidera.
 
 ### Reglas de progreso
 
@@ -536,12 +543,14 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Docs base y AGENTS.md local.
    - Se itera en local hasta que todo compila; recién ahí se arma **un único commit inicial** directo a `main` (única excepción: el repo está vacío y sin protección).
    - `🧠 Opus 5.5 xhigh` (ya en este hilo).
+   - ✅ Hecho en el commit inicial `a0346da` (2026-12-04).
 2. **Crear el repo y protegerlo.** También en la Fase 3, con tu permiso en cada paso.
    - Crear `Glfrancodev/gastos` y hacer push.
    - Verificar el CI en verde.
    - Aplicar los rulesets de `main` y de `v*`.
    - Activar secret scanning con push protection.
    - `🧠 Opus 5.5 xhigh` (por qué: se hace en el mismo hilo del setup; abrir otro no ahorra nada).
+   - ✅ Hecho (2026-12-04): repo público, CI en verde, rulesets "Proteger main" y "Proteger tags de versión", secret scanning con push protection.
 3. **Rama `ci/f0-release-firmado`.**
    - `release.yml` en tags `v*` y `workflow_dispatch`: validación del tag, firma desde los secrets, `versionName` y `versionCode` desde el tag (con test de la función) y publicación.
    - Guía en `docs/PRUEBAS-MANUALES.md` para crear la keystore con `keytool` y cargar los secrets.
@@ -549,8 +558,8 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 **Checklist: Agente**
 - [x] El proyecto compila localmente (`spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug assembleDebug assembleRelease` en verde). *(commit inicial)*
-- [ ] `ci.yml` en verde en `main`, incluido `assembleRelease` con R8.
-- [ ] Rulesets aplicados (con permiso) y verificados con `gh api`.
+- [x] `ci.yml` en verde en `main`, incluido `assembleRelease` con R8. *(setup, 2026-12-04)*
+- [x] Rulesets aplicados (con permiso) y verificados con `gh api`. *(setup, 2026-12-04)*
 - [ ] `release.yml` probado con `workflow_dispatch` antes de crear `v0.1.0`.
 - [ ] Mapa del código, ADRs 0001–0004, esqueletos de USO y privacidad, y este plan actualizados.
 
@@ -558,7 +567,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] Confirmar el `applicationId` (`io.github.glfrancodev.gastos`, mismo formato que micparty). **No se puede cambiar después** sin reinstalar y perder los datos.
 - [x] Elegir la licencia: **ninguna, todos los derechos reservados** (2026-12-04).
 - [ ] Crear la keystore de release, guardar copias y cargar los 4 secrets.
-- [ ] Autorizar la creación del repo, el push y los rulesets.
+- [x] Autorizar la creación del repo, el push y los rulesets (2026-12-04).
 - [ ] Crear el tag `v0.1.0` (o autorizarlo), bajar el APK en el A32 e instalarlo.
 - [ ] **Sin código, ya mismo:**
   - [ ] Probar captura normal (encendido + bajar volumen) en el comprobante de Unión y Altoke en tu A32, y pedirle a la usuaria principal lo mismo en Económico y Yape.
@@ -595,7 +604,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
      - **A:** botón de accesibilidad + captura + texto.
      - **B:** compartir comprobante + botón común solo para efectivo.
      - **C:** solo audio.
-   - Si alguna banca necesita el plan B, se agrega en F2 la tarea `feat/f2-compartir-comprobante` (`⚙️ Sonnet 5.5`).
+   - Si alguna banca necesita el plan B, se agrega en F2 la tarea `feat/f2-compartir-comprobante` (`🔎 Neon`).
    - `🧠 Opus 5.5 high`.
 
 **Checklist: Agente**
@@ -672,7 +681,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
      - Consejos de batería para Samsung.
    - Accesos directos a cada pantalla de ajustes.
    - Borrador de `docs/USO.md`.
-   - `⚙️ Sonnet 5.5`.
+   - `🔎 Neon` (por qué: lo extiende `feat/f3-ajustes-hios`, también de Neon).
 
 **Checklist: Agente**
 - [ ] Tests de `Capture`, cascada, el repositorio y el detector en verde.
@@ -712,7 +721,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 1. **Rama `feat/f3-migraciones`.**
    - Prohibir migraciones destructivas.
    - Test de migración base y plantilla para las próximas.
-   - `⚙️ Sonnet 5.5`.
+   - `🔎 Neon`.
 2. **Rama `feat/f3-ajustes-hios`.**
    - Pasos de Tecno/HiOS en el asistente, según dontkillmyapp: Power Saving Management, inicio automático en Phone Master, bloqueo en Recientes, Power Boost.
    - Aviso visible en Inicio si el servicio de accesibilidad se apagó.
@@ -724,7 +733,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `⚙️ Sonnet 5.5`.
 4. **Ramas `fix/f3-…`.**
    - Un PR por problema encontrado en la prueba de campo.
-   - `⚙️ Sonnet 5.5` (escalar a `🧠 Opus 5.5 high` si dos intentos no lo arreglan).
+   - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 high` o `🔥 Neon high` si dos intentos no lo arreglan).
 
 **Checklist: Agente**
 - [ ] Tests de migración en verde.
@@ -802,7 +811,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `🧠 Opus 5.5 high` (por qué: corre sobre los datos reales de la usuaria principal; mismo riesgo que `feat/f2-flujo-captura`).
 8. **Rama `feat/f4-arnes-evaluacion`.**
    - Arnés JVM fuera del CI (tarea Gradle propia) que lee `samples/` con el formato de la sección 7, llama a OpenAI con la key de una variable de entorno y reporta el acierto por modelo, solo con números.
-   - `⚙️ Sonnet 5.5`.
+   - `🔎 Neon`.
 9. **Rama `docs/f4-adr-modelo`.**
    - ADR 0006 con el modelo elegido, el reporte del arnés y el costo estimado.
    - Se hace después de que corras el arnés.
@@ -870,7 +879,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Trabajo diario que borra imagen y audio de las capturas `DONE` más viejas que el plazo elegido. Los gastos y los textos quedan.
    - Plazo configurable en Ajustes.
    - Tests.
-   - `⚙️ Sonnet 5.5`.
+   - `🔎 Neon`.
 5. **Rama `docs/f5-cierre`.**
    - `docs/USO.md` final.
    - `docs/privacidad/` final, verificado contra el código.
@@ -934,7 +943,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 - **Objetivo:** transcribir sin red ni costo, si existe un motor que ande bien en el Tecno.
 - **Tareas:**
-  - `docs/e6-investigacion`: investigación. `🧠 Opus 5.5 high`.
+  - `docs/e6-investigacion`: investigación con un subagente de Claude y uno de Gemini por tema. `🧠 Opus 5.5 high` lidera.
   - Spike. `🔥 Neon high`.
 
 ---
@@ -1017,3 +1026,9 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
     - SDK 37 con JDK 17: ya probado en Karaoke.
     - Partir el commit inicial: se itera en local antes del único commit.
     - Bajar el modelo de la creación del repo: se hace en el mismo hilo.
+- 2026-12-05 — Reglas nuevas de modelos:
+  - La etiqueta de modelo de cada tarea pasa a ser obligatoria.
+  - La implementación se reparte entre Claude y Gemini (13 y 13 tareas en el MVP). Pasan a Neon: compartir comprobante, asistente de instalación, migraciones, arnés de evaluación y retención. Los `fix/f3-…` alternan.
+  - La revisión cruzada del diff la delega el agente a un subagente del otro proveedor.
+  - Documentos solo con Gemini; investigaciones con un subagente de cada proveedor por tema.
+  - F0: marcado lo que se hizo en el setup (commit inicial, repo, CI en verde, rulesets).
