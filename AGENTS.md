@@ -44,7 +44,7 @@
 Repo privado de skills: `~/.agents/skills` (GitHub `Glfrancodev/agent-skills`). Activa siempre: **`model-routing`** (reglas de modelos y delegación). Se puede usar cualquier otra skill del repo si el usuario lo pide. Si surge un flujo reutilizable, proponer convertirlo en skill nueva en ese repo (commit/push con permiso).
 
 ## 6. Entorno
-- **Compilar en el VPS:** `source ~/sdks/env.sh` antes de Gradle (JDK 17, Android SDK 37, sin sudo ni Docker). Antes de abrir un PR: `./gradlew spotlessCheck detekt lint testDebugUnitTest` (`spotlessApply` corrige el formato).
+- **Compilar en el VPS:** `source ~/sdks/env.sh` antes de Gradle (JDK 17, Android SDK 37, sin sudo ni Docker). Antes de abrir un PR: `./gradlew -p buildSrc test` y `./gradlew spotlessCheck detekt lint testDebugUnitTest` (`spotlessApply` corrige el formato).
 - **Celulares:** el usuario no usa Android Studio; instala APKs por `adb` desde su laptop o desde Releases. Desarrollo y spikes: **Samsung A32 (Android 13)** con Unión, Altoke, Mercantil y Ganadero. Validación final: **Tecno Spark 20 Pro de la mamá** (HiOS) con Unión, Económico, Altoke y Yape.
 - **Lo que no corre en CI** (accesibilidad, captura, micrófono, bancas, HiOS, OpenAI real) va a `docs/PRUEBAS-MANUALES.md`.
 
