@@ -463,7 +463,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 | Tema | Agente | Vos |
 |---|---|---|
-| Código y tests | Escribe código, tests y docs de cada tarea | Revisás el PR (o pedís revisión cruzada) |
+| Código y tests | Escribe código, tests y docs de cada tarea, y delega la revisión cruzada del diff al otro proveedor | Revisás el PR |
 | Git | Crea la rama, commitea y abre el PR **con tu permiso cada vez** | Autorizás commit, push, merge y tags |
 | CI/CD | Escribe y mantiene los workflows | Cargás los secrets y creás la keystore |
 | Releases | Prepara las notas y propone el tag | Creás el tag (o autorizás al agente) |
@@ -477,11 +477,11 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 1. Abrís un **hilo nuevo** con el modelo de la tarea (el agente puede abrírtelo con el prompt listo si se lo pedís).
 2. Le pedís "la siguiente tarea sin marcar de la fase actual".
 3. El agente lee AGENTS.md, el mapa del código y esta sección del plan, y verifica que es el modelo de la tarea.
-4. Implementa en su rama, corre `./gradlew spotlessCheck detekt lint testDebugUnitTest` localmente y abre el PR (con tu permiso).
+4. Implementa en su rama, marca la tarea en el plan en el mismo PR, corre `./gradlew spotlessCheck detekt lint testDebugUnitTest` localmente y abre el PR (con tu permiso).
 5. El agente delega la revisión cruzada del diff a un subagente del otro proveedor: si implementó Claude, revisa Neon; si implementó Neon, revisa Sonnet u Opus.
 6. Si hace falta, probás el APK del artefacto del CI en tu A32.
 7. Mergeás o autorizás el merge.
-8. El agente marca el avance y ofrece abrir el hilo de la siguiente tarea.
+8. El agente ofrece abrir el hilo de la siguiente tarea con su modelo y el prompt listo.
 
 ### Modelos
 
@@ -733,7 +733,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `⚙️ Sonnet 5.5`.
 4. **Ramas `fix/f3-…`.**
    - Un PR por problema encontrado en la prueba de campo.
-   - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 high` o `🔥 Neon high` si dos intentos no lo arreglan).
+   - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 xhigh` o `🔥 Neon high` si dos intentos no lo arreglan).
 
 **Checklist: Agente**
 - [ ] Tests de migración en verde.
@@ -1032,3 +1032,7 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - La revisión cruzada del diff la delega el agente a un subagente del otro proveedor.
   - Documentos solo con Gemini; investigaciones con un subagente de cada proveedor por tema.
   - F0: marcado lo que se hizo en el setup (commit inicial, repo, CI en verde, rulesets).
+  - Ajustes de la revisión cruzada de Neon (PR #2):
+    - Marcar la tarea en el plan va en el paso 4, dentro del mismo PR.
+    - En Roles, la revisión cruzada la delega el agente.
+    - Los `fix/f3-…` escalan a Opus xhigh.
