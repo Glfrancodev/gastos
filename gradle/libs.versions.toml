@@ -1,6 +1,6 @@
 [versions]
 # --- Toolchain (misma combinación probada en micparty, en este VPS y en GitHub Actions) ---
-agp = "9.5.2"
+agp = "9.5.3"
 kotlin = "2.4.21"
 compileSdk = "37"
 compileSdkMinor = "2"
@@ -23,7 +23,7 @@ androidx-test-junit = "1.3.0"
 # --- Calidad ---
 spotless = "8.12.0"
 ktlint = "1.8.0"
-compose-rules = "0.6.8"
+compose-rules = "0.6.10"
 detekt = "1.23.8"
 detekt-kotlin = "2.0.21"
 kover = "0.9.11"
