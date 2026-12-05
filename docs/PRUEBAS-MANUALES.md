@@ -10,7 +10,7 @@ Lo que no se puede probar en el CI (celulares reales, bancas, accesibilidad, mic
 
 ## Keystore de release (F0, una sola vez)
 
-1. Crear la keystore (te pide las contraseñas; guardalas en tu gestor de contraseñas):
+1. Crear la keystore (te pide la contraseña; guardala en tu gestor de contraseñas). Cuando pregunte por la contraseña de la clave, apretá Enter para que sea la misma que la de la keystore (con el formato por defecto, PKCS12, la clave queda con la contraseña de la keystore), y cargá esa misma contraseña en los dos secrets:
    ```bash
    keytool -genkeypair -v -keystore gastos-release.jks -alias gastos \
      -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Glfrancodev, C=BO"
@@ -22,6 +22,21 @@ Lo que no se puede probar en el CI (celulares reales, bancas, accesibilidad, mic
    - `GASTOS_KEY_ALIAS`: `gastos`
    - `GASTOS_KEY_PASSWORD`
 4. Nunca subir el `.jks` al repo (el `.gitignore` lo bloquea).
+
+## F0 · Probar el release firmado (antes de crear `v0.1.0`)
+
+Compila y firma con versión `0.0.0`, sin publicar nada. Necesita los 4 secrets cargados y el workflow ya mergeado en `main`.
+
+1. Correr el workflow: *Actions → Release → Run workflow* (rama `main`), o `gh workflow run release.yml --ref main`.
+2. Esperar a que el job `release` termine en verde. Si falta algún secret, el error dice cuál.
+3. Bajar el artefacto `gastos-apk-firmado` (*Actions → la corrida → Artifacts*), descomprimirlo e instalar `gastos-v0.0.0.apk` en el A32 por `adb install -r`.
+4. Resultado esperado:
+   - [ ] El job verificó que la firma es la de la keystore de release y que `versionName` es `0.0.0`.
+   - [ ] Existe el artefacto `mapping-v0.0.0`.
+   - [ ] El job `publish` figura como omitido y no se creó ninguna release.
+   - [ ] El APK se instala y abre la pantalla "Gastos".
+
+Con el tag `v0.1.0`, el mismo workflow además crea la release con `gastos-v0.1.0.apk`.
 
 ## F0 · Prueba sin código: ¿las bancas dejan sacar captura del comprobante?
 

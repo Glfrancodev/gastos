@@ -1,0 +1,166 @@
+name: Release
+
+# Con un tag `vX.Y.Z`: compila el APK firmado y lo publica en GitHub Releases.
+# A mano (`workflow_dispatch`): compila y firma con versión 0.0.0, sin publicar. Sirve para
+# probar la firma y los secrets antes de crear un tag.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Compila y firma. Solo lee el repo; los permisos de escritura los tiene `publish`.
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Para comprobar que el tag sale de main.
+
+      - name: Validar el tag y calcular la versión
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            # SemVer: números sin ceros a la izquierda (v0.01.0 chocaría con el versionCode de v0.1.0).
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::El tag '$GITHUB_REF_NAME' no tiene el formato vX.Y.Z (por ejemplo v1.2.3)."
+              exit 1
+            fi
+            # 0.0.0 es la versión de workflow_dispatch y tiene el mismo versionCode (1) que 0.0.1.
+            if [ "$GITHUB_REF_NAME" = "v0.0.0" ]; then
+              echo "::error::v0.0.0 está reservado para las pruebas con workflow_dispatch."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::El tag '$GITHUB_REF_NAME' apunta a un commit que no está en main."
+              exit 1
+            fi
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "APK_NAME=gastos-v$VERSION.apk" >> "$GITHUB_ENV"
+          echo "Versión: $VERSION"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Los mismos controles que el CI, antes de firmar (sin acceso a los secrets).
+      - name: Formato, detekt, Lint y tests
+        run: |
+          ./gradlew -p buildSrc test --console=plain
+          ./gradlew spotlessCheck detekt lint testDebugUnitTest --console=plain
+
+      - name: Preparar la keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GASTOS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.GASTOS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GASTOS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GASTOS_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Falta el secret GASTOS_$name (ver docs/PRUEBAS-MANUALES.md, sección Keystore de release)."
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - name: Compilar el APK de release firmado
+        env:
+          GASTOS_VERSION: ${{ env.VERSION }}
+          GASTOS_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          GASTOS_KEYSTORE_PASSWORD: ${{ secrets.GASTOS_KEYSTORE_PASSWORD }}
+          GASTOS_KEY_ALIAS: ${{ secrets.GASTOS_KEY_ALIAS }}
+          GASTOS_KEY_PASSWORD: ${{ secrets.GASTOS_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --console=plain
+
+      - name: Verificar firma y versión
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.GASTOS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GASTOS_KEY_ALIAS }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+
+          "${BUILD_TOOLS}apksigner" verify --print-certs "$APK_NAME" | tee "$RUNNER_TEMP/certs.txt"
+
+          # El certificado del APK tiene que ser el de la keystore de release (y no el de debug,
+          # que es la firma de reserva cuando faltan los secrets).
+          # (el formato de la línea cambia según la versión de build-tools: "Signer #1" o "V2 Signer")
+          APK_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | sort -u)
+          KEYSTORE_CERT=$(keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD \
+            -alias "$KEY_ALIAS" | sed -n 's/^Certificate fingerprint (SHA-256): //p' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ -z "$APK_CERT" ] || [ "$APK_CERT" != "$KEYSTORE_CERT" ]; then
+            echo "::error::El APK no está firmado con la keystore de release."
+            exit 1
+          fi
+
+          # sed (y no head): con pipefail, head cierra el pipe y aapt2 muere con SIGPIPE (exit 141).
+          BADGING=$("${BUILD_TOOLS}aapt2" dump badging "$APK_NAME" | sed -n '1p')
+          echo "$BADGING"
+          case "$BADGING" in
+            *"versionName='$VERSION'"*) ;;
+            *) echo "::error::El APK no tiene versionName $VERSION."; exit 1 ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gastos-apk-firmado
+          path: ${{ env.APK_NAME }}
+          if-no-files-found: error
+          retention-days: 7
+
+      # Para deofuscar los errores de esta versión. Se guarda lo máximo que permite GitHub.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mapping-v${{ env.VERSION }}
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Borrar la keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  # Solo con tag: crea la release con el APK. Con `workflow_dispatch` no corre.
+  publish:
+    name: publish
+    needs: release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: gastos-apk-firmado
+
+      # Si el job se re-ejecuta sobre el mismo tag y la release ya existe, reemplaza el APK.
+      - name: Publicar la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          APK="gastos-$TAG.apk"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            # Si un intento anterior quedó a medias, la release puede haber quedado como borrador.
+            gh release edit "$TAG" --draft=false
+          else
+            gh release create "$TAG" "$APK" --verify-tag --title "gastos $TAG" --generate-notes
+          fi

@@ -25,6 +25,7 @@ Requisitos: JDK 17 y el SDK de Android (API 37).
 
 ```bash
 ./gradlew assembleDebug          # APK de debug en app/build/outputs/apk/debug/
+./gradlew -p buildSrc test                              # tests del cálculo de la versión
 ./gradlew spotlessCheck detekt lint testDebugUnitTest   # lo mismo que revisa el CI
 ./gradlew spotlessApply          # corrige el formato
 ```
