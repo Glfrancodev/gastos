@@ -1,7 +1,7 @@
 [versions]
 # --- Toolchain (misma combinación probada en micparty, en este VPS y en GitHub Actions) ---
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 compileSdk = "37"
 compileSdkMinor = "2"
 targetSdk = "37"
@@ -12,9 +12,9 @@ jvmTarget = "17"
 # --- AndroidX / Compose ---
 androidx-core = "1.19.1"
 androidx-activity = "1.13.0"
-compose-bom = "2026.11.01"
+compose-bom = "2026.12.00"
 # Las dos ya llegaban por Compose; se declaran porque el código las usa directo (misma versión).
-kotlinx-coroutines = "1.9.0"
+kotlinx-coroutines = "1.11.0"
 androidx-lifecycle = "2.10.0"
 
 # --- Pruebas ---
