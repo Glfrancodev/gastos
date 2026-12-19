@@ -24,7 +24,10 @@
 | Cambiar el diagnóstico de captura | `capture/CaptureDiagnostics.kt` (registro en memoria), `ui/diagnostics/DiagnosticsScreen.kt` |
 | Cambiar colores o tema | `ui/theme/Theme.kt` (Compose) y `res/values*/colors.xml`, `res/values/themes.xml` (ventana) |
 | Cambiar el ícono | `res/drawable/ic_launcher_foreground.xml`, `res/mipmap-anydpi/` |
-| Cambiar qué entra en el respaldo de Android | `app/src/main/AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` |
+| Cambiar qué entra en el respaldo de Android | `app/src/main/AndroidManifest.xml`, `res/xml/backup_rules.xml` (API 30), `res/xml/data_extraction_rules.xml` (API 31+) |
+| Cambiar campos o estados de una captura | `data/Capture.kt`, `data/CaptureStatus.kt` (y una migración + test, ver `app/schemas/`) |
+| Cambiar dónde o cómo se guardan imágenes y audios | `data/FileStore.kt` |
+| Cambiar cómo se crean, procesan o borran las capturas | `data/CaptureRepository.kt`, `data/CaptureDao.kt` |
 
 ## Flujo principal
 
@@ -52,7 +55,8 @@
 - `build.gradle.kts`: `applicationId`, versión desde `GASTOS_VERSION` (usa `AppVersion`), firma (debug compartida; release desde variables `GASTOS_*`), R8 en release, Compose, Kover.
 - `debug.keystore`: keystore de debug **compartida a propósito** (no es secreta) para que los APK de debug del CI se instalen uno encima del otro.
 - `proguard-rules.pro`: reglas propias de R8 (vacío por ahora).
-- `src/main/AndroidManifest.xml`: actividad principal, servicio de accesibilidad; respaldo de Android apagado.
+- `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
+- `src/main/AndroidManifest.xml`: actividad principal, servicio de accesibilidad; respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
   - `MainActivity.kt`: única actividad; aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico).
   - `capture/`: servicio de accesibilidad y botón flotante (ADR 0002). Se reutiliza en F2.
@@ -65,16 +69,23 @@
     - `TapDebouncer.kt`: antirrebote de ≥ 1 s desde el toque.
     - `ScreenshotPacer.kt`: espacia las llamadas a `takeScreenshot` según el intervalo mínimo del sistema (1 s en Android 11).
     - `CaptureDiagnostics.kt`: registro **en memoria** de los últimos 10 intentos (spike de F1), con miniatura y "% negro".
+  - `data/`: base de datos y archivos de las capturas (F2).
+    - `Capture.kt`: entidad de Room con todos los campos (incluidos `ocrText`, `transcriptText` y `processingStartedAt`) y los cambios de estado puros (`startProcessing`, `complete`, `fail`, `requeue` para el reproceso manual y `releaseToPending` para worker y recuperación).
+    - `CaptureStatus.kt`: estados `PENDING`/`PROCESSING`/`DONE`/`FAILED`, transiciones permitidas y `InvalidCaptureTransitionException`.
+    - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado).
+    - `CaptureRepository.kt`: crear, pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
+    - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
   - `ui/home/HomeScreen.kt`: pantalla de inicio (con el acceso al diagnóstico).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.
   - `ui/theme/Theme.kt`: `GastosTheme` (Material 3, claro/oscuro).
-- `src/main/res/`: textos, colores, tema de la ventana, ícono adaptativo, reglas de respaldo.
+- `src/main/res/`: textos, colores, tema de la ventana, ícono adaptativo, reglas de respaldo (`xml/backup_rules.xml`, `xml/data_extraction_rules.xml`).
   - `xml/capture_accessibility_service.xml`: configuración del servicio (eventos, `getWindows()`, captura, `isAccessibilityTool=false`).
   - `drawable/floating_button.xml`, `drawable/ic_floating_button_glyph.xml`, `values/dimens.xml`: el botón flotante.
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
   - `MainActivityTest.kt`: prueba de humo de la pantalla de inicio y de la navegación al diagnóstico.
   - `capture/`: tests JVM de la lógica pura (app en pantalla, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
+  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos), `DiskFileStoreTest`, `FakeFileStore`.
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
 
 ### `.github/`
