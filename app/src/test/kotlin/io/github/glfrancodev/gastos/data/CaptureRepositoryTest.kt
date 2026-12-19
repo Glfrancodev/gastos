@@ -287,4 +287,43 @@ class CaptureRepositoryTest {
         }
         assertThat(runBlocking { repository.observeAll().first() }).isEmpty()
     }
+
+    @Test
+    fun createUsesTheTapTimeWhenGiven() = runBlocking {
+        val created = repository.create(CaptureDraft(createdAtMs = 42))
+
+        assertThat(created.createdAt).isEqualTo(42)
+        assertThat(repository.get(created.id)?.createdAt).isEqualTo(42)
+    }
+
+    @Test
+    fun createRejectsANegativeTapTime() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.create(CaptureDraft(createdAtMs = -1)) }
+        }
+    }
+
+    @Test
+    fun attachAudioAddsTheAudioToAPendingCaptureWithoutIt() = runBlocking {
+        val created = repository.create(CaptureDraft(bankAppId = "com.bank", screenshotFile = "a.png"))
+
+        val updated = repository.attachAudio(created.id, "a.m4a", 3_000)
+
+        assertThat(updated?.audioFile).isEqualTo("a.m4a")
+        assertThat(repository.get(created.id)?.audioDurationMs).isEqualTo(3_000)
+        assertThat(repository.get(created.id)?.screenshotFile).isEqualTo("a.png")
+    }
+
+    @Test
+    fun attachAudioDoesNotTouchMissingProcessingOrAlreadyRecordedCaptures() = runBlocking {
+        val withAudio = repository.create(CaptureDraft(audioFile = "old.m4a", audioDurationMs = 1))
+        val processing = repository.create(CaptureDraft(bankAppId = "com.bank"))
+        repository.startProcessing(processing.id)
+
+        assertThat(repository.attachAudio("missing", "x.m4a", 1)).isNull()
+        assertThat(repository.attachAudio(withAudio.id, "new.m4a", 2)).isNull()
+        assertThat(repository.attachAudio(processing.id, "new.m4a", 2)).isNull()
+        assertThat(repository.get(withAudio.id)?.audioFile).isEqualTo("old.m4a")
+        assertThat(repository.get(processing.id)?.audioFile).isNull()
+    }
 }

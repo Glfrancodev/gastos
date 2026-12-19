@@ -22,12 +22,17 @@ import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 /**
- * Pantalla mínima de Ajustes (plan, sección 3). Se amplía en las próximas tareas de F2 con
- * asistente de instalación, capturas y diagnóstico avanzado.
+ * Pantalla mínima de Ajustes (plan, sección 3): bancas y diagnóstico avanzado. Se amplía en las
+ * próximas tareas de F2 con el asistente de instalación y las capturas.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onOpenBankApps: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    onOpenBankApps: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -51,6 +56,12 @@ fun SettingsScreen(onOpenBankApps: () -> Unit, onBack: () -> Unit, modifier: Mod
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenBankApps)
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_diagnostics_title)) },
+                supportingContent = { Text(stringResource(R.string.settings_diagnostics_subtitle)) },
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDiagnostics)
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 }
@@ -59,6 +70,6 @@ fun SettingsScreen(onOpenBankApps: () -> Unit, onBack: () -> Unit, modifier: Mod
 @Composable
 private fun SettingsScreenPreview() {
     GastosTheme {
-        SettingsScreen(onOpenBankApps = {}, onBack = {})
+        SettingsScreen(onOpenBankApps = {}, onOpenDiagnostics = {}, onBack = {})
     }
 }

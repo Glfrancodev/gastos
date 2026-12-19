@@ -215,6 +215,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
   - En una banca, se guarda solo la captura y se muestra "Falta permiso de micrófono".
   - En efectivo no hay nada que guardar: se muestra el mismo aviso.
   - El asistente marca ✗ y pide excluir la app de la revocación automática de permisos.
+- **La grabación no se abre o el servicio se cierra mientras graba:** si el resultado no llega en 60 s (o el servicio se apaga), en una banca se guarda la captura sin audio. Si el audio llega más tarde, se le agrega a esa captura (o, en efectivo, se guarda una captura solo con audio): no se pierde.
 
 ### Plan B por banca (si F1 lo exige)
 

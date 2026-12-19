@@ -35,16 +35,20 @@ class CaptureRepository(
 
     suspend fun getByStatus(status: CaptureStatus): List<Capture> = dao.getByStatus(status)
 
-    /** Guarda una captura nueva en `PENDING`; `createdAt` sale del reloj y el id, del borrador o de [newCaptureId]. */
+    /**
+     * Guarda una captura nueva en `PENDING`. `createdAt` es el del borrador (el momento del toque) o,
+     * si no viene, el del reloj; el id, el del borrador o uno de [newCaptureId].
+     */
     suspend fun create(draft: CaptureDraft): Capture {
         draft.id?.let { require(it.isNotBlank()) { "Capture id is blank" } }
         require(draft.audioDurationMs >= 0) { "Negative audio duration" }
+        draft.createdAtMs?.let { require(it >= 0) { "Negative creation time" } }
         draft.screenshotFile?.let(FileNames::require)
         draft.audioFile?.let(FileNames::require)
         val capture =
             Capture(
                 id = draft.id ?: newId(),
-                createdAt = clock.millis(),
+                createdAt = draft.createdAtMs ?: clock.millis(),
                 sourcePackage = draft.sourcePackage,
                 bankAppId = draft.bankAppId,
                 screenshotFile = draft.screenshotFile,
@@ -71,6 +75,24 @@ class CaptureRepository(
     /** Para el worker: `PROCESSING → PENDING` (reintento), guardando [errorCode] si viene. */
     suspend fun releaseForRetry(id: String, errorCode: String? = null): Capture =
         transition(id) { it.releaseToPending(errorCode) }
+
+    /**
+     * Agrega el audio a una captura que se guardó sin él (el resultado de la grabación llegó tarde).
+     * Solo si sigue en `PENDING` y sin audio, para no tocar una captura que ya se está procesando.
+     * @return la captura actualizada, o `null` si no existe o ya no se puede tocar.
+     */
+    suspend fun attachAudio(id: String, audioFile: String, durationMs: Long): Capture? {
+        FileNames.require(audioFile)
+        require(durationMs >= 0) { "Negative audio duration" }
+        return database.withTransaction {
+            val current = dao.get(id)
+            if (current == null || current.status != CaptureStatus.PENDING || current.audioFile != null) {
+                null
+            } else {
+                current.copy(audioFile = audioFile, audioDurationMs = durationMs).also { dao.update(it) }
+            }
+        }
+    }
 
     /** Guarda el resultado del OCR; solo mientras la captura se procesa. */
     suspend fun saveOcrText(id: String, text: String): Capture = updateWhileProcessing(id) { it.copy(ocrText = text) }
@@ -143,6 +165,8 @@ class CaptureRepository(
 /** Datos de una captura nueva. El estado, los intentos y los campos del procesamiento no se pasan. */
 data class CaptureDraft(
     val id: String? = null,
+    /** Momento del toque (milisegundos desde epoch); si es `null`, el de [CaptureRepository.create]. */
+    val createdAtMs: Long? = null,
     val sourcePackage: String? = null,
     val bankAppId: String? = null,
     val screenshotFile: String? = null,

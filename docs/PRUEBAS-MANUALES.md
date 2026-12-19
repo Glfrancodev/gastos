@@ -67,6 +67,8 @@ Se prueba con la beta **`v0.2.0-beta.1`** (o la última `beta.N`), que se instal
 
 > **Datos reales:** el diagnóstico muestra el texto del comprobante. Para pasarme los resultados, contestá sí/no (y el paquete), no copies montos, nombres ni cuentas. Al terminar, "Borrar intentos" o forzar la detención de Gastos.
 
+> **Desde F2 (flujo de captura, se prueba con la beta de `v1.0.0`):** el diagnóstico está en **Ajustes → Diagnóstico avanzado** y solo registra toques sobre **bancas configuradas**; cada toque además abre la grabación. Para B5 y B7, marcá temporalmente *Ajustes* del celular como banca en *Ajustes → Bancas* (y desmarcala al terminar), o hacelos directo sobre una banca.
+
 ### 1. Instalar y activar el servicio
 
 1. Bajar `gastos-v0.2.0-beta.1.apk` de [Releases](../../../releases) (en el celular, o desde la laptop con `adb install -r gastos-v0.2.0-beta.1.apk`) e instalarlo encima de `v0.1.0`.
@@ -150,7 +152,7 @@ Los paquetes pre-marcados en `KnownBankApps` salieron de Google Play y hay que c
 
 ## F2 · Grabación
 
-> Las pruebas de F1–F5 se postergaron hasta la beta de `v1.0.0`. La pantalla de grabación todavía no se abre desde el botón flotante (eso llega con el flujo de captura, F2 tarea 4), así que estos pasos se corren cuando el flujo esté armado. Antes: conceder el micrófono a Gastos (*Ajustes de Android → Apps → Gastos → Permisos → Micrófono*) y excluir la app de la revocación automática de permisos.
+> Las pruebas de F1–F5 se postergaron hasta la beta de `v1.0.0`. Desde F2 tarea 4 la pantalla de grabación se abre desde el botón flotante. Antes: conceder el micrófono a Gastos (*Ajustes de Android → Apps → Gastos → Permisos → Micrófono*) y excluir la app de la revocación automática de permisos.
 
 Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que aparezca la pantallita con el micrófono. Luego revisar en *Ajustes → Capturas* (F2 tarea 5) o con `adb shell run-as io.github.glfrancodev.gastos.debug ls files/audio` que el audio quedó (`<id>.m4a`).
 
@@ -174,6 +176,25 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | G16 | En el A32 y el Tecno, bloquear la pantalla durante la grabación (varias veces) | Se guarda; al desbloquear no queda ninguna pantalla de grabación abierta ni el audio de otras apps en pausa | |
 | G17 | Con la grabación abierta, abrir Recientes | Gastos no aparece en Recientes y la banca conserva su tarea | |
 
+## F2 · Flujo de captura
+
+> Se prueba con la beta de `v1.0.0`. Antes: servicio de accesibilidad activo, micrófono concedido y al menos Unión y Altoke marcadas en *Ajustes → Bancas*. Para ver lo guardado: *Ajustes → Capturas* (F2 tarea 5) o, con el APK de debug, `adb shell run-as io.github.glfrancodev.gastos.debug ls files/captures files/audio`. No copies montos ni nombres en los resultados: alcanza con sí/no.
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| F1 | Sobre un comprobante de **Unión**, tocar el botón, decir "almuerzo" y tocar **Listo** | El botón desaparece, se abre la grabación casi enseguida y al terminar vuelve el botón. Queda una captura con imagen (sin el botón en la imagen), texto y audio | |
+| F2 | Lo mismo sobre **Altoke** (y, si querés, Mercantil y Ganadero) | Igual que F1 | |
+| F3 | Sobre **WhatsApp** (o cualquier app que no sea banca), tocar el botón y hablar | Queda una captura **solo con audio**: sin imagen ni texto | |
+| F4 | Sin internet (modo avión), repetir F1 y F3 | Se guardan igual | |
+| F5 | Sobre una banca, tocar el botón y luego **Cancelar** | No queda ninguna captura ni imagen | |
+| F6 | Sobre una banca, tocar el botón y apretar **Home** o bloquear la pantalla mientras graba | Se guarda la captura con la imagen, el texto y lo grabado | |
+| F7 | Sin permiso de micrófono: tocar el botón sobre una banca y después sobre WhatsApp | Aparece "Falta permiso de micrófono"; sobre la banca queda la captura con imagen y texto, sin audio; sobre WhatsApp no queda nada | |
+| F8 | Tocar el botón dos o tres veces muy rápido | Una sola captura y una sola grabación | |
+| F9 | Mover el botón al borde izquierdo, apagar y volver a activar el servicio (o reiniciar el celular) | El botón vuelve donde lo dejaste | |
+| F10 | Con Gastos abierto (o con la grabación en pantalla) | El botón no aparece | |
+| F11 | Diez capturas seguidas, mezclando bancas y efectivo; después cerrar Gastos desde Recientes y reiniciar el celular | Las diez siguen guardadas, cada una con su audio (y las de banca con imagen y texto) | |
+| F12 | Ajustes → **Diagnóstico avanzado** después de F1 y F3 | Aparece el intento de la banca (con miniatura) y **no** el de WhatsApp | |
+
 ## Próximas fases
 
-Los pasos restantes de F2 (flujo completo de captura y sus casos borde) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
+Los pasos de F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.

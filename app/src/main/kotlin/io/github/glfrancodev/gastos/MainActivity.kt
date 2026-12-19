@@ -37,7 +37,7 @@ private enum class Destination {
 }
 
 /**
- * Navegación mínima: Inicio, Ajustes (con Bancas) y el diagnóstico de captura. Se reemplaza con la
+ * Navegación mínima: Inicio y Ajustes (con Bancas y Diagnóstico avanzado). Se reemplaza con la
  * navegación completa en F2 tarea 5.
  */
 @Composable
@@ -45,20 +45,18 @@ private fun GastosNavigation() {
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     when (destination) {
         Destination.HOME ->
-            HomeScreen(
-                onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
-                onOpenSettings = { destination = Destination.SETTINGS }
-            )
+            HomeScreen(onOpenSettings = { destination = Destination.SETTINGS })
 
         Destination.DIAGNOSTICS -> {
-            BackHandler { destination = Destination.HOME }
-            DiagnosticsRoute(onBack = { destination = Destination.HOME })
+            BackHandler { destination = Destination.SETTINGS }
+            DiagnosticsRoute(onBack = { destination = Destination.SETTINGS })
         }
 
         Destination.SETTINGS -> {
             BackHandler { destination = Destination.HOME }
             SettingsScreen(
                 onOpenBankApps = { destination = Destination.BANK_APPS },
+                onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
                 onBack = { destination = Destination.HOME }
             )
         }

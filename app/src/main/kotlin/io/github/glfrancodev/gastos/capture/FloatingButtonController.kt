@@ -24,14 +24,20 @@ import kotlin.math.roundToInt
  * - 60 % de opacidad en reposo y 100 % mientras se toca.
  * - Arrastrable: si el dedo se mueve menos que el *touch slop*, es un toque; si no, un arrastre.
  *   Al soltarlo se pega al borde lateral más cercano.
- * - Recuerda su posición mientras el servicio está vivo (F2 la guarda en DataStore).
+ * - Avisa cada nueva posición con [onMoved] (el servicio la guarda en DataStore) y arranca donde se
+ *   la dejó ([attach]).
  * - Se oculta por uno o más motivos ([HideReason]); se muestra cuando no queda ninguno.
  *
  * Todo se usa desde el hilo principal.
  *
  * @param service el servicio de accesibilidad: solo su contexto puede crear esta superposición.
+ * @param onMoved se llama al soltarlo después de arrastrarlo, con la posición ya pegada al borde.
  */
-class FloatingButtonController(private val service: AccessibilityService, private val onTap: () -> Unit) {
+class FloatingButtonController(
+    private val service: AccessibilityService,
+    private val onTap: () -> Unit,
+    private val onMoved: (Point) -> Unit = {}
+) {
     /** Motivos para ocultar el botón. */
     enum class HideReason {
         /** Gastos está en primer plano. */
@@ -40,7 +46,7 @@ class FloatingButtonController(private val service: AccessibilityService, privat
         /** Pantalla apagada o bloqueada. */
         KEYGUARD,
 
-        /** Se está sacando la captura (para que el botón no salga en la imagen); en F2, grabando. */
+        /** Hay un gesto en curso: captura (para que no salga en la imagen), grabación y guardado. */
         CAPTURING
     }
 
@@ -149,6 +155,11 @@ class FloatingButtonController(private val service: AccessibilityService, privat
         windowManager.updateViewLayout(button, params)
     }
 
+    private fun finishDrag(button: View) {
+        snapToEdge(button)
+        onMoved(Point(params.x, params.y))
+    }
+
     /** Pega la posición actual al borde más cercano del área usable. */
     private fun placeInside(area: Rect) {
         params.x = FloatingButtonGeometry.snapX(params.x, sizePx, area.left, area.right)
@@ -205,13 +216,13 @@ class FloatingButtonController(private val service: AccessibilityService, privat
 
                 MotionEvent.ACTION_UP -> {
                     v.alpha = IDLE_ALPHA
-                    if (isDragging) snapToEdge(v) else v.performClick()
+                    if (isDragging) finishDrag(v) else v.performClick()
                     isDragging = false
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
                     v.alpha = IDLE_ALPHA
-                    if (isDragging) snapToEdge(v)
+                    if (isDragging) finishDrag(v)
                     isDragging = false
                 }
             }
