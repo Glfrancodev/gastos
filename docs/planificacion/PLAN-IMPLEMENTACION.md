@@ -52,7 +52,7 @@
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
-| F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
+| F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | 🔄 en curso |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
@@ -746,6 +746,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Prohibir migraciones destructivas.
    - Test de migración base y plantilla para las próximas.
    - `🔎 Neon`.
+   - ✅ Hecho en #21 (2026-12-19).
 2. **Rama `feat/f3-ajustes-hios`.**
    - Pasos de Tecno/HiOS en el asistente, según dontkillmyapp: Power Saving Management, inicio automático en Phone Master, bloqueo en Recientes, Power Boost.
    - Aviso visible en Inicio si el servicio de accesibilidad se apagó.
@@ -760,7 +761,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 xhigh` o `🔥 Neon high` si dos intentos no lo arreglan).
 
 **Checklist: Agente**
-- [ ] Tests de migración en verde.
+- [x] Tests de migración en verde. *(#21)*
 - [ ] Asistente con los pasos de HiOS.
 - [ ] `docs/USO.md` actualizado con lo aprendido.
 - [ ] ADR 0005 actualizado con los resultados de Económico y Yape.
