@@ -18,7 +18,9 @@ import io.github.glfrancodev.gastos.data.FileStore
 import java.io.File
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
@@ -263,6 +265,84 @@ class CaptureExporterTest {
         exporter.clearTemporaries()
 
         assertThat(exportDir().listFiles()!!.toList()).hasSize(0)
+    }
+
+    @Test
+    fun clearTemporariesWithAgeDeletesOnlyOldFiles() = runTest {
+        val exporter = exporter(store(filesRoot))
+        exportDir().mkdirs()
+        val old = File(exportDir(), "old.zip").apply { writeText("x") }
+        val fresh = File(exportDir(), "fresh.zip").apply { writeText("x") }
+        old.setLastModified(clock.millis() - Duration.ofHours(2).toMillis())
+        fresh.setLastModified(clock.millis() - Duration.ofMinutes(10).toMillis())
+
+        exporter.clearTemporaries(CaptureExporter.CLEANUP_AGE)
+
+        assertThat(old.exists()).isFalse()
+        assertThat(fresh.exists()).isTrue()
+    }
+
+    @Test
+    fun deleteRemovesOnlyZipsInsideTheExportDirectory() = runTest {
+        val exporter = exporter(store(filesRoot))
+        val zip = exporter.export(emptyList()).file
+        val outside = tmp.newFile("fuera.zip")
+
+        exporter.delete(outside)
+        exporter.delete(zip)
+
+        assertThat(outside.exists()).isTrue()
+        assertThat(zip.exists()).isFalse()
+    }
+
+    @Test
+    fun largeFileIsCopiedByteForByteAcrossSeveralBufferTurns() = runTest {
+        val big = ByteArray(40 * 1024) { (it * 31 + it / 7).toByte() }
+        val store = DiskFileStore(filesRoot)
+        store.write(FileKind.SCREENSHOT, "c1.png", big)
+        val result = exporter(store).export(listOf(fullCapture.copy(audioFile = null)))
+
+        ZipFile(result.file).use { zip ->
+            assertThat(zip.getInputStream(zip.getEntry("screenshots/c1.png")).readBytes().contentEquals(big)).isTrue()
+        }
+    }
+
+    @Test
+    fun capturesSharingAFileNameAddItOnlyOnce() = runTest {
+        val store = store(filesRoot, FileKind.SCREENSHOT to "same.png")
+        val a = Capture(id = "a", createdAt = 1L, screenshotFile = "same.png")
+        val b = Capture(id = "b", createdAt = 2L, screenshotFile = "same.png")
+
+        val result = exporter(store).export(listOf(a, b))
+
+        assertThat(result.missingFileCount).isEqualTo(0)
+        ZipFile(result.file).use { zip ->
+            assertThat(zip.entries().toList().map { it.name })
+                .containsExactlyInAnyOrder("captures.json", "screenshots/same.png")
+        }
+    }
+
+    @Test
+    fun exportedAtAndItsLocalFormAndTheNameComeFromTheSameTruncatedInstant() = runTest {
+        // Un reloj que avanza 700 ms en cada lectura: si se leyera dos veces, no coincidirían.
+        val ticking =
+            object : Clock() {
+                private var next = Instant.parse("2026-12-19T19:30:05.123456789Z")
+
+                override fun getZone(): ZoneId = ZoneOffset.UTC
+
+                override fun withZone(zone: ZoneId?): Clock = this
+
+                override fun instant(): Instant = next.also { next = next.plusMillis(700) }
+            }
+        val result = CaptureExporter(store(filesRoot), exportDir(), ticking).export(emptyList())
+
+        val json = readJson(result.file)
+        val exportedAt = Instant.ofEpochMilli(json.getLong("exportedAt"))
+        assertThat(exportedAt).isEqualTo(Instant.parse("2026-12-19T19:30:05.123Z"))
+        assertThat(json.getString("exportedAtLocal"))
+            .isEqualTo(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(exportedAt.atZone(Capture.ZONE)))
+        assertThat(result.file.name).isEqualTo("gastos-capturas-20261219-153005.zip")
     }
 
     @Test

@@ -176,7 +176,10 @@
     <string name="export_action">Exportar y compartir</string>
     <string name="export_in_progress">Armando el zip…</string>
     <string name="export_error">No se pudo armar el zip. Revisá que haya espacio en el celular y probá de nuevo.</string>
-    <string name="export_omitted">%1$d archivo(s) ya no estaban en el celular y quedaron anotados en captures.json.</string>
+    <plurals name="export_omitted">
+        <item quantity="one">%1$d archivo ya no estaba en el celular y quedó anotado en captures.json.</item>
+        <item quantity="other">%1$d archivos ya no estaban en el celular y quedaron anotados en captures.json.</item>
+    </plurals>
     <string name="export_chooser_title">Compartir capturas</string>
-    <string name="export_temp_note">El zip temporal se borra del celular al volver a la app.</string>
+    <string name="export_temp_note">El zip temporal queda en el celular hasta una hora (para que Drive o WhatsApp alcancen a subirlo) y después se borra solo.</string>
 </resources>

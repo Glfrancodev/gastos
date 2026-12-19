@@ -1,8 +1,7 @@
 package io.github.glfrancodev.gastos.ui.export
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,12 +22,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -40,7 +41,6 @@ import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.appContainer
 import io.github.glfrancodev.gastos.export.ExportSharing
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
-import java.io.File
 
 private val MinTouchHeight = 48.dp
 private val ProgressSize = 20.dp
@@ -60,14 +60,12 @@ fun ExportRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: ExportViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val chooserTitle = stringResource(R.string.export_chooser_title)
-    // El resultado no importa: lo que cuenta es volver a la app (ON_RESUME), donde se borra el zip.
-    val shareLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
 
     val phase = state.phase
     LaunchedEffect(phase) {
         if (phase is ExportPhase.ReadyToShare) {
             try {
-                shareLauncher.launch(ExportSharing.createShareIntent(context, phase.file, chooserTitle))
+                context.startActivity(ExportSharing.createShareIntent(context, phase.file, chooserTitle))
                 viewModel.onShareLaunched()
             } catch (_: ActivityNotFoundException) {
                 viewModel.onShareUnavailable()
@@ -75,6 +73,13 @@ fun ExportRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResumed() }
+    // El ViewModel vive con la Activity (no hay NavHost): al salir de la pantalla, no al rotar, se cancela
+    // la exportación y se descarta un zip listo que nunca se compartió.
+    DisposableEffect(viewModel) {
+        onDispose {
+            if ((context as? Activity)?.isChangingConfigurations != true) viewModel.onScreenLeft()
+        }
+    }
 
     ExportScreen(
         state = state,
@@ -152,10 +157,11 @@ private fun PrivacyWarning() {
 @Composable
 private fun ExportActions(state: ExportUiState, onExport: () -> Unit) {
     val exporting = state.phase is ExportPhase.Exporting
+    val busy = exporting || state.phase is ExportPhase.ReadyToShare || state.phase is ExportPhase.Sharing
     val hasCaptures = (state.captureCount ?: 0) > 0
     Button(
         onClick = onExport,
-        enabled = hasCaptures && !exporting,
+        enabled = hasCaptures && !busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchHeight)
     ) {
         if (exporting) {
@@ -181,7 +187,7 @@ private fun ExportMessages(state: ExportUiState) {
         }
         if (state.omittedFiles > 0) {
             Text(
-                text = stringResource(R.string.export_omitted, state.omittedFiles),
+                text = pluralStringResource(R.plurals.export_omitted, state.omittedFiles, state.omittedFiles),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -206,7 +212,7 @@ private fun ExportScreenPreview() {
 private fun ExportScreenExportingPreview() {
     GastosTheme {
         ExportScreen(
-            state = ExportUiState(captureCount = 12, phase = ExportPhase.Sharing(File("x.zip")), omittedFiles = 2),
+            state = ExportUiState(captureCount = 12, phase = ExportPhase.Exporting, omittedFiles = 2),
             onExport = {},
             onBack = {}
         )

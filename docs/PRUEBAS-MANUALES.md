@@ -261,11 +261,13 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | X3 | Tocar **Exportar y compartir** | Se ve "Armando el zip…" un instante y se abre el selector de Android para compartir | |
 | X4 | Compartir a **Drive** (o "Guardar en Drive") y, en otra prueba, por **WhatsApp** a vos mismo | El archivo `gastos-capturas-AAAAMMDD-HHMMSS.zip` llega completo (el tamaño tiene sentido) | |
 | X5 | Abrir el zip en la compu | Trae `captures.json`, la carpeta `screenshots/` y la carpeta `audio/`; el JSON abre bien, tiene `formatVersion`, `exportedAt` y una fila por captura con todos los campos; las imágenes se ven y los audios `.m4a` se reproducen | |
-| X6 | Volver a Gastos después de compartir (o cerrar el selector sin elegir nada) | El zip temporal se borró del celular: con `adb shell run-as io.github.glfrancodev.gastos.debug ls cache/exports` (o el Administrador de archivos en la caché) la carpeta queda vacía | |
-| X7 | Exportar, compartir, **matar la app desde Recientes** antes de volver, y abrir Gastos de nuevo | Al arrancar se borra el zip que quedó (la carpeta `cache/exports` queda vacía) | |
+| X6 | Compartir a **Drive** ("Guardar en Drive") y volver a Gastos enseguida | La subida termina bien aunque ya hayas vuelto a la app (el zip **no** se borra al volver). Con el **APK debug del PR** (`gastos-debug-apk`, no la beta release), `adb shell run-as io.github.glfrancodev.gastos.debug ls cache/exports` todavía lista el zip | |
+| X7 | Exportar, compartir y cerrar la app; abrir Gastos **pasada más de 1 hora** (o con `adb shell run-as io.github.glfrancodev.gastos.debug touch -d '2 hours ago' cache/exports/<zip>` antes de abrirla) | Al arrancar o al abrir *Exportar capturas* el zip viejo desaparece de `cache/exports`; uno de menos de 1 hora sigue ahí | |
 | X8 | Borrar a mano con `adb` una imagen de `files/captures/` y exportar | Sale igual; la pantalla avisa "1 archivo(s) ya no estaban…" y esa captura trae `"missingFiles": ["screenshot"]` en `captures.json` | |
 | X9 | Con el celular casi sin espacio (o con modo avión, da igual) exportar | Si no se puede armar el zip aparece "No se pudo armar el zip…" en rojo y no queda ningún zip a medias; al liberar espacio, el botón sirve de nuevo | |
-| X10 | Tocar **Volver** mientras dice "Armando el zip…" (con muchas capturas) | No se cuelga ni deja un zip a medias en la caché | |
+| X10 | Tocar **Volver** mientras dice "Armando el zip…" (con muchas capturas) | Cancela la exportación: no se cuelga, no queda un zip a medias y al volver a entrar no se abre solo el selector | |
+| X11 | Exportar, dejar el selector abierto, volver sin elegir nada y salir de la pantalla con **Volver** | El zip que no se compartió se borra de `cache/exports` | |
+| X12 | Rotar el celular mientras arma el zip | La exportación sigue y termina normalmente (la rotación no la cancela) | |
 
 ## Próximas fases
 

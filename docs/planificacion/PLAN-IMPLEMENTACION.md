@@ -758,6 +758,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - En la pantalla, un aviso de que el zip tiene datos personales y va sin cifrar.
    - `⚙️ Sonnet 5.5`.
    - ✅ Hecho en #24 (2026-12-19).
+   - *Cambio tras la revisión cruzada: el temporal ya no se borra al volver de compartir ni al arrancar sin más. Drive y otras apps suben la URI segundos después de volver, y si el sistema mata el proceso Android lo levanta para servir el `FileProvider`. Ahora se borra al reemplazarlo con otra exportación, al salir de la pantalla sin compartir y, al arrancar o abrir la pantalla, solo si tiene más de 1 hora.*
 4. **Ramas `fix/f3-…`.**
    - Un PR por problema encontrado en la prueba de campo.
    - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 xhigh` o `🔥 Neon high` si dos intentos no lo arreglan).

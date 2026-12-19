@@ -11,13 +11,18 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,8 +37,10 @@ data class ExportResult(val file: File, val captureCount: Int, val missingFileCo
  *
  * - El zip se escribe en streaming (`ZipOutputStream` sobre un `FileOutputStream`, copiando por
  *   buffer): ni un archivo ni el zip entero pasan por la memoria.
- * - Vive en `cacheDir/exports/` ([directoryIn]); el llamador lo borra con [clearTemporaries] al volver
- *   de compartir y [io.github.glfrancodev.gastos.GastosApp] al arrancar.
+ * - Vive en `cacheDir/exports/` ([directoryIn]). No se borra al volver de compartir (Drive y otras apps
+ *   suben la URI segundos después): [clearTemporaries] con un plazo lo limpia al arrancar la app y al
+ *   entrar a la pantalla, y una exportación nueva reemplaza las anteriores.
+ * - [export], [delete] y [clearTemporaries] se serializan con un [Mutex]: no se pisan entre sí.
  * - Si un archivo referenciado no existe (o no se puede abrir), se omite sin romper la exportación y
  *   queda anotado en `missingFiles` de esa captura dentro del JSON.
  * - Corre en [ioDispatcher] y es cancelable; si falla o se cancela, borra el zip parcial.
@@ -44,22 +51,28 @@ class CaptureExporter(
     private val clock: Clock = Clock.systemUTC(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
+    private val lock = Mutex()
+
     /**
      * Exporta [captures] a un zip nuevo (borra antes los zips anteriores).
      * @throws IOException si no se puede crear la carpeta o escribir el zip.
      */
-    suspend fun export(captures: List<Capture>): ExportResult = withContext(ioDispatcher) {
-        deleteTemporaries()
+    suspend fun export(captures: List<Capture>): ExportResult =
+        withContext(ioDispatcher) { lock.withLock { exportLocked(captures) } }
+
+    private suspend fun exportLocked(captures: List<Capture>): ExportResult {
+        deleteTemporaries(olderThan = null)
         if (!exportDirectory.isDirectory && !exportDirectory.mkdirs() && !exportDirectory.isDirectory) {
             throw IOException("Cannot create export directory")
         }
-        val now = clock.instant()
+        // Un solo instante (a ms) para `exportedAt`, `exportedAtLocal` y el nombre del zip.
+        val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         val zipFile = File(exportDirectory, "gastos-capturas-${ZipNameFormatter.format(now.atZone(Capture.ZONE))}.zip")
         var completed = false
-        try {
+        return try {
             val missing =
                 ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zip ->
-                    writeZip(zip, captures, now.toEpochMilli())
+                    writeZip(zip, captures, now)
                 }
             completed = true
             ExportResult(zipFile, captures.size, missing)
@@ -68,17 +81,34 @@ class CaptureExporter(
         }
     }
 
-    /** Borra todo lo que haya en la carpeta de exportación (zips de exportaciones anteriores o a medias). */
-    suspend fun clearTemporaries() {
-        withContext(ioDispatcher) { deleteTemporaries() }
+    /**
+     * Limpia la carpeta de exportación. Con [olderThan] borra solo lo que se modificó hace más que ese
+     * plazo (según el reloj); con `null`, todo.
+     */
+    suspend fun clearTemporaries(olderThan: Duration? = null) {
+        withContext(ioDispatcher) { lock.withLock { deleteTemporaries(olderThan) } }
     }
 
-    private fun deleteTemporaries() {
-        exportDirectory.listFiles()?.forEach { it.deleteRecursively() }
+    /** Borra [zip] si está en la carpeta de exportación (por ejemplo, al abandonar la pantalla). */
+    suspend fun delete(zip: File) {
+        withContext(ioDispatcher) {
+            lock.withLock { if (zip.parentFile == exportDirectory) zip.delete() }
+        }
+    }
+
+    private fun deleteTemporaries(olderThan: Duration?) {
+        val cutoff = olderThan?.let { clock.millis() - it.toMillis() }
+        exportDirectory.listFiles()?.forEach {
+            if (cutoff == null ||
+                it.lastModified() < cutoff
+            ) {
+                it.deleteRecursively()
+            }
+        }
     }
 
     /** Escribe todo el zip y devuelve la cantidad de archivos omitidos por no existir. */
-    private suspend fun writeZip(zip: ZipOutputStream, captures: List<Capture>, exportedAtMs: Long): Int {
+    private suspend fun writeZip(zip: ZipOutputStream, captures: List<Capture>, exportedAt: Instant): Int {
         val addedEntries = mutableSetOf<String>()
         var missingTotal = 0
         val rows = JSONArray()
@@ -97,10 +127,10 @@ class CaptureExporter(
         val root =
             JSONObject()
                 .put("formatVersion", FORMAT_VERSION)
-                .put("exportedAt", exportedAtMs)
+                .put("exportedAt", exportedAt.toEpochMilli())
                 .put(
                     "exportedAtLocal",
-                    DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(clock.instant().atZone(Capture.ZONE))
+                    DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(exportedAt.atZone(Capture.ZONE))
                 )
                 .put("captureCount", captures.size)
                 .put("captures", rows)
@@ -118,8 +148,9 @@ class CaptureExporter(
         folder: String,
         name: String?
     ): Boolean {
+        if (name == null) return false
         val entryName = "$folder/$name"
-        val input = if (name == null || entryName in addedEntries) null else openOrNull(kind, name)
+        val input = if (entryName in addedEntries) null else openOrNull(kind, name)
         if (input != null) {
             input.use { copyEntry(zip, entryName, it) }
             addedEntries += entryName
@@ -172,6 +203,10 @@ class CaptureExporter(
     companion object {
         /** Versión del formato de `captures.json`; sube si cambia la forma del JSON. */
         const val FORMAT_VERSION = 1
+
+        /** Plazo de la limpieza automática: da tiempo a Drive o WhatsApp a subir la URI compartida. */
+        val CLEANUP_AGE: Duration = Duration.ofHours(1)
+
         const val JSON_ENTRY = "captures.json"
         const val SCREENSHOTS_DIR = "screenshots"
         const val AUDIO_DIR = "audio"

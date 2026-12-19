@@ -9,6 +9,7 @@ import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.export.CaptureExporter
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,12 @@ class ExportViewModel(private val captureRepository: CaptureRepository, private 
     ViewModel() {
     private val phase = MutableStateFlow<ExportPhase>(ExportPhase.Idle)
     private val omittedFiles = MutableStateFlow(0)
+    private var exportJob: Job? = null
+
+    init {
+        // Al entrar a la pantalla: borra solo zips viejos (el de un envío diferido sigue vivo).
+        viewModelScope.launch { exporter.clearTemporaries(CaptureExporter.CLEANUP_AGE) }
+    }
 
     val uiState: StateFlow<ExportUiState> =
         combine(captureRepository.observeAll().map { it.size }, phase, omittedFiles) { count, currentPhase, omitted ->
@@ -57,27 +64,31 @@ class ExportViewModel(private val captureRepository: CaptureRepository, private 
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ExportUiState())
 
     /**
-     * Arma el zip. Se ignora si ya se está exportando o el zip anterior todavía no se compartió.
+     * Arma el zip. Se ignora mientras se exporta, se abre el selector o se comparte ([ExportPhase.Exporting],
+     * [ExportPhase.ReadyToShare] y [ExportPhase.Sharing]).
      * Cualquier falla (disco lleno, base cerrada, etc.) se muestra igual como "No se pudo exportar";
      * la cancelación se vuelve a lanzar y el exportador borra el zip parcial en ese caso.
      */
     @Suppress("TooGenericExceptionCaught")
     fun onExportClicked() {
         val current = phase.value
-        if (current is ExportPhase.Exporting || current is ExportPhase.ReadyToShare) return
+        if (current is ExportPhase.Exporting || current is ExportPhase.ReadyToShare || current is ExportPhase.Sharing) {
+            return
+        }
         phase.value = ExportPhase.Exporting
         omittedFiles.value = 0
-        viewModelScope.launch {
-            try {
-                val result = exporter.export(captureRepository.observeAll().first())
-                omittedFiles.value = result.missingFileCount
-                phase.value = ExportPhase.ReadyToShare(result.file)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                phase.value = ExportPhase.Failed
+        exportJob =
+            viewModelScope.launch {
+                try {
+                    val result = exporter.export(captureRepository.observeAll().first())
+                    omittedFiles.value = result.missingFileCount
+                    phase.value = ExportPhase.ReadyToShare(result.file)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    phase.value = ExportPhase.Failed
+                }
             }
-        }
     }
 
     /** La pantalla abrió el selector de "Compartir". */
@@ -88,22 +99,39 @@ class ExportViewModel(private val captureRepository: CaptureRepository, private 
 
     /** No hay ninguna app que reciba el zip (o el sistema no pudo abrir el selector): se borra y se avisa. */
     fun onShareUnavailable() {
-        if (phase.value is ExportPhase.ReadyToShare || phase.value is ExportPhase.Sharing) {
-            phase.value = ExportPhase.Failed
-            clearTemporaries()
-        }
+        val file =
+            when (val current = phase.value) {
+                is ExportPhase.ReadyToShare -> current.file
+                is ExportPhase.Sharing -> current.file
+                else -> return
+            }
+        phase.value = ExportPhase.Failed
+        deleteZip(file)
     }
 
-    /** La app volvió a primer plano: si se estaba compartiendo, se borra el zip temporal. */
+    /**
+     * La app volvió a primer plano: solo se libera el botón. El zip **no** se borra acá (Drive y otras
+     * apps suben la URI segundos después); lo limpia el plazo de [CaptureExporter.CLEANUP_AGE].
+     */
     fun onResumed() {
-        if (phase.value is ExportPhase.Sharing) {
-            phase.value = ExportPhase.Idle
-            clearTemporaries()
-        }
+        if (phase.value is ExportPhase.Sharing) phase.value = ExportPhase.Idle
     }
 
-    private fun clearTemporaries() {
-        viewModelScope.launch { exporter.clearTemporaries() }
+    /**
+     * Se salió de la pantalla (no es una rotación): cancela la exportación en curso (el exportador borra
+     * el parcial), vuelve a `Idle` y borra un zip listo que nunca se compartió.
+     */
+    fun onScreenLeft() {
+        exportJob?.cancel()
+        exportJob = null
+        omittedFiles.value = 0
+        val current = phase.value
+        phase.value = ExportPhase.Idle
+        if (current is ExportPhase.ReadyToShare) deleteZip(current.file)
+    }
+
+    private fun deleteZip(file: File) {
+        viewModelScope.launch { exporter.delete(file) }
     }
 
     companion object {

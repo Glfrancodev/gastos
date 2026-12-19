@@ -48,7 +48,7 @@ class AppContainer(context: Context) {
     }
 }
 
-/** Aplicación: aloja el [AppContainer] y, al arrancar, borra los zips temporales de una exportación anterior. */
+/** Aplicación: aloja el [AppContainer] y, al arrancar, borra los zips de exportación con más de 1 hora. */
 class GastosApp : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
 
@@ -58,10 +58,12 @@ class GastosApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // En segundo plano: no frena el arranque. Si una exportación quedó a medias (proceso
-        // muerto mientras se compartía), el zip con datos personales no se queda en el caché.
+        // En segundo plano: no frena el arranque. Solo borra lo viejo (1 hora): si Android levantó el
+        // proceso para servir el zip por FileProvider mientras Drive lo sube, ese zip es reciente y no se toca.
         startupCleanup =
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { container.captureExporter.clearTemporaries() }
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                container.captureExporter.clearTemporaries(CaptureExporter.CLEANUP_AGE)
+            }
     }
 }
 

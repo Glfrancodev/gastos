@@ -55,6 +55,7 @@
   4. abre `RecordingActivity` apenas se tomó la captura y espera su `RecordingOutcome` (con tope de 60 s);
   5. `CapturePolicy` decide y `CaptureRepository.create` guarda la `Capture` en `PENDING` (o se borra la imagen si fue "Cancelar"); recién ahí vuelve el botón.
   Un resultado que llega tarde se agrega a su captura o se guarda como efectivo (`attachAudioOrCreate`); el guardado del gesto (`createOrMerge`) es atómico con eso, llegue primero cuál llegue.
+- **Exportar capturas (F3):** *Ajustes → Exportar capturas* (`ExportRoute`) → `ExportViewModel` lee las capturas, `CaptureExporter` arma el zip en `cacheDir/exports/` (en IO, serializado con un `Mutex`) → `ExportSharing` abre el chooser con la URI del `FileProvider`. El zip no se borra al volver: lo reemplaza la próxima exportación, lo borra `onScreenLeft` si nunca se compartió y la limpieza de más de 1 hora (`GastosApp.onCreate` y entrada a la pantalla) se encarga del resto.
 - **Grabación:** `RecordingActivity` arma un `RecordingController` (máquina de estados con reloj, temporizador y grabador inyectables) sobre `MediaRecorderAudioRecorder` y `FileStore.prepareOutput(AUDIO, "<id>.m4a")`; al terminar publica un único `RecordingOutcome` (`Saved`, `Cancelled` o `Failed`).
 
 ## Archivo por archivo
@@ -80,7 +81,7 @@
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
 - `src/main/AndroidManifest.xml`: actividad principal, `RecordingActivity`, servicio de accesibilidad, permisos `RECORD_AUDIO` y `VIBRATE`, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`); `FileProvider` no exportado para compartir el zip.
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
-  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, `CaptureExporter`, repositorios, DataStore, `SetupPreferencesStore`, `InstalledAppsProvider`, `AppLabelResolver`, `CaptureReadinessChecker` y `UnusedAppRestrictionsChecker`, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja) y `Context.appContainer`.
+  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, `CaptureExporter`, repositorios, DataStore, `SetupPreferencesStore`, `InstalledAppsProvider`, `AppLabelResolver`, `CaptureReadinessChecker` y `UnusedAppRestrictionsChecker`, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja y, al arrancar, borra en segundo plano los zips de `cacheDir/exports/` con más de 1 hora) y `Context.appContainer`.
   - `MainActivity.kt`: actividad principal (la grabación vive en `RecordingActivity`); aloja `GastosTheme` y `GastosNavigation`.
   - `capture/`: servicio de accesibilidad, botón flotante y el gesto de captura (ADR 0002).
     - `BankAppDetector.kt`: regla pura que decide si el paquete en primer plano es una banca configurada (devuelve `bankAppId` o `null`).
@@ -119,7 +120,7 @@
     - `RecordingActivity.kt`: la actividad translúcida (`excludeFromRecents`, `noHistory`, `taskAffinity` propia); no pide el permiso de micrófono, se cierra al irse de pantalla, ignora la recreación y responde `RECORDER_BUSY` a una segunda captura.
     - `RecordingScreen.kt`, `RecordingScreenState.kt`: UI sin estado (micrófono, tiempo, "Listo", "Cancelar", "Anotado ✓", avisos).
   - `export/`: exportar capturas (F3, para el autor).
-    - `CaptureExporter.kt`: arma en streaming (`ZipOutputStream` sobre `FileOutputStream`, copia por buffer, cancelable, en IO) el zip `cacheDir/exports/gastos-capturas-<fecha>.zip` con `captures.json` (`formatVersion`, `exportedAt`, todas las columnas de `Capture` y `missingFiles`, con `org.json` del SDK), `screenshots/` y `audio/`; omite y anota los archivos que faltan, borra el zip parcial si falla o se cancela y `clearTemporaries()` vacía la carpeta. `ExportResult`.
+    - `CaptureExporter.kt`: arma en streaming (`ZipOutputStream` sobre `FileOutputStream`, copia por buffer, cancelable, en IO) el zip `cacheDir/exports/gastos-capturas-<fecha>.zip` con `captures.json` (`formatVersion`, `exportedAt`, todas las columnas de `Capture` y `missingFiles`, con `org.json` del SDK), `screenshots/` y `audio/`; omite y anota los archivos que faltan, borra el zip parcial si falla o se cancela y `clearTemporaries(olderThan)` limpia la carpeta (todo o solo lo más viejo que un plazo), `delete(zip)` borra uno y las tres operaciones van bajo un `Mutex`. `ExportResult`.
     - `ExportSharing.kt`: `FileProvider` (`uriFor`) y el chooser de `ACTION_SEND` (`application/zip`, `FLAG_GRANT_READ_URI_PERMISSION`).
   - `ui/captures/`: pantalla *Ajustes → Capturas*.
     - `CapturesScreen.kt`: `CapturesRoute` (detiene el audio al salir y en `ON_STOP`) y pantalla sin estado `CapturesScreen` (hora en `America/La_Paz`, banca o "Efectivo", miniatura, reproducción de audio, estado, borrado con confirmación y estado vacío).
@@ -127,8 +128,8 @@
     - `CaptureThumbnailLoader.kt`: decodifica miniaturas en `Dispatchers.IO` en dos pasadas (`inJustDecodeBounds` + `inSampleSize` + `RGB_565`) sin cargar la imagen completa en RAM, con `LruCache` acotado por bytes (4 MiB), `peekThumbnail` síncrono y manejo seguro de `OutOfMemoryError`.
     - `CaptureAudioPlayer.kt`: interfaz `CaptureAudioPlayer` y `MediaPlayerCaptureAudioPlayer` (se libera al terminar, al cambiar de audio o al salir).
   - `ui/export/`: pantalla *Ajustes → Exportar capturas*.
-    - `ExportScreen.kt`: `ExportRoute` (launcher del selector de "Compartir" y borrado del zip en `ON_RESUME`) y pantalla sin estado `ExportScreen` (cantidad, aviso de datos personales sin cifrar, botón ≥ 48 dp, progreso, error y lista vacía).
-    - `ExportViewModel.kt`: `ExportPhase` (`Idle`, `Exporting`, `ReadyToShare`, `Sharing`, `Failed`) y `ExportUiState`; arma el zip con `CaptureExporter` y lo borra al volver de compartir.
+    - `ExportScreen.kt`: `ExportRoute` (abre el selector de "Compartir", libera el botón en `ON_RESUME` y cancela/descarta al salir de la pantalla sin rotar) y pantalla sin estado `ExportScreen` (cantidad, aviso de datos personales sin cifrar, botón ≥ 48 dp, progreso, error y lista vacía).
+    - `ExportViewModel.kt`: `ExportPhase` (`Idle`, `Exporting`, `ReadyToShare`, `Sharing`, `Failed`) y `ExportUiState`; arma el zip con `CaptureExporter` y cancela o descarta al salir de la pantalla.
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico avanzado: estado del servicio y lista de intentos sobre bancas.
   - `ui/home/`: pantalla de Inicio.
     - `HomeReadiness.kt`: regla pura que traduce el estado de accesibilidad, conexión en vivo del servicio (`serviceConnected`), período de gracia, micrófono y si el servicio estuvo activo alguna vez a `Loading`, "Todo listo ✓", aviso de servicio apagado (`ServiceTurnedOff`) o qué falta configurar (`NeedsAttention`) con su acción principal única.

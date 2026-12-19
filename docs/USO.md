@@ -99,7 +99,7 @@ Sirve para pasar todo a la compu (respaldo o set de evaluación):
 2. Tocá **Exportar y compartir**, esperá a que arme el zip y elegí a dónde mandarlo (Drive, WhatsApp, etc.). Compartilo solo con vos o con alguien de confianza y borralo de ahí cuando ya no lo necesites.
 3. En la compu, el zip trae `captures.json` (una fila por captura), la carpeta `screenshots/` y la carpeta `audio/`.
 
-El zip temporal se borra del celular al volver a la app y cada vez que se abre.
+El zip temporal queda en el celular hasta una hora (para que Drive o WhatsApp alcancen a subirlo) y después se borra solo, al abrir la app o la pantalla; si salís de la pantalla sin compartir, se borra al toque.
 
 ---
 

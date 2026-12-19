@@ -107,10 +107,89 @@ class ExportViewModelTest {
         assertThat(vm.awaitState { it.phase is ExportPhase.Sharing }.phase).isInstanceOf(ExportPhase.Sharing::class)
         assertThat(zip.exists()).isTrue()
 
+        // Volver a la app libera el botón pero NO borra el zip (Drive sube la URI después).
         vm.onResumed()
         advanceUntilIdle()
         assertThat(vm.awaitState { it.phase == ExportPhase.Idle }.phase).isEqualTo(ExportPhase.Idle)
+        assertThat(zip.exists()).isTrue()
+    }
+
+    @Test
+    fun clicksWhileExportingOrSharingAreIgnored() = runTest(testDispatcher) {
+        addCapture("c1")
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+
+        vm.onExportClicked()
+        vm.onExportClicked() // durante Exporting: se ignora (no lanza una segunda exportación)
+        advanceUntilIdle()
+        val ready = vm.awaitState { it.phase is ExportPhase.ReadyToShare }.phase as ExportPhase.ReadyToShare
+        assertThat(exportDir.listFiles()!!.toList()).isEqualTo(listOf(ready.file))
+
+        vm.onShareLaunched()
+        vm.onExportClicked() // durante Sharing: se ignora
+        advanceUntilIdle()
+        assertThat(vm.awaitState { it.phase is ExportPhase.Sharing }.phase).isEqualTo(ExportPhase.Sharing(ready.file))
+        assertThat(ready.file.exists()).isTrue()
+    }
+
+    @Test
+    fun leavingTheScreenWhileExportingCancelsAndLeavesNothing() = runTest(testDispatcher) {
+        addCapture("c1")
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+
+        vm.onExportClicked()
+        vm.onScreenLeft()
+        advanceUntilIdle()
+
+        assertThat(vm.awaitState { it.phase == ExportPhase.Idle }.omittedFiles).isEqualTo(0)
+        assertThat(exportDir.listFiles()?.toList().orEmpty().isEmpty()).isTrue()
+    }
+
+    @Test
+    fun leavingTheScreenWithAnUnsharedZipDeletesItAndGoesIdle() = runTest(testDispatcher) {
+        addCapture("c1")
+        fileStore.delete(FileKind.AUDIO, "c1.m4a")
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+        val zip = exportAndAwaitReady(vm).file
+
+        vm.onScreenLeft()
+        advanceUntilIdle()
+
+        val state = vm.awaitState { it.phase == ExportPhase.Idle }
+        assertThat(state.omittedFiles).isEqualTo(0)
         assertThat(zip.exists()).isFalse()
+    }
+
+    @Test
+    fun leavingTheScreenWhileSharingKeepsTheZipForDeferredUploads() = runTest(testDispatcher) {
+        addCapture("c1")
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+        val zip = exportAndAwaitReady(vm).file
+        vm.onShareLaunched()
+
+        vm.onScreenLeft()
+        advanceUntilIdle()
+
+        assertThat(vm.awaitState { it.phase == ExportPhase.Idle }.phase).isEqualTo(ExportPhase.Idle)
+        assertThat(zip.exists()).isTrue()
+    }
+
+    @Test
+    fun enteringTheScreenDeletesOnlyOldZips() = runTest(testDispatcher) {
+        exportDir.mkdirs()
+        val old = File(exportDir, "old.zip").apply { writeText("x") }
+        val fresh = File(exportDir, "fresh.zip").apply { writeText("x") }
+        old.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L)
+
+        viewModel()
+        advanceUntilIdle()
+
+        assertThat(old.exists()).isFalse()
+        assertThat(fresh.exists()).isTrue()
     }
 
     @Test
@@ -152,9 +231,12 @@ class ExportViewModelTest {
         advanceUntilIdle()
         assertThat(vm.awaitState { it.phase == ExportPhase.Failed }.phase).isEqualTo(ExportPhase.Failed)
 
+        // Se destraba el problema y el reintento funciona.
+        assertThat(blocked.delete()).isTrue()
         vm.onExportClicked()
         advanceUntilIdle()
-        assertThat(vm.awaitState { it.phase == ExportPhase.Failed }.phase).isEqualTo(ExportPhase.Failed)
+        val ready = vm.awaitState { it.phase is ExportPhase.ReadyToShare }.phase as ExportPhase.ReadyToShare
+        assertThat(ready.file.exists()).isTrue()
     }
 
     @Test
