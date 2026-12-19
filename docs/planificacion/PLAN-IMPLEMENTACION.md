@@ -613,7 +613,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 2. **Rama `ci/release-betas`** (agregada el 2026-12-05).
    - Betas `vX.Y.Z-beta.N` como pre-release, `versionCode` con etapa (con tests) y el flujo de pruebas en dos etapas en el plan, CONTRIBUTING y `docs/PRUEBAS-MANUALES.md`.
    - `🧠 Opus 5.5 high` (por qué: lo pidió el autor en el mismo hilo del spike, para probarlo con una beta).
-   - 🔄 En curso en #10 (2026-12-05).
+   - ✅ Hecho en #10 (2026-12-19).
 3. **Rama `docs/f1-adr-captura`.**
    - ADR 0005 con los resultados por banca y la estrategia de cada una:
      - **A:** botón de accesibilidad + captura + texto.
