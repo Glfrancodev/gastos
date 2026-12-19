@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -73,15 +75,12 @@ fun CapturesRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             CapturesViewModel.factory(
                 captureRepository = container.captureRepository,
                 fileStore = container.fileStore,
-                installedAppsProvider = container.installedAppsProvider
+                appLabelResolver = container.appLabelResolver
             )
         }
     val capturesViewModel: CapturesViewModel = viewModel(factory = factory)
     val state by capturesViewModel.uiState.collectAsStateWithLifecycle()
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        capturesViewModel.refreshAppNames()
-    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         capturesViewModel.stopAudio()
     }
@@ -99,6 +98,7 @@ fun CapturesRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onDeleteCapture = capturesViewModel::onDeleteCapture,
         onDismissPlaybackError = capturesViewModel::onDismissPlaybackError,
         onBack = onBack,
+        peekThumbnail = { fileName -> thumbnailLoader.peekThumbnail(fileName, thumbWidthPx, thumbHeightPx) },
         loadThumbnail = { fileName -> thumbnailLoader.loadThumbnail(fileName, thumbWidthPx, thumbHeightPx) },
         modifier = modifier
     )
@@ -117,6 +117,7 @@ fun CapturesScreen(
     onDismissPlaybackError: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    peekThumbnail: (fileName: String) -> Bitmap? = { null },
     loadThumbnail: suspend (fileName: String) -> Bitmap? = { null }
 ) {
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,13 +133,17 @@ fun CapturesScreen(
                         pendingDeleteId = null
                         onDeleteCapture(idToDelete)
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.heightIn(min = MinActionTouchHeight)
                 ) {
                     Text(stringResource(R.string.captures_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) {
+                TextButton(
+                    onClick = { pendingDeleteId = null },
+                    modifier = Modifier.heightIn(min = MinActionTouchHeight)
+                ) {
                     Text(stringResource(R.string.captures_delete_cancel))
                 }
             }
@@ -166,6 +171,7 @@ fun CapturesScreen(
                 state = state,
                 onTogglePlayAudio = onTogglePlayAudio,
                 onRequestDelete = { pendingDeleteId = it },
+                peekThumbnail = peekThumbnail,
                 loadThumbnail = loadThumbnail
             )
         }
@@ -205,6 +211,7 @@ private fun CapturesBody(
     state: CapturesUiState,
     onTogglePlayAudio: (captureId: String) -> Unit,
     onRequestDelete: (captureId: String) -> Unit,
+    peekThumbnail: (fileName: String) -> Bitmap?,
     loadThumbnail: suspend (fileName: String) -> Bitmap?,
     modifier: Modifier = Modifier
 ) {
@@ -256,6 +263,7 @@ private fun CapturesBody(
                         item = item,
                         onTogglePlayAudio = { onTogglePlayAudio(item.id) },
                         onRequestDelete = { onRequestDelete(item.id) },
+                        peekThumbnail = peekThumbnail,
                         loadThumbnail = loadThumbnail
                     )
                 }
@@ -269,9 +277,16 @@ private fun CaptureCard(
     item: CaptureItemUi,
     onTogglePlayAudio: () -> Unit,
     onRequestDelete: () -> Unit,
+    peekThumbnail: (fileName: String) -> Bitmap?,
     loadThumbnail: suspend (fileName: String) -> Bitmap?,
     modifier: Modifier = Modifier
 ) {
+    val originText =
+        when (val origin = item.origin) {
+            CaptureOrigin.Cash -> stringResource(R.string.captures_cash)
+            is CaptureOrigin.Bank -> origin.displayName
+        }
+
     OutlinedCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -283,17 +298,16 @@ private fun CaptureCard(
                 verticalAlignment = Alignment.Top
             ) {
                 if (item.screenshotFile != null) {
-                    CaptureThumbnail(fileName = item.screenshotFile, loadThumbnail = loadThumbnail)
+                    CaptureThumbnail(
+                        fileName = item.screenshotFile,
+                        peekThumbnail = peekThumbnail,
+                        loadThumbnail = loadThumbnail
+                    )
                 }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val originText =
-                        when (val origin = item.origin) {
-                            CaptureOrigin.Cash -> stringResource(R.string.captures_cash)
-                            is CaptureOrigin.Bank -> origin.displayName
-                        }
                     Text(text = originText, style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = item.formattedDateTime,
@@ -305,6 +319,7 @@ private fun CaptureCard(
             }
             CaptureActionsRow(
                 item = item,
+                originLabel = originText,
                 onTogglePlayAudio = onTogglePlayAudio,
                 onRequestDelete = onRequestDelete
             )
@@ -323,13 +338,19 @@ private sealed interface ThumbnailLoadState {
 @Composable
 private fun CaptureThumbnail(
     fileName: String,
+    peekThumbnail: (fileName: String) -> Bitmap?,
     loadThumbnail: suspend (fileName: String) -> Bitmap?,
     modifier: Modifier = Modifier
 ) {
+    val cached = remember(fileName) { peekThumbnail(fileName) }
+    val initialState: ThumbnailLoadState =
+        if (cached != null) ThumbnailLoadState.Loaded(cached) else ThumbnailLoadState.Loading
     val currentLoadThumbnail by rememberUpdatedState(loadThumbnail)
-    val state by produceState<ThumbnailLoadState>(initialValue = ThumbnailLoadState.Loading, key1 = fileName) {
-        val bitmap = currentLoadThumbnail(fileName)
-        value = if (bitmap != null) ThumbnailLoadState.Loaded(bitmap) else ThumbnailLoadState.Unavailable
+    val state by produceState(initialValue = initialState, key1 = fileName) {
+        if (value !is ThumbnailLoadState.Loaded) {
+            val bitmap = currentLoadThumbnail(fileName)
+            value = if (bitmap != null) ThumbnailLoadState.Loaded(bitmap) else ThumbnailLoadState.Unavailable
+        }
     }
 
     Box(
@@ -405,10 +426,13 @@ private fun StatusBadge(status: CaptureStatus, modifier: Modifier = Modifier) {
 @Composable
 private fun CaptureActionsRow(
     item: CaptureItemUi,
+    originLabel: String,
     onTogglePlayAudio: () -> Unit,
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val deleteDescription = stringResource(R.string.captures_delete_cd, originLabel, item.formattedDateTime)
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -424,9 +448,28 @@ private fun CaptureActionsRow(
 
                     else -> stringResource(R.string.captures_play_audio)
                 }
+            val audioDescription =
+                when {
+                    item.isPlaying ->
+                        stringResource(R.string.captures_stop_audio_cd, originLabel, item.formattedDateTime)
+
+                    item.audioDurationSeconds != null ->
+                        stringResource(
+                            R.string.captures_play_audio_duration_cd,
+                            originLabel,
+                            item.formattedDateTime,
+                            item.audioDurationSeconds
+                        )
+
+                    else ->
+                        stringResource(R.string.captures_play_audio_cd, originLabel, item.formattedDateTime)
+                }
             FilledTonalButton(
                 onClick = onTogglePlayAudio,
-                modifier = Modifier.heightIn(min = MinActionTouchHeight)
+                modifier =
+                    Modifier
+                        .heightIn(min = MinActionTouchHeight)
+                        .semantics { contentDescription = audioDescription }
             ) {
                 Text(label)
             }
@@ -441,7 +484,10 @@ private fun CaptureActionsRow(
         TextButton(
             onClick = onRequestDelete,
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            modifier = Modifier.heightIn(min = MinActionTouchHeight)
+            modifier =
+                Modifier
+                    .heightIn(min = MinActionTouchHeight)
+                    .semantics { contentDescription = deleteDescription }
         ) {
             Text(stringResource(R.string.captures_delete))
         }

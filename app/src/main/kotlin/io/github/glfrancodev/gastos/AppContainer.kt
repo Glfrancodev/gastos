@@ -8,9 +8,11 @@ import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
+import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.ButtonPositionStore
 import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
+import io.github.glfrancodev.gastos.settings.PackageManagerAppLabelResolver
 import io.github.glfrancodev.gastos.settings.PackageManagerInstalledAppsProvider
 
 /**
@@ -26,6 +28,7 @@ class AppContainer(context: Context) {
     val bankAppsRepository: BankAppsRepository by lazy { BankAppsRepository.from(appContext) }
     val buttonPositionStore: ButtonPositionStore by lazy { ButtonPositionStore.from(appContext) }
     val installedAppsProvider: InstalledAppsProvider by lazy { PackageManagerInstalledAppsProvider(appContext) }
+    val appLabelResolver: AppLabelResolver by lazy { PackageManagerAppLabelResolver(appContext) }
     val captureReadinessChecker: CaptureReadinessChecker by lazy { AndroidCaptureReadinessChecker(appContext) }
 }
 

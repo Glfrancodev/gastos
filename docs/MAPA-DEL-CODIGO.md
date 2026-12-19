@@ -76,7 +76,7 @@
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
 - `src/main/AndroidManifest.xml`: actividad principal, `RecordingActivity`, servicio de accesibilidad, permisos `RECORD_AUDIO` y `VIBRATE`, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
-  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, repositorios, DataStore, `InstalledAppsProvider` y `CaptureReadinessChecker`, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja) y `Context.appContainer`.
+  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, repositorios, DataStore, `InstalledAppsProvider`, `AppLabelResolver` y `CaptureReadinessChecker`, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja) y `Context.appContainer`.
   - `MainActivity.kt`: actividad principal (la grabación vive en `RecordingActivity`); aloja `GastosTheme` y `GastosNavigation`.
   - `capture/`: servicio de accesibilidad, botón flotante y el gesto de captura (ADR 0002).
     - `BankAppDetector.kt`: regla pura que decide si el paquete en primer plano es una banca configurada (devuelve `bankAppId` o `null`).
@@ -103,6 +103,7 @@
     - `BankAppsRepository.kt`: persistencia en DataStore (`gastos_settings`, con recuperación por archivo corrupto) guardando diferencias respecto a `KnownBankApps` (`added`/`removed`), `currentEnabledPackages()` para el servicio y `resetToDefaults`.
     - `ButtonPositionStore.kt`: posición del botón flotante en el mismo DataStore.
     - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`) y normalización/deduplicación pura (`normalizeInstalledApps`).
+    - `AppLabelResolver.kt`: resuelve el nombre visible de un único paquete en `Dispatchers.IO` (`PackageManagerAppLabelResolver`), usado por *Ajustes → Capturas* para no escanear todas las apps.
   - `recording/`: grabación del audio (F2).
     - `RecordingOutcome.kt`: resultado (`Saved`/`Cancelled`/`Failed`), `EndReason`, `FailureReason`, `RecordingEvent`, `RecordingPolicy` (qué evento guarda y cuál descarta) y `RecordingFiles` (nombre del audio).
     - `RecordingController.kt`: máquina de estados pura (`RecordingState`, `RecordingRequest`, `RecordingEnvironment`): arranque, tope de 30 s, eventos y un único resultado, con el grabador en un hilo de IO propio y el corte sin cancelación.
@@ -113,8 +114,8 @@
     - `RecordingScreen.kt`, `RecordingScreenState.kt`: UI sin estado (micrófono, tiempo, "Listo", "Cancelar", "Anotado ✓", avisos).
   - `ui/captures/`: pantalla *Ajustes → Capturas*.
     - `CapturesScreen.kt`: `CapturesRoute` (detiene el audio al salir y en `ON_STOP`) y pantalla sin estado `CapturesScreen` (hora en `America/La_Paz`, banca o "Efectivo", miniatura, reproducción de audio, estado, borrado con confirmación y estado vacío).
-    - `CapturesViewModel.kt`: observa `CaptureRepository.observeAll()`, resuelve nombres de bancas, maneja la reproducción de un solo audio y el borrado en cascada, más funciones puras de formato y origen.
-    - `CaptureThumbnailLoader.kt`: decodifica miniaturas en `Dispatchers.IO` en dos pasadas (`inJustDecodeBounds` + `inSampleSize`) sin cargar la imagen completa en RAM, con caché acotada.
+    - `CapturesViewModel.kt`: observa `CaptureRepository.observeAll()`, resuelve una sola vez por paquete los nombres de bancas con `AppLabelResolver`, maneja la reproducción de un solo audio y el borrado en cascada, más funciones puras de formato y origen.
+    - `CaptureThumbnailLoader.kt`: decodifica miniaturas en `Dispatchers.IO` en dos pasadas (`inJustDecodeBounds` + `inSampleSize` + `RGB_565`) sin cargar la imagen completa en RAM, con `LruCache` acotado por bytes (4 MiB), `peekThumbnail` síncrono y manejo seguro de `OutOfMemoryError`.
     - `CaptureAudioPlayer.kt`: interfaz `CaptureAudioPlayer` y `MediaPlayerCaptureAudioPlayer` (se libera al terminar, al cambiar de audio o al salir).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico avanzado: estado del servicio y lista de intentos sobre bancas.
   - `ui/home/`: pantalla de Inicio.
@@ -134,7 +135,7 @@
   - `MainActivityTest.kt`: prueba de humo de Inicio (con estado en vivo) y navegación a Ajustes → Bancas / Capturas / Diagnóstico avanzado.
   - `capture/`: `CaptureFlowTest` (el gesto con un `CaptureHost` falso, Room en memoria y tiempo virtual: banca, efectivo, cancelar, sin micrófono, captura fallida o lenta, errores al leer la pantalla o al guardar, tope de espera, resultados tardíos y cierre del servicio), `CapturePolicyTest`, `CaptureReadinessTest` (matching puro de `ComponentName` y `AndroidCaptureReadinessChecker` con Robolectric), tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
   - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque, `createOrMerge` y `attachAudioOrCreate` en los dos órdenes), `DiskFileStoreTest`, `FakeFileStore`.
-  - `settings/`: `ButtonPositionStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` (Robolectric).
+  - `settings/`: `ButtonPositionStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` y `PackageManagerAppLabelResolverTest` (Robolectric).
   - `recording/`: `RecordingControllerTest` (con `FakeAudioRecorder` y `FakeFileStore`, tiempo virtual), `RecordingPolicyTest`, `RecordingResultHubTest`, `RecordingScreenTest` y `RecordingActivityTest` (Robolectric).
   - `ui/captures/`: `CapturesViewModelTest` (formato `America/La_Paz`, origen banca/efectivo, Room en memoria, reproducción y borrado en cascada), `CapturesScreenTest` (Compose UI con Robolectric), `CaptureThumbnailLoaderTest` (`calculateInSampleSize` y decodificación reducida de PNG) y `MediaPlayerCaptureAudioPlayerTest`.
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.

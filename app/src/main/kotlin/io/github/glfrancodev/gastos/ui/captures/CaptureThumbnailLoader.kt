@@ -13,24 +13,36 @@ import kotlinx.coroutines.withContext
  * Decodes downsampled thumbnails of saved capture screenshots off the main thread.
  */
 interface CaptureThumbnailLoader {
+    /** Returns an already-cached thumbnail synchronously, or `null` if not in cache. */
+    fun peekThumbnail(fileName: String, maxWidthPx: Int, maxHeightPx: Int): Bitmap? = null
+
     suspend fun loadThumbnail(fileName: String, maxWidthPx: Int, maxHeightPx: Int): Bitmap?
 }
 
 /**
  * Loads screenshot thumbnails from [FileStore] on [ioDispatcher] using two-pass `BitmapFactory`
- * decoding (`inJustDecodeBounds` + `inSampleSize`) so full screenshots are never loaded into RAM.
+ * decoding (`inJustDecodeBounds` + `inSampleSize` + `RGB_565`) so full screenshots are never
+ * loaded into RAM. Caches decoded thumbnails in a byte-bounded [LruCache].
  */
 class FileStoreThumbnailLoader(
     private val fileStore: FileStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    maxCachedEntries: Int = DEFAULT_CACHE_SIZE
+    maxCacheBytes: Int = DEFAULT_CACHE_BYTES
 ) : CaptureThumbnailLoader {
-    private val cache = LruCache<String, Bitmap>(maxCachedEntries)
+    private val cache =
+        object : LruCache<String, Bitmap>(maxCacheBytes) {
+            override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+        }
+
+    override fun peekThumbnail(fileName: String, maxWidthPx: Int, maxHeightPx: Int): Bitmap? {
+        if (maxWidthPx <= 0 || maxHeightPx <= 0) return null
+        return cache.get(cacheKey(fileName, maxWidthPx, maxHeightPx))
+    }
 
     override suspend fun loadThumbnail(fileName: String, maxWidthPx: Int, maxHeightPx: Int): Bitmap? {
         if (maxWidthPx <= 0 || maxHeightPx <= 0) return null
-        val cacheKey = "$fileName@${maxWidthPx}x$maxHeightPx"
-        cache.get(cacheKey)?.let { return it }
+        val key = cacheKey(fileName, maxWidthPx, maxHeightPx)
+        cache.get(key)?.let { return it }
 
         val decoded =
             withContext(ioDispatcher) {
@@ -44,27 +56,36 @@ class FileStoreThumbnailLoader(
                 decodeSampledBitmap(file.absolutePath, maxWidthPx, maxHeightPx)
             }
         if (decoded != null) {
-            cache.put(cacheKey, decoded)
+            cache.put(key, decoded)
         }
         return decoded
     }
 
-    private fun decodeSampledBitmap(path: String, reqWidth: Int, reqHeight: Int): Bitmap? {
+    private fun cacheKey(fileName: String, maxWidthPx: Int, maxHeightPx: Int): String =
+        "$fileName@${maxWidthPx}x$maxHeightPx"
+
+    private fun decodeSampledBitmap(path: String, reqWidth: Int, reqHeight: Int): Bitmap? = try {
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, boundsOptions)
         val rawWidth = boundsOptions.outWidth
         val rawHeight = boundsOptions.outHeight
-        if (rawWidth <= 0 || rawHeight <= 0) return null
-
-        val decodeOptions =
-            BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(rawWidth, rawHeight, reqWidth, reqHeight)
-            }
-        return BitmapFactory.decodeFile(path, decodeOptions)
+        if (rawWidth <= 0 || rawHeight <= 0) {
+            null
+        } else {
+            val decodeOptions =
+                BitmapFactory.Options().apply {
+                    inSampleSize = calculateInSampleSize(rawWidth, rawHeight, reqWidth, reqHeight)
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            BitmapFactory.decodeFile(path, decodeOptions)
+        }
+    } catch (_: OutOfMemoryError) {
+        null
     }
 
     companion object {
-        private const val DEFAULT_CACHE_SIZE = 24
+        /** 4 MiB cache cap for decoded thumbnails. */
+        private const val DEFAULT_CACHE_BYTES = 4 * 1024 * 1024
     }
 }
 

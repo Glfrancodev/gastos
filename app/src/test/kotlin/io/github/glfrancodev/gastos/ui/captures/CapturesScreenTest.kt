@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import io.github.glfrancodev.gastos.data.CaptureStatus
@@ -87,10 +88,11 @@ class CapturesScreenTest {
     }
 
     @Test
-    fun displaysBankAndCashCapturesWithThumbnailStatusAndAudioControls() {
+    fun displaysBankAndCashCapturesWithTalkBackDescriptionsAndAudioControls() {
         var toggledAudioId: String? = null
         var dismissedError = false
         var backCalled = false
+        var loadCalled = false
         val fakeThumb = Bitmap.createBitmap(24, 32, Bitmap.Config.ARGB_8888)
 
         composeRule.setContent {
@@ -100,9 +102,16 @@ class CapturesScreenTest {
                 onDeleteCapture = {},
                 onDismissPlaybackError = { dismissedError = true },
                 onBack = { backCalled = true },
-                loadThumbnail = { fakeThumb }
+                peekThumbnail = { fakeThumb },
+                loadThumbnail = {
+                    loadCalled = true
+                    fakeThumb
+                }
             )
         }
+
+        // Synchronous peek skips async loadThumbnail.
+        assertThat(loadCalled).isFalse()
 
         composeRule.onNodeWithText("No se pudo reproducir el audio.").assertIsDisplayed()
         composeRule.onNodeWithText("Cerrar").performClick()
@@ -112,13 +121,20 @@ class CapturesScreenTest {
         composeRule.onNodeWithText("19/12/2026 · 15:30").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Miniatura del comprobante").assertIsDisplayed()
         composeRule.onAllNodesWithText("Sin procesar")[0].assertIsDisplayed()
-        composeRule.onNodeWithText("Escuchar · 7 s").performClick()
+        composeRule
+            .onNodeWithContentDescription("Escuchar audio de Altoke (BancoSol), 19/12/2026 · 15:30, 7 segundos")
+            .performClick()
         assertThat(toggledAudioId).isEqualTo("cap-bank")
+        composeRule
+            .onNodeWithContentDescription("Borrar captura de Altoke (BancoSol), 19/12/2026 · 15:30")
+            .assertIsDisplayed()
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Efectivo"))
         composeRule.onNodeWithText("Efectivo").assertIsDisplayed()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Detener"))
-        composeRule.onNodeWithText("Detener").performClick()
+        composeRule
+            .onNodeWithContentDescription("Detener audio de Efectivo, 19/12/2026 · 12:15")
+            .performClick()
         assertThat(toggledAudioId).isEqualTo("cap-cash")
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Sin audio"))

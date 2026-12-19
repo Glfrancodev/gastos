@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 class CalculateInSampleSizeTest {
     @Test
@@ -35,12 +36,13 @@ class CalculateInSampleSizeTest {
 }
 
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FileStoreThumbnailLoaderTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun decodesDownsampledPngAndReturnsNullForMissingOrInvalidNames() = runTest {
+    fun decodesDownsampledPngAndSupportsSynchronousPeek() = runTest {
         val fileStore = DiskFileStore(tempFolder.root)
         val loader = FileStoreThumbnailLoader(fileStore)
 
@@ -52,17 +54,29 @@ class FileStoreThumbnailLoaderTest {
             }
         fileStore.write(FileKind.SCREENSHOT, "cap-1.png", pngBytes)
 
+        assertThat(loader.peekThumbnail("cap-1.png", maxWidthPx = 100, maxHeightPx = 100)).isNull()
+
         val thumb = loader.loadThumbnail("cap-1.png", maxWidthPx = 100, maxHeightPx = 100)
         assertThat(thumb).isNotNull()
         assertThat(thumb!!.width).isLessThanOrEqualTo(200)
         assertThat(thumb.height).isLessThanOrEqualTo(400)
 
-        // Cached instance is returned on repeated lookup.
-        val cached = loader.loadThumbnail("cap-1.png", maxWidthPx = 100, maxHeightPx = 100)
-        assertThat(cached).isEqualTo(thumb)
+        // Cached instance is returned synchronously via peekThumbnail and on repeated load.
+        assertThat(loader.peekThumbnail("cap-1.png", maxWidthPx = 100, maxHeightPx = 100)).isEqualTo(thumb)
+        assertThat(loader.loadThumbnail("cap-1.png", maxWidthPx = 100, maxHeightPx = 100)).isEqualTo(thumb)
+    }
 
+    @Test
+    fun returnsNullForCorruptMissingOrInvalidFiles() = runTest {
+        val fileStore = DiskFileStore(tempFolder.root)
+        val loader = FileStoreThumbnailLoader(fileStore)
+
+        fileStore.write(FileKind.SCREENSHOT, "corrupt.png", byteArrayOf(0x00, 0x01, 0x02, 0x03))
+
+        assertThat(loader.loadThumbnail("corrupt.png", maxWidthPx = 100, maxHeightPx = 100)).isNull()
+        assertThat(loader.peekThumbnail("corrupt.png", maxWidthPx = 100, maxHeightPx = 100)).isNull()
         assertThat(loader.loadThumbnail("missing.png", maxWidthPx = 100, maxHeightPx = 100)).isNull()
         assertThat(loader.loadThumbnail("../escape.png", maxWidthPx = 100, maxHeightPx = 100)).isNull()
-        assertThat(loader.loadThumbnail("cap-1.png", maxWidthPx = 0, maxHeightPx = 100)).isNull()
+        assertThat(loader.loadThumbnail("corrupt.png", maxWidthPx = 0, maxHeightPx = 100)).isNull()
     }
 }

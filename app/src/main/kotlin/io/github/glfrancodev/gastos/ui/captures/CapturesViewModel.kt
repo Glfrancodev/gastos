@@ -10,17 +10,17 @@ import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.CaptureStatus
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileStore
-import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
+import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import io.github.glfrancodev.gastos.settings.KnownBankApps
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val MS_PER_SECOND = 1_000L
@@ -78,25 +78,25 @@ fun formatAudioDurationSeconds(durationMs: Long): Int? {
 }
 
 /**
- * Coordinates the saved captures list, bank app name resolution, single-track audio playback and
- * cascade deletion for Ajustes → Capturas.
+ * Coordinates the saved captures list, per-package bank app name resolution, single-track audio
+ * playback and cascade deletion for Ajustes → Capturas.
  */
 class CapturesViewModel(
     private val captureRepository: CaptureRepository,
     private val fileStore: FileStore,
-    private val installedAppsProvider: InstalledAppsProvider,
+    private val appLabelResolver: AppLabelResolver,
     private val audioPlayer: CaptureAudioPlayer
 ) : ViewModel() {
-    private val installedAppNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val resolvedAppNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val attemptedPackages = mutableSetOf<String>()
     private val playingCaptureId = MutableStateFlow<String?>(null)
     private val playbackError = MutableStateFlow(false)
     private var latestCapturesById: Map<String, Capture> = emptyMap()
-    private var appNamesJob: Job? = null
 
     val uiState: StateFlow<CapturesUiState> =
         combine(
             captureRepository.observeAll().onEach(::onCapturesChanged),
-            installedAppNames,
+            resolvedAppNames,
             playingCaptureId,
             playbackError
         ) { captures, appNames, playingId, hasError ->
@@ -122,32 +122,6 @@ class CapturesViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = CapturesUiState(isLoading = true)
         )
-
-    init {
-        refreshAppNames()
-    }
-
-    /** Refreshes installed launcher app labels; failures fall back to known bank names/packages. */
-    // PackageManager can throw RuntimeException/SecurityException/DeadSystemException: falling back
-    // to empty names ensures the captures list stays usable even if app labels cannot be queried.
-    @Suppress("TooGenericExceptionCaught")
-    fun refreshAppNames() {
-        appNamesJob?.cancel()
-        appNamesJob =
-            viewModelScope.launch {
-                val names =
-                    try {
-                        installedAppsProvider.loadLauncherApps().associate { it.packageName to it.displayName }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        emptyMap()
-                    }
-                if (names.isNotEmpty()) {
-                    installedAppNames.value = names
-                }
-            }
-    }
 
     /** Toggles playback for [captureId]: stops if already playing, or switches to its audio. */
     fun onTogglePlayAudio(captureId: String) {
@@ -224,6 +198,41 @@ class CapturesViewModel(
         if (currentPlaying != null && currentPlaying !in byId) {
             stopAudio()
         }
+        resolveMissingBankLabels(captures)
+    }
+
+    // PackageManager can throw non-fatal RuntimeException/DeadSystemException: falling back per
+    // package ensures the captures list stays usable even if labels cannot be resolved.
+    @Suppress("TooGenericExceptionCaught")
+    private fun resolveMissingBankLabels(captures: List<Capture>) {
+        val packagesToResolve =
+            captures
+                .mapNotNull { it.bankAppId?.trim()?.ifEmpty { null } }
+                .distinct()
+                .filter { it !in attemptedPackages }
+        if (packagesToResolve.isEmpty()) return
+        attemptedPackages.addAll(packagesToResolve)
+        viewModelScope.launch {
+            val resolved =
+                buildMap {
+                    for (pkg in packagesToResolve) {
+                        val label =
+                            try {
+                                appLabelResolver.resolveLabel(pkg)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        if (!label.isNullOrBlank()) {
+                            put(pkg, label)
+                        }
+                    }
+                }
+            if (resolved.isNotEmpty()) {
+                resolvedAppNames.update { it + resolved }
+            }
+        }
     }
 
     companion object {
@@ -232,14 +241,14 @@ class CapturesViewModel(
         fun factory(
             captureRepository: CaptureRepository,
             fileStore: FileStore,
-            installedAppsProvider: InstalledAppsProvider,
+            appLabelResolver: AppLabelResolver,
             audioPlayer: CaptureAudioPlayer = MediaPlayerCaptureAudioPlayer()
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CapturesViewModel(
                     captureRepository = captureRepository,
                     fileStore = fileStore,
-                    installedAppsProvider = installedAppsProvider,
+                    appLabelResolver = appLabelResolver,
                     audioPlayer = audioPlayer
                 )
             }

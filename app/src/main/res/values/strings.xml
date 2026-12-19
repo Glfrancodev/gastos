@@ -5,10 +5,9 @@
     <string name="home_open_settings">Ajustes</string>
     <string name="home_ready_title">Todo listo ✓</string>
     <string name="home_ready_subtitle">El botón está activo. Cuando pagues, tocalo y contá tu gasto.</string>
-    <string name="home_needs_setup_title_accessibility">El botón está apagado</string>
-    <string name="home_needs_setup_title_microphone">Falta permiso de micrófono</string>
-    <string name="home_missing_accessibility">El botón flotante está apagado. Activalo en Accesibilidad.</string>
-    <string name="home_missing_microphone">Falta permiso de micrófono para grabar tu voz.</string>
+    <string name="home_needs_setup_title">El botón todavía no está listo</string>
+    <string name="home_missing_accessibility">Activá Gastos en Accesibilidad para ver el botón flotante.</string>
+    <string name="home_missing_microphone">Permití el micrófono para poder contar tus gastos.</string>
     <string name="home_action_open_accessibility">Activar botón</string>
     <string name="home_action_open_microphone">Permitir micrófono</string>
 
@@ -35,10 +34,14 @@
     <string name="captures_play_audio">Escuchar</string>
     <string name="captures_play_audio_duration">Escuchar · %1$d s</string>
     <string name="captures_stop_audio">Detener</string>
+    <string name="captures_play_audio_cd">Escuchar audio de %1$s, %2$s</string>
+    <string name="captures_play_audio_duration_cd">Escuchar audio de %1$s, %2$s, %3$d segundos</string>
+    <string name="captures_stop_audio_cd">Detener audio de %1$s, %2$s</string>
     <string name="captures_no_audio">Sin audio</string>
     <string name="captures_audio_error">No se pudo reproducir el audio.</string>
     <string name="captures_dismiss_error">Cerrar</string>
     <string name="captures_delete">Borrar</string>
+    <string name="captures_delete_cd">Borrar captura de %1$s, %2$s</string>
     <string name="captures_delete_dialog_title">¿Borrar esta captura?</string>
     <string name="captures_delete_dialog_message">Se van a borrar la captura y sus archivos (imagen y audio) del celular. Esta acción no se puede deshacer.</string>
     <string name="captures_delete_cancel">Cancelar</string>

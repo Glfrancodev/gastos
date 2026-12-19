@@ -18,8 +18,7 @@ import io.github.glfrancodev.gastos.data.CaptureStatus
 import io.github.glfrancodev.gastos.data.FakeFileStore
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.GastosDatabase
-import io.github.glfrancodev.gastos.settings.InstalledApp
-import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
+import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -123,13 +122,15 @@ class CapturesViewModelTest {
     }
 
     private fun createViewModel(
-        apps: List<InstalledApp> = listOf(InstalledApp("com.bancosol.altoke", "Altoke"))
+        labels: Map<String, String> = mapOf("com.bancosol.altoke" to "Altoke"),
+        onResolve: (String) -> Unit = {}
     ): CapturesViewModel = CapturesViewModel(
         captureRepository = repository,
         fileStore = fileStore,
-        installedAppsProvider =
-            object : InstalledAppsProvider {
-                override suspend fun loadLauncherApps(): List<InstalledApp> = apps
+        appLabelResolver =
+            AppLabelResolver { pkg ->
+                onResolve(pkg)
+                labels[pkg]
             },
         audioPlayer = audioPlayer
     )
@@ -194,6 +195,30 @@ class CapturesViewModelTest {
     }
 
     @Test
+    fun resolvesEachDistinctBankPackageOnlyOnce() = runTest(testDispatcher) {
+        val resolvedQueries = mutableListOf<String>()
+        val viewModel = createViewModel(onResolve = resolvedQueries::add)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.uiState.first { !it.isLoading }
+        assertThat(resolvedQueries).isEmpty()
+
+        repository.create(CaptureDraft(id = "c1", bankAppId = "com.bancosol.altoke"))
+        repository.create(CaptureDraft(id = "c2", bankAppId = "com.bancosol.altoke"))
+        repository.create(CaptureDraft(id = "c3"))
+        viewModel.uiState.first { it.items.size == 3 }
+        advanceUntilIdle()
+        assertThat(resolvedQueries).containsExactly("com.bancosol.altoke")
+
+        repository.create(CaptureDraft(id = "c4", bankAppId = "com.bancosol.altoke"))
+        viewModel.uiState.first { it.items.size == 4 }
+        advanceUntilIdle()
+        assertThat(resolvedQueries).containsExactly("com.bancosol.altoke")
+
+        collector.cancel()
+    }
+
+    @Test
     fun togglesSwitchesCompletesAndHandlesErrorsInAudioPlayback() = runTest(testDispatcher) {
         repository.create(CaptureDraft(id = "c1", audioFile = "c1.m4a", audioDurationMs = 3_000L))
         repository.create(CaptureDraft(id = "c2", audioFile = "c2.m4a", audioDurationMs = 4_000L))
@@ -202,24 +227,20 @@ class CapturesViewModelTest {
 
         viewModel.uiState.first { it.items.size == 2 }
 
-        // Start playing c1.
         viewModel.onTogglePlayAudio("c1")
         val playingC1 = viewModel.uiState.first { state -> state.items.any { it.id == "c1" && it.isPlaying } }
         assertThat(playingC1.items.first { it.id == "c2" }.isPlaying).isFalse()
         assertThat(audioPlayer.playedFiles.last().name).isEqualTo("c1.m4a")
 
-        // Switch directly to c2.
         viewModel.onTogglePlayAudio("c2")
         val playingC2 = viewModel.uiState.first { state -> state.items.any { it.id == "c2" && it.isPlaying } }
         assertThat(playingC2.items.first { it.id == "c1" }.isPlaying).isFalse()
         assertThat(audioPlayer.playedFiles.last().name).isEqualTo("c2.m4a")
 
-        // Completion resets playing state.
         audioPlayer.activeOnCompletion?.invoke()
         val finished = viewModel.uiState.first { state -> state.items.none { it.isPlaying } }
         assertThat(finished.playbackError).isFalse()
 
-        // Playback error sets error flag and can be dismissed.
         audioPlayer.shouldFailStart = true
         viewModel.onTogglePlayAudio("c1")
         val errored = viewModel.uiState.first { it.playbackError }
@@ -261,6 +282,26 @@ class CapturesViewModelTest {
         assertThat(audioPlayer.stopCount).isEqualTo(stopsBeforeDelete + 1)
         assertThat(repository.get("c1")).isNull()
         assertThat(fileStore.files).isEmpty()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun externalDatabaseDeleteWhilePlayingStopsAudio() = runTest(testDispatcher) {
+        repository.create(CaptureDraft(id = "c1", audioFile = "c1.m4a", audioDurationMs = 5_000L))
+        val viewModel = createViewModel()
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.uiState.first { it.items.size == 1 }
+        viewModel.onTogglePlayAudio("c1")
+        viewModel.uiState.first { state -> state.items.first().isPlaying }
+
+        val stopsBeforeDelete = audioPlayer.stopCount
+        repository.delete("c1")
+        advanceUntilIdle()
+
+        viewModel.uiState.first { it.items.isEmpty() }
+        assertThat(audioPlayer.stopCount).isEqualTo(stopsBeforeDelete + 1)
 
         collector.cancel()
     }

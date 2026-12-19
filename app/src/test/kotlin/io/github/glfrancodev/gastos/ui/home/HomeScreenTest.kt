@@ -57,9 +57,9 @@ class HomeScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("El botón está apagado").assertIsDisplayed()
-        composeRule.onNodeWithText("El botón flotante está apagado", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Falta permiso de micrófono", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("El botón todavía no está listo").assertIsDisplayed()
+        composeRule.onNodeWithText("Activá Gastos en Accesibilidad", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Permití el micrófono", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Activar botón").performClick()
         assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS)
     }
@@ -82,7 +82,8 @@ class HomeScreenTest {
             )
         }
 
-        composeRule.onNodeWithText("Falta permiso de micrófono").assertIsDisplayed()
+        composeRule.onNodeWithText("El botón todavía no está listo").assertIsDisplayed()
+        composeRule.onNodeWithText("Permití el micrófono", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Permitir micrófono").performClick()
         assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_APP_SETTINGS)
     }

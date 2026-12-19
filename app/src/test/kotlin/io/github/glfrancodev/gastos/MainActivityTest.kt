@@ -20,7 +20,7 @@ class MainActivityTest {
     @Test
     fun showsHomeScreenWithLiveStatus() {
         val title = composeRule.activity.getString(R.string.home_title)
-        val missingTitle = composeRule.activity.getString(R.string.home_needs_setup_title_accessibility)
+        val missingTitle = composeRule.activity.getString(R.string.home_needs_setup_title)
         val primaryAction = composeRule.activity.getString(R.string.home_action_open_accessibility)
 
         composeRule.onNodeWithText(title).assertIsDisplayed()

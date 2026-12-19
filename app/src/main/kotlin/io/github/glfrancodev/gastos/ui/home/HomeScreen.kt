@@ -161,11 +161,6 @@ private fun NeedsAttentionContent(
     onPrimaryAction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val titleRes =
-        when (readiness.primaryAction) {
-            HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS -> R.string.home_needs_setup_title_accessibility
-            HomePrimaryAction.OPEN_APP_SETTINGS -> R.string.home_needs_setup_title_microphone
-        }
     val actionLabelRes =
         when (readiness.primaryAction) {
             HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS -> R.string.home_action_open_accessibility
@@ -178,7 +173,7 @@ private fun NeedsAttentionContent(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = stringResource(titleRes),
+            text = stringResource(R.string.home_needs_setup_title),
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
