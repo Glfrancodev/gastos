@@ -2,12 +2,16 @@ package io.github.glfrancodev.gastos
 
 import android.app.Application
 import android.content.Context
+import io.github.glfrancodev.gastos.capture.AndroidCaptureReadinessChecker
+import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.ButtonPositionStore
+import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
+import io.github.glfrancodev.gastos.settings.PackageManagerInstalledAppsProvider
 
 /**
  * Armado de dependencias a mano, sin framework (plan, principio 5). Una sola instancia por proceso,
@@ -21,6 +25,8 @@ class AppContainer(context: Context) {
     val captureRepository: CaptureRepository by lazy { CaptureRepository(database, fileStore) }
     val bankAppsRepository: BankAppsRepository by lazy { BankAppsRepository.from(appContext) }
     val buttonPositionStore: ButtonPositionStore by lazy { ButtonPositionStore.from(appContext) }
+    val installedAppsProvider: InstalledAppsProvider by lazy { PackageManagerInstalledAppsProvider(appContext) }
+    val captureReadinessChecker: CaptureReadinessChecker by lazy { AndroidCaptureReadinessChecker(appContext) }
 }
 
 /** Aplicación: solo aloja el [AppContainer]. */

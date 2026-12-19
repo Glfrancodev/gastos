@@ -3,7 +3,8 @@
 build/
 **/build/
 local.properties
-captures/
+# Anclado a la raíz (carpeta de Android Studio) para no ignorar el paquete Kotlin `ui/captures/`.
+/captures/
 *.apk
 *.aab
 *.ap_

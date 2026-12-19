@@ -2,16 +2,48 @@
 <resources>
     <string name="app_name">Gastos</string>
     <string name="home_title">Gastos</string>
-    <string name="home_subtitle">Pronto vas a poder anotar tus gastos con un toque y tu voz.</string>
     <string name="home_open_settings">Ajustes</string>
+    <string name="home_ready_title">Todo listo ✓</string>
+    <string name="home_ready_subtitle">El botón está activo. Cuando pagues, tocalo y contá tu gasto.</string>
+    <string name="home_needs_setup_title_accessibility">El botón está apagado</string>
+    <string name="home_needs_setup_title_microphone">Falta permiso de micrófono</string>
+    <string name="home_missing_accessibility">El botón flotante está apagado. Activalo en Accesibilidad.</string>
+    <string name="home_missing_microphone">Falta permiso de micrófono para grabar tu voz.</string>
+    <string name="home_action_open_accessibility">Activar botón</string>
+    <string name="home_action_open_microphone">Permitir micrófono</string>
 
     <!-- Ajustes y bancas configurables -->
     <string name="settings_title">Ajustes</string>
     <string name="settings_back">Volver</string>
     <string name="settings_bank_apps_title">Bancas</string>
     <string name="settings_bank_apps_subtitle">Elegí qué apps son tus bancas para sacar captura del comprobante.</string>
+    <string name="settings_captures_title">Capturas</string>
+    <string name="settings_captures_subtitle">Ver las capturas guardadas, escuchar el audio o borrarlas.</string>
     <string name="settings_diagnostics_title">Diagnóstico avanzado</string>
     <string name="settings_diagnostics_subtitle">Últimas capturas sobre bancas: si salió la imagen y cuánto texto se leyó.</string>
+
+    <!-- Ajustes → Capturas -->
+    <string name="captures_title">Capturas</string>
+    <string name="captures_loading">Cargando capturas…</string>
+    <string name="captures_empty_title">Todavía no hay capturas.</string>
+    <string name="captures_empty_subtitle">Cuando toques el botón flotante para anotar un gasto, las capturas van a aparecer acá.</string>
+    <string name="captures_cash">Efectivo</string>
+    <string name="captures_status_pending">Sin procesar</string>
+    <string name="captures_status_processing">Procesando…</string>
+    <string name="captures_status_done">Procesada</string>
+    <string name="captures_status_failed">Error al procesar</string>
+    <string name="captures_play_audio">Escuchar</string>
+    <string name="captures_play_audio_duration">Escuchar · %1$d s</string>
+    <string name="captures_stop_audio">Detener</string>
+    <string name="captures_no_audio">Sin audio</string>
+    <string name="captures_audio_error">No se pudo reproducir el audio.</string>
+    <string name="captures_dismiss_error">Cerrar</string>
+    <string name="captures_delete">Borrar</string>
+    <string name="captures_delete_dialog_title">¿Borrar esta captura?</string>
+    <string name="captures_delete_dialog_message">Se van a borrar la captura y sus archivos (imagen y audio) del celular. Esta acción no se puede deshacer.</string>
+    <string name="captures_delete_cancel">Cancelar</string>
+    <string name="captures_thumbnail_description">Miniatura del comprobante</string>
+    <string name="captures_thumbnail_missing">Sin imagen</string>
     <string name="bank_apps_title">Bancas</string>
     <string name="bank_apps_subtitle">Marcá las apps de tus bancas. Solo cuando tocás el botón flotante sobre una de estas apps se saca captura y se lee el texto; sobre las demás solo se guarda tu audio.</string>
     <string name="bank_apps_search_placeholder">Buscar app o paquete</string>

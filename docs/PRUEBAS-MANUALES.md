@@ -195,6 +195,21 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | F11 | Diez capturas seguidas, mezclando bancas y efectivo; después cerrar Gastos desde Recientes y reiniciar el celular | Las diez siguen guardadas, cada una con su audio (y las de banca con imagen y texto) | |
 | F12 | Ajustes → **Diagnóstico avanzado** después de F1 y F3 | Aparece el intento de la banca (con miniatura) y **no** el de WhatsApp | |
 
+## F2 · Inicio y Capturas
+
+> Se prueba con la beta de `v1.0.0`. Cubre lo que depende del sistema real (estado del servicio tras cerrar/abrir la app, accesos a Ajustes de Android y reproducción real de `.m4a` con `MediaPlayer`).
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| I1 | Con accesibilidad apagada y sin permiso de micrófono, abrir **Gastos** | Muestra que falta activar el botón y el micrófono, con un botón grande **Activar botón** que abre los ajustes de Accesibilidad de Android | |
+| I2 | Activar el servicio en Accesibilidad y volver a **Gastos** | Al volver (`ON_RESUME`), pasa a mostrar **Falta permiso de micrófono** y el botón grande **Permitir micrófono** que abre la pantalla de la app en Ajustes de Android | |
+| I3 | Conceder permiso de micrófono y volver a **Gastos** | Al volver, muestra **"Todo listo ✓"** y **"El botón está activo…"** | |
+| I4 | Forzar la detención de Gastos (o reiniciar el celular) con el servicio activo y volver a abrir **Gastos** | Sigue mostrando **"Todo listo ✓"** enseguida, aunque el proceso sea nuevo | |
+| I5 | Abrir el engranaje (**Ajustes**) → **Capturas** sin haber hecho capturas | Muestra el estado vacío ("Todavía no hay capturas.") | |
+| I6 | Hacer al menos una captura sobre una banca y otra sobre WhatsApp (efectivo), y entrar a *Ajustes → Capturas* | Aparece la captura de la banca con su nombre, fecha y hora en hora de Bolivia, estado "Sin procesar" y miniatura del comprobante; la de WhatsApp aparece como "Efectivo" sin miniatura | |
+| I7 | Tocar **Escuchar** en la primera captura y, mientras suena, tocar **Escuchar** en la segunda | El primer audio se corta y empieza a sonar el segundo sin superponerse; al tocar **Detener** o salir de la pantalla (Atrás o Home), el audio se corta enseguida | |
+| I8 | Tocar **Borrar** en una captura, primero elegir **Cancelar** y luego confirmar **Borrar** | Con "Cancelar" la captura sigue ahí; al confirmar desaparece de la lista y sus archivos (`captures/<id>.png` y `audio/<id>.m4a`) dejan de existir | |
+
 ## Próximas fases
 
 Los pasos de F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
