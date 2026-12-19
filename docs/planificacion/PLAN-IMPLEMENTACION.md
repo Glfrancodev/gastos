@@ -52,7 +52,7 @@
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
-| F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | 🔄 en curso |
+| F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
@@ -762,6 +762,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 4. **Ramas `fix/f3-…`.**
    - Un PR por problema encontrado en la prueba de campo.
    - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 xhigh` o `🔥 Neon high` si dos intentos no lo arreglan).
+   - ⏸️ Postergadas hasta la beta de `v1.0.0` (2026-12-19): la prueba de campo se hace ahí y los `fix/f3-…` salen de ella.
 
 **Checklist: Agente**
 - [x] Tests de migración en verde. *(#21)*
@@ -783,7 +784,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] Exportar sus capturas al final de la semana para el set de evaluación. **Quedan fuera del repo.**
 - [ ] Autorizar el tag `v0.4.0` (y los parches que hagan falta).
 
-**Hecho cuando:** 7 días seguidos con el servicio vivo en el Tecno, capturas de al menos 3 de sus 4 bancas o efectivo, y su feedback anotado.
+**Hecho cuando:** 7 días seguidos con el servicio vivo en el Tecno, capturas de al menos 3 de sus 4 bancas o efectivo, y su feedback anotado. *(Desde el 2026-12-19: F3 se cierra con `v0.4.0` publicada sin probar; la semana de uso y su criterio pasan a la beta de `v1.0.0`.)*
 
 ---
 
@@ -1072,3 +1073,7 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - F1–F5 siguen sin pruebas manuales; los tags intermedios se publican igual.
   - El ADR 0005, las pruebas por banca y la semana de uso de la usuaria principal pasan a la beta de `v1.0.0`.
   - Permiso general de commit, push, PR y merge hasta el MVP (AGENTS.md); los tags siguen pidiendo permiso.
+- 2026-12-19 — F3 cerrada sin probar:
+  - Tareas técnicas hechas: migraciones (#21), pasos de HiOS y aviso de servicio apagado (#23), exportar capturas (#24).
+  - La semana de uso en el Tecno, los `fix/f3-…`, el ADR 0005 con Económico y Yape y la actualización de `docs/USO.md` con lo aprendido pasan a la beta de `v1.0.0`.
+  - En F4 todavía no hay capturas de la usuaria principal: el set de evaluación arranca con las muestras que cargues vos al frenar en el arnés (`feat/f4-arnes-evaluacion`).
