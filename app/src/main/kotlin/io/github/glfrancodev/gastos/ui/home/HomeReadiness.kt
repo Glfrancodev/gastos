@@ -9,28 +9,20 @@ enum class MissingRequirement {
 }
 
 /**
- * Single primary action shown on Home when something is missing.
- */
-enum class HomePrimaryAction {
-    OPEN_ACCESSIBILITY_SETTINGS,
-    OPEN_APP_SETTINGS
-}
-
-/**
  * High-level status of the floating button shown on Home.
  */
 sealed interface HomeReadiness {
     data object Ready : HomeReadiness
 
-    data class NeedsAttention(val missing: List<MissingRequirement>, val primaryAction: HomePrimaryAction) :
-        HomeReadiness
+    data class NeedsAttention(val missing: List<MissingRequirement>) : HomeReadiness
 }
 
 /**
  * Pure rule mapping live system checks to the Home readiness state.
  *
- * When both requirements are missing, accessibility takes priority because the floating button
- * cannot appear without it.
+ * When anything is missing, Home shows what is missing and directs the user to the installation
+ * setup wizard so restricted settings, accessibility, microphone and auto-revoke are handled in
+ * order.
  */
 fun evaluateHomeReadiness(accessibilityEnabled: Boolean, microphoneGranted: Boolean): HomeReadiness {
     val missing =
@@ -38,12 +30,9 @@ fun evaluateHomeReadiness(accessibilityEnabled: Boolean, microphoneGranted: Bool
             if (!accessibilityEnabled) add(MissingRequirement.ACCESSIBILITY_SERVICE)
             if (!microphoneGranted) add(MissingRequirement.MICROPHONE_PERMISSION)
         }
-    if (missing.isEmpty()) return HomeReadiness.Ready
-    val primaryAction =
-        if (!accessibilityEnabled) {
-            HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
-        } else {
-            HomePrimaryAction.OPEN_APP_SETTINGS
-        }
-    return HomeReadiness.NeedsAttention(missing = missing, primaryAction = primaryAction)
+    return if (missing.isEmpty()) {
+        HomeReadiness.Ready
+    } else {
+        HomeReadiness.NeedsAttention(missing = missing)
+    }
 }

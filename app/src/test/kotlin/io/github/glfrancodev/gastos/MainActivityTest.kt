@@ -1,17 +1,23 @@
 package io.github.glfrancodev.gastos
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Prueba de humo: la app arranca en Inicio y navega a Ajustes → Bancas / Capturas / Diagnóstico. */
+/**
+ * Smoke test: launches Home with live status and exercises navigation to the Setup Wizard and
+ * all Settings shortcuts (Asistente, Bancas, Capturas, Diagnóstico avanzado).
+ */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
     @get:Rule
@@ -21,11 +27,53 @@ class MainActivityTest {
     fun showsHomeScreenWithLiveStatus() {
         val title = composeRule.activity.getString(R.string.home_title)
         val missingTitle = composeRule.activity.getString(R.string.home_needs_setup_title)
-        val primaryAction = composeRule.activity.getString(R.string.home_action_open_accessibility)
+        val primaryAction = composeRule.activity.getString(R.string.home_action_open_setup)
 
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText(missingTitle).assertIsDisplayed()
         composeRule.onNodeWithText(primaryAction).assertIsDisplayed()
+    }
+
+    @Test
+    fun opensSetupWizardFromHomeThenBankAppsAndReturnsStepByStep() {
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+        val primaryAction = composeRule.activity.getString(R.string.home_action_open_setup)
+        val setupTitle = composeRule.activity.getString(R.string.setup_title)
+        val chooseBanksAction = composeRule.activity.getString(R.string.setup_step_bank_apps_action)
+        val bankAppsReset = composeRule.activity.getString(R.string.bank_apps_reset)
+        val back = composeRule.activity.getString(R.string.settings_back)
+
+        composeRule.onNodeWithText(primaryAction).performClick()
+        composeRule.onNodeWithText(setupTitle).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(chooseBanksAction))
+        composeRule.onNodeWithText(chooseBanksAction).performClick()
+        composeRule.onNodeWithText(bankAppsReset).assertIsDisplayed()
+
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(setupTitle).assertIsDisplayed()
+
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun opensSetupWizardFromSettingsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val setupShortcut = composeRule.activity.getString(R.string.settings_setup_title)
+        val setupIntro = composeRule.activity.getString(R.string.setup_intro)
+        val back = composeRule.activity.getString(R.string.settings_back)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(setupShortcut).performClick()
+        composeRule.onNodeWithText(setupIntro).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
     }
 
     @Test
@@ -66,9 +114,9 @@ class MainActivityTest {
     }
 
     /**
-     * Solo verifica la navegación (sin tocar toggles ni "Restablecer") para no mutar el DataStore
-     * singleton del proceso en Robolectric; la persistencia se prueba aislada en
-     * `BankAppsRepositoryTest` y `BankAppsViewModelTest`.
+     * Only verifies navigation (without touching toggles or Reset) so the process-wide DataStore
+     * singleton is not mutated in Robolectric; persistence is tested in isolation in
+     * `BankAppsRepositoryTest` and `BankAppsViewModelTest`.
      */
     @Test
     fun opensSettingsAndBankAppsAndComesBack() {

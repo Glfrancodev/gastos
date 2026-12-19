@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
-import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +23,7 @@ class HomeScreenTest {
         composeRule.setContent {
             HomeScreen(
                 state = HomeUiState(readiness = HomeReadiness.Ready),
-                onPrimaryAction = {},
+                onOpenSetupWizard = {},
                 onOpenSettings = { settingsOpened = true }
             )
         }
@@ -36,8 +35,8 @@ class HomeScreenTest {
     }
 
     @Test
-    fun missingBothShowsSimpleMessagesAndAccessibilityPrimaryAction() {
-        var clickedAction: HomePrimaryAction? = null
+    fun missingBothShowsSimpleMessagesAndOpensSetupWizard() {
+        var wizardOpened = false
         composeRule.setContent {
             HomeScreen(
                 state =
@@ -48,11 +47,10 @@ class HomeScreenTest {
                                     listOf(
                                         MissingRequirement.ACCESSIBILITY_SERVICE,
                                         MissingRequirement.MICROPHONE_PERMISSION
-                                    ),
-                                primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
+                                    )
                             )
                     ),
-                onPrimaryAction = { clickedAction = it },
+                onOpenSetupWizard = { wizardOpened = true },
                 onOpenSettings = {}
             )
         }
@@ -60,31 +58,30 @@ class HomeScreenTest {
         composeRule.onNodeWithText("El botón todavía no está listo").assertIsDisplayed()
         composeRule.onNodeWithText("Activá Gastos en Accesibilidad", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Permití el micrófono", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Activar botón").performClick()
-        assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS)
+        composeRule.onNodeWithText("Configurar Gastos").performClick()
+        assertThat(wizardOpened).isTrue()
     }
 
     @Test
-    fun missingOnlyMicrophoneShowsMicrophonePrimaryAction() {
-        var clickedAction: HomePrimaryAction? = null
+    fun missingOnlyMicrophoneShowsMicrophoneMessageAndOpensSetupWizard() {
+        var wizardOpened = false
         composeRule.setContent {
             HomeScreen(
                 state =
                     HomeUiState(
                         readiness =
                             HomeReadiness.NeedsAttention(
-                                missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
-                                primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
+                                missing = listOf(MissingRequirement.MICROPHONE_PERMISSION)
                             )
                     ),
-                onPrimaryAction = { clickedAction = it },
+                onOpenSetupWizard = { wizardOpened = true },
                 onOpenSettings = {}
             )
         }
 
         composeRule.onNodeWithText("El botón todavía no está listo").assertIsDisplayed()
         composeRule.onNodeWithText("Permití el micrófono", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Permitir micrófono").performClick()
-        assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_APP_SETTINGS)
+        composeRule.onNodeWithText("Configurar Gastos").performClick()
+        assertThat(wizardOpened).isTrue()
     }
 }

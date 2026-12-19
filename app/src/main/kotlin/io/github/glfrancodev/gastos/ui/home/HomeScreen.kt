@@ -1,10 +1,5 @@
 package io.github.glfrancodev.gastos.ui.home
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -56,15 +51,15 @@ private fun rememberReadinessChecker(): CaptureReadinessChecker {
 
 /**
  * Home route connected to [HomeViewModel]. Refreshes live readiness on `ON_RESUME` and opens the
- * relevant Android settings screen when the user taps the primary action.
+ * installation setup wizard when the user taps the primary action.
  */
 @Composable
 fun HomeRoute(
+    onOpenSetupWizard: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     readinessChecker: CaptureReadinessChecker = rememberReadinessChecker()
 ) {
-    val context = LocalContext.current
     val factory = remember(readinessChecker) { HomeViewModel.factory(readinessChecker = readinessChecker) }
     val homeViewModel: HomeViewModel = viewModel(factory = factory)
     val state by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -75,7 +70,7 @@ fun HomeRoute(
 
     HomeScreen(
         state = state,
-        onPrimaryAction = { action -> openSystemSettingsFor(context, action) },
+        onOpenSetupWizard = onOpenSetupWizard,
         onOpenSettings = onOpenSettings,
         modifier = modifier
     )
@@ -83,14 +78,14 @@ fun HomeRoute(
 
 /**
  * Stateless Home screen for the primary user: shows "Todo listo ✓" when the floating button is
- * ready, or explains what is missing with a single large primary action. Technical configuration
- * lives behind the small gear icon in the top bar.
+ * ready, or explains what is missing with a single large primary action leading to the setup
+ * wizard. Technical configuration lives behind the small gear icon in the top bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: HomeUiState,
-    onPrimaryAction: (HomePrimaryAction) -> Unit,
+    onOpenSetupWizard: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -126,7 +121,7 @@ fun HomeScreen(
                 is HomeReadiness.NeedsAttention ->
                     NeedsAttentionContent(
                         readiness = readiness,
-                        onPrimaryAction = { onPrimaryAction(readiness.primaryAction) }
+                        onOpenSetupWizard = onOpenSetupWizard
                     )
             }
         }
@@ -158,15 +153,9 @@ private fun ReadyContent(modifier: Modifier = Modifier) {
 @Composable
 private fun NeedsAttentionContent(
     readiness: HomeReadiness.NeedsAttention,
-    onPrimaryAction: () -> Unit,
+    onOpenSetupWizard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val actionLabelRes =
-        when (readiness.primaryAction) {
-            HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS -> R.string.home_action_open_accessibility
-            HomePrimaryAction.OPEN_APP_SETTINGS -> R.string.home_action_open_microphone
-        }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -193,34 +182,13 @@ private fun NeedsAttentionContent(
         }
         Spacer(modifier = Modifier.height(12.dp))
         Button(
-            onClick = onPrimaryAction,
+            onClick = onOpenSetupWizard,
             modifier = Modifier.fillMaxWidth().heightIn(min = PrimaryActionMinHeight)
         ) {
             Text(
-                text = stringResource(actionLabelRes),
+                text = stringResource(R.string.home_action_open_setup),
                 style = MaterialTheme.typography.titleLarge
             )
-        }
-    }
-}
-
-private fun openSystemSettingsFor(context: Context, action: HomePrimaryAction) {
-    val intent =
-        when (action) {
-            HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-
-            HomePrimaryAction.OPEN_APP_SETTINGS ->
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.fromParts("package", context.packageName, null)
-                }
-        }
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            // Device exposes no settings activity.
         }
     }
 }
@@ -231,7 +199,7 @@ private fun HomeScreenReadyPreview() {
     GastosTheme {
         HomeScreen(
             state = HomeUiState(readiness = HomeReadiness.Ready),
-            onPrimaryAction = {},
+            onOpenSetupWizard = {},
             onOpenSettings = {}
         )
     }
@@ -250,11 +218,10 @@ private fun HomeScreenNeedsAttentionPreview() {
                                 listOf(
                                     MissingRequirement.ACCESSIBILITY_SERVICE,
                                     MissingRequirement.MICROPHONE_PERMISSION
-                                ),
-                            primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
+                                )
                         )
                 ),
-            onPrimaryAction = {},
+            onOpenSetupWizard = {},
             onOpenSettings = {}
         )
     }
