@@ -107,24 +107,82 @@ class SetupStepTest {
     }
 
     @Test
-    fun buildSetupStepsOmitsSamsungBatteryOnNonSamsungManufacturers() {
-        val steps =
-            buildSetupSteps(
-                accessibilityEnabled = false,
-                microphoneState = MicrophonePermissionState.CAN_REQUEST,
-                unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.RESTRICTED,
-                enabledBankAppsCount = 1,
-                deviceManufacturer = "TECNO"
+    fun buildSetupStepsIncludesHiosStepsOnTecnoInfinixAndItel() {
+        val transsionManufacturers =
+            listOf(
+                "TECNO",
+                "tecno",
+                "Tecno",
+                "TECNO MOBILE LIMITED",
+                "Infinix",
+                "INFINIX MOBILITY LIMITED",
+                "itel",
+                "ITEL",
+                "itel mobile limited"
             )
 
-        assertThat(steps.map { it.id })
-            .containsExactly(
-                SetupStepId.ACCESSIBILITY,
-                SetupStepId.RESTRICTED_SETTINGS,
-                SetupStepId.MICROPHONE,
-                SetupStepId.UNUSED_APP_RESTRICTIONS,
-                SetupStepId.BANK_APPS
-            )
+        transsionManufacturers.forEach { manufacturer ->
+            val steps =
+                buildSetupSteps(
+                    accessibilityEnabled = false,
+                    microphoneState = MicrophonePermissionState.CAN_REQUEST,
+                    unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.RESTRICTED,
+                    enabledBankAppsCount = 1,
+                    deviceManufacturer = manufacturer
+                )
+
+            assertThat(steps.map { it.id })
+                .containsExactly(
+                    SetupStepId.ACCESSIBILITY,
+                    SetupStepId.RESTRICTED_SETTINGS,
+                    SetupStepId.MICROPHONE,
+                    SetupStepId.UNUSED_APP_RESTRICTIONS,
+                    SetupStepId.BANK_APPS,
+                    SetupStepId.HIOS_POWER_SAVING,
+                    SetupStepId.HIOS_AUTO_START,
+                    SetupStepId.HIOS_LOCK_RECENTS,
+                    SetupStepId.HIOS_POWER_BOOST
+                )
+
+            val byId = steps.associateBy { it.id }
+            assertThat(byId.getValue(SetupStepId.HIOS_POWER_SAVING).status).isEqualTo(SetupStepStatus.Instruction)
+            assertThat(byId.getValue(SetupStepId.HIOS_POWER_SAVING).action)
+                .isEqualTo(SetupStepAction.OpenBatterySettings)
+
+            assertThat(byId.getValue(SetupStepId.HIOS_AUTO_START).status).isEqualTo(SetupStepStatus.Instruction)
+            assertThat(byId.getValue(SetupStepId.HIOS_AUTO_START).action).isNull()
+
+            assertThat(byId.getValue(SetupStepId.HIOS_LOCK_RECENTS).status).isEqualTo(SetupStepStatus.Instruction)
+            assertThat(byId.getValue(SetupStepId.HIOS_LOCK_RECENTS).action).isNull()
+
+            assertThat(byId.getValue(SetupStepId.HIOS_POWER_BOOST).status).isEqualTo(SetupStepStatus.Instruction)
+            assertThat(byId.getValue(SetupStepId.HIOS_POWER_BOOST).action).isNull()
+        }
+    }
+
+    @Test
+    fun buildSetupStepsOmitsVendorStepsOnOtherManufacturers() {
+        val otherManufacturers = listOf("Google", "Xiaomi", "motorola", "", "Multitel", "Satecno")
+
+        otherManufacturers.forEach { manufacturer ->
+            val steps =
+                buildSetupSteps(
+                    accessibilityEnabled = false,
+                    microphoneState = MicrophonePermissionState.CAN_REQUEST,
+                    unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.RESTRICTED,
+                    enabledBankAppsCount = 1,
+                    deviceManufacturer = manufacturer
+                )
+
+            assertThat(steps.map { it.id })
+                .containsExactly(
+                    SetupStepId.ACCESSIBILITY,
+                    SetupStepId.RESTRICTED_SETTINGS,
+                    SetupStepId.MICROPHONE,
+                    SetupStepId.UNUSED_APP_RESTRICTIONS,
+                    SetupStepId.BANK_APPS
+                )
+        }
     }
 
     @Test

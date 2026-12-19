@@ -72,10 +72,18 @@ internal fun startActivitySafely(context: Context, intent: Intent, start: (Inten
     try {
         start(intent)
     } catch (_: ActivityNotFoundException) {
-        try {
-            start(Intent(Settings.ACTION_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            // Device exposes no settings activity.
-        }
+        startFallbackSettings(start)
+    } catch (_: SecurityException) {
+        startFallbackSettings(start)
+    }
+}
+
+private fun startFallbackSettings(start: (Intent) -> Unit) {
+    try {
+        start(Intent(Settings.ACTION_SETTINGS))
+    } catch (_: ActivityNotFoundException) {
+        // El celular no expone una actividad de Ajustes.
+    } catch (_: SecurityException) {
+        // El sistema bloquea el acceso a Ajustes.
     }
 }

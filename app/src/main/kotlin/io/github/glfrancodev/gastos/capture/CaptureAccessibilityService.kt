@@ -87,6 +87,13 @@ class CaptureAccessibilityService : AccessibilityService() {
         receiverRegistered = true
         CaptureDiagnostics.setServiceConnected(true)
         scope.launch {
+            try {
+                container.setupPreferencesStore.markAccessibilityEnabled()
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not persist accessibility enabled marker", e)
+            }
+        }
+        scope.launch {
             val saved = container.buttonPositionStore.load()
             button =
                 FloatingButtonController(this@CaptureAccessibilityService, ::onButtonTap, ::onButtonMoved).also {

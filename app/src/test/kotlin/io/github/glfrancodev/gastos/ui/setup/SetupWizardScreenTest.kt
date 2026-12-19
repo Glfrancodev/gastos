@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.containsExactly
-import assertk.assertions.isEqualTo
 import io.github.glfrancodev.gastos.ui.settings.SettingsScreen
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 import org.junit.Rule
@@ -91,8 +90,8 @@ class SetupWizardScreenTest {
     }
 
     @Test
-    fun hidesSamsungStepAndShowsNotAvailableAutoRevokeAsDoneWithoutButton() {
-        var clickedAction: SetupStepAction? = null
+    fun showsHiosStepsOnTecnoHidesSamsungAndShowsNotAvailableAutoRevokeAsDoneWithoutButton() {
+        val clickedActions = mutableListOf<SetupStepAction>()
         composeRule.setContent {
             GastosTheme {
                 SetupWizardScreen(
@@ -107,7 +106,7 @@ class SetupWizardScreenTest {
                                     deviceManufacturer = "TECNO"
                                 )
                         ),
-                    onStepAction = { clickedAction = it },
+                    onStepAction = { clickedActions.add(it) },
                     onBack = {}
                 )
             }
@@ -120,7 +119,6 @@ class SetupWizardScreenTest {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Abrir ajustes de la app"))
         composeRule.onNodeWithText("Mientras la app está en uso", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Abrir ajustes de la app").performClick()
-        assertThat(clickedAction).isEqualTo(SetupStepAction.OpenAppDetails)
 
         // FEATURE_NOT_AVAILABLE is shown as Done (✓) with no action button.
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("4. Revocación automática de permisos"))
@@ -131,6 +129,58 @@ class SetupWizardScreenTest {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("2 bancas marcadas"))
         composeRule.onNodeWithText("2 bancas marcadas").assertIsDisplayed()
         composeRule.onAllNodesWithText("Batería en Samsung", substring = true).assertCountEquals(0)
+
+        // HiOS / XOS steps (6..9) appear in order with Spanish copy and safe battery intent.
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("6. Ahorro de energía (HiOS / XOS)"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Battery Lab", substring = true))
+        composeRule.onNodeWithText("Battery Lab", substring = true).assertIsDisplayed()
+        scrollToAndClick("Abrir optimización de batería")
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("7. Inicio automático en Phone Master"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Auto-start management", substring = true))
+        composeRule.onNodeWithText("Auto-start management", substring = true).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("8. Bloquear Gastos en Recientes"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("candado", substring = true))
+        composeRule.onNodeWithText("candado", substring = true).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("9. Power Boost y limpieza"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Power Marathon", substring = true))
+        composeRule.onNodeWithText("Power Marathon", substring = true).assertIsDisplayed()
+
+        assertThat(clickedActions)
+            .containsExactly(
+                SetupStepAction.OpenAppDetails,
+                SetupStepAction.OpenBatterySettings
+            )
+    }
+
+    @Test
+    fun hidesVendorSpecificStepsOnOtherManufacturers() {
+        composeRule.setContent {
+            GastosTheme {
+                SetupWizardScreen(
+                    state =
+                        SetupWizardUiState(
+                            steps =
+                                buildSetupSteps(
+                                    accessibilityEnabled = true,
+                                    microphoneState = MicrophonePermissionState.GRANTED,
+                                    unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.EXEMPT,
+                                    enabledBankAppsCount = 1,
+                                    deviceManufacturer = "Google"
+                                )
+                        ),
+                    onStepAction = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("5. Bancas"))
+        composeRule.onAllNodesWithText("Batería en Samsung", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Ahorro de energía (HiOS / XOS)", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Phone Master", substring = true).assertCountEquals(0)
     }
 
     @Test

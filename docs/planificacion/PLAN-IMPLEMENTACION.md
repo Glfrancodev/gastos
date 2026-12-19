@@ -751,6 +751,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Pasos de Tecno/HiOS en el asistente, según dontkillmyapp: Power Saving Management, inicio automático en Phone Master, bloqueo en Recientes, Power Boost.
    - Aviso visible en Inicio si el servicio de accesibilidad se apagó.
    - `🔎 Neon`.
+   - ✅ Hecho en #22 (2026-12-19).
 3. **Rama `feat/f3-exportar-capturas`.**
    - Exportar **las filas como JSON + los archivos** (no el `.db`, para evitar problemas con WAL) en un zip armado en streaming en `cacheDir`.
    - Se comparte con `FileProvider` y se borra el temporal al volver y al arrancar.
@@ -762,7 +763,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 **Checklist: Agente**
 - [x] Tests de migración en verde. *(#21)*
-- [ ] Asistente con los pasos de HiOS.
+- [x] Asistente con los pasos de HiOS. *(#22)*
 - [ ] `docs/USO.md` actualizado con lo aprendido.
 - [ ] ADR 0005 actualizado con los resultados de Económico y Yape.
 

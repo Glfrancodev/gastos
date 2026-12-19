@@ -10,6 +10,9 @@
     <string name="home_missing_microphone">Permití el micrófono para poder contar tus gastos.</string>
     <string name="home_action_open_accessibility">Activar botón</string>
     <string name="home_action_open_microphone">Permitir micrófono</string>
+    <string name="home_service_turned_off_title">El botón se apagó</string>
+    <string name="home_service_turned_off_subtitle">A veces el celular lo apaga para ahorrar batería. Tocá abajo para prenderlo de nuevo y activá Gastos.</string>
+    <string name="home_action_reopen_accessibility">Prender botón de nuevo</string>
 
     <!-- Ajustes y bancas configurables -->
     <string name="settings_title">Ajustes</string>
@@ -146,4 +149,17 @@
     <string name="setup_step_samsung_battery_title">Batería en Samsung</string>
     <string name="setup_step_samsung_battery_body">Para que Samsung no cierre el botón flotante:\n• Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano: sacá Gastos de «Apps en suspensión» (y suspensión profunda) y agregala en «Apps que nunca se suspenden».\n• Info de la app → Batería: elegí «Sin restricciones».</string>
     <string name="setup_step_samsung_battery_action">Abrir optimización de batería</string>
+
+    <string name="setup_step_hios_power_saving_title">Ahorro de energía (HiOS / XOS)</string>
+    <string name="setup_step_hios_power_saving_body">Para que el celular no apague el botón flotante:\n• Ajustes → Battery Lab → ajustes de ahorro de energía (Power Saving Management): desactivá la gestión de ahorro para Gastos o dejala sin restricciones.\n• También revisá Optimización de batería para dejar Gastos sin restricciones.</string>
+    <string name="setup_step_hios_power_saving_action">Abrir optimización de batería</string>
+
+    <string name="setup_step_hios_auto_start_title">Inicio automático en Phone Master</string>
+    <string name="setup_step_hios_auto_start_body">Abrí Phone Master → Caja de herramientas (Toolbox) → Inicio automático (Auto-start management) y permití que Gastos funcione en segundo plano. Si en tu celular el menú tiene otro nombre, buscá la opción de inicio automático dentro de Phone Master.</string>
+
+    <string name="setup_step_hios_lock_recents_title">Bloquear Gastos en Recientes</string>
+    <string name="setup_step_hios_lock_recents_body">Abrí la lista de apps recientes (con la barra de navegación o gestos), tocá la flecha o el menú arriba de Gastos y tocá el candado (🔒) para bloquearla y evitar que se cierre al limpiar la memoria.</string>
+
+    <string name="setup_step_hios_power_boost_title">Power Boost y limpieza</string>
+    <string name="setup_step_hios_power_boost_body">Buscá en Phone Master (o en la sección Power Marathon) la opción Power Boost y desactivala, o excluí a Gastos de la limpieza automática y del ahorro al apagar la pantalla. Si aparece App Booster, también podés agregar Gastos ahí.</string>
 </resources>

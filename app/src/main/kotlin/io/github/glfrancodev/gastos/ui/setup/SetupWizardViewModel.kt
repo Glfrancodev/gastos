@@ -12,6 +12,7 @@ import io.github.glfrancodev.gastos.capture.DeviceReadinessSnapshot
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -111,6 +112,13 @@ class SetupWizardViewModel(
         refreshJob?.cancel()
         refreshJob =
             viewModelScope.launch {
+                if (currentSnapshot.accessibilityEnabled) {
+                    try {
+                        dependencies.setupPreferencesStore.markAccessibilityEnabled()
+                    } catch (_: IOException) {
+                        // Se reintenta en el próximo refresco si falló la escritura en disco.
+                    }
+                }
                 if (currentSnapshot.microphoneGranted && dependencies.setupPreferencesStore.microphoneDenied.first()) {
                     dependencies.setupPreferencesStore.setMicrophoneDenied(false)
                 }

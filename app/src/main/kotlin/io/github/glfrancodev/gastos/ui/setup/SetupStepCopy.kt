@@ -32,6 +32,34 @@ internal fun resolveSetupStepCopy(step: SetupStep): SetupStepCopy = when (step.i
             body = stringResource(R.string.setup_step_samsung_battery_body),
             actionLabel = stringResource(R.string.setup_step_samsung_battery_action)
         )
+
+    SetupStepId.HIOS_POWER_SAVING ->
+        SetupStepCopy(
+            title = stringResource(R.string.setup_step_hios_power_saving_title),
+            body = stringResource(R.string.setup_step_hios_power_saving_body),
+            actionLabel = stringResource(R.string.setup_step_hios_power_saving_action)
+        )
+
+    SetupStepId.HIOS_AUTO_START ->
+        SetupStepCopy(
+            title = stringResource(R.string.setup_step_hios_auto_start_title),
+            body = stringResource(R.string.setup_step_hios_auto_start_body),
+            actionLabel = null
+        )
+
+    SetupStepId.HIOS_LOCK_RECENTS ->
+        SetupStepCopy(
+            title = stringResource(R.string.setup_step_hios_lock_recents_title),
+            body = stringResource(R.string.setup_step_hios_lock_recents_body),
+            actionLabel = null
+        )
+
+    SetupStepId.HIOS_POWER_BOOST ->
+        SetupStepCopy(
+            title = stringResource(R.string.setup_step_hios_power_boost_title),
+            body = stringResource(R.string.setup_step_hios_power_boost_body),
+            actionLabel = null
+        )
 }
 
 @Composable
