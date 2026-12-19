@@ -35,7 +35,7 @@ private data class ReadinessInputs(
  * - refresca al volver a la pantalla (`ON_RESUME`) y reacciona a [CaptureDiagnostics.serviceConnected];
  * - si el servicio figura habilitado en Ajustes pero no conecta dentro de [serviceConnectionGraceMs],
  *   muestra [HomeReadiness.ServiceTurnedOff] (caso típico cuando HiOS mata el proceso sin apagar el
- *   interruptor).
+ *   interruptor); durante la gracia queda en [HomeReadiness.Loading].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
@@ -59,10 +59,14 @@ class HomeViewModel(
             )
         }.flatMapLatest { inputs ->
             flow {
-                emit(buildState(inputs, serviceConnectionGraceExpired = false))
                 if (inputs.snapshot.accessibilityEnabled && !inputs.serviceConnected) {
+                    // Mientras dura la gracia no se sabe si el servicio va a conectar: no se muestra
+                    // "Todo listo ✓" para no pasar después a "El botón se apagó".
+                    emit(HomeUiState(readiness = HomeReadiness.Loading))
                     delay(serviceConnectionGraceMs)
                     emit(buildState(inputs, serviceConnectionGraceExpired = true))
+                } else {
+                    emit(buildState(inputs, serviceConnectionGraceExpired = false))
                 }
             }
         }.stateIn(

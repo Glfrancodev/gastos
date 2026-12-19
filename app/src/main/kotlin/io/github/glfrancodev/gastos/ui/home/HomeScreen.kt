@@ -127,7 +127,7 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             when (val readiness = state.readiness) {
-                HomeReadiness.Loading -> Unit
+                HomeReadiness.Loading -> Text(stringResource(R.string.home_loading))
 
                 HomeReadiness.Ready -> ReadyContent()
 

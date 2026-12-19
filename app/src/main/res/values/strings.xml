@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Gastos</string>
+    <string name="home_loading">Revisando el botón…</string>
     <string name="home_title">Gastos</string>
     <string name="home_open_settings">Ajustes</string>
     <string name="home_ready_title">Todo listo ✓</string>

@@ -151,16 +151,18 @@ class HomeViewModelTest {
             )
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
-        val initial = viewModel.uiState.first { it.readiness != HomeReadiness.Loading }
-        assertThat(initial.readiness).isEqualTo(HomeReadiness.Ready)
+        // Durante la gracia queda en Loading: no promete "Todo listo ✓" antes de saber si conecta.
+        runCurrent()
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
 
         // El servicio reconecta a los 1,5 s (antes de los 3 s de gracia).
         advanceTimeBy(1_500L)
         runCurrent()
-        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
 
         serviceConnected.value = true
         runCurrent()
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
 
         // Pasados los 3 s sigue Ready porque el servicio ya conectó.
         advanceTimeBy(5_000L)
@@ -190,13 +192,13 @@ class HomeViewModelTest {
                 )
             val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
-            // Durante la gracia no muestra el aviso todavía.
-            val initial = viewModel.uiState.first { it.readiness != HomeReadiness.Loading }
-            assertThat(initial.readiness).isEqualTo(HomeReadiness.Ready)
+            // Durante la gracia no muestra ni el aviso ni "Todo listo ✓".
+            runCurrent()
+            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
 
             advanceTimeBy(2_999L)
             runCurrent()
-            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
+            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
 
             // Al cumplirse los 3 s sin conexión, muestra el aviso de servicio apagado.
             advanceTimeBy(1L)
