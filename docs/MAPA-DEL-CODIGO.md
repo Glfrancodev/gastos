@@ -56,7 +56,7 @@
 - `debug.keystore`: keystore de debug **compartida a propósito** (no es secreta) para que los APK de debug del CI se instalen uno encima del otro.
 - `proguard-rules.pro`: reglas propias de R8 (vacío por ahora).
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
-- `src/main/AndroidManifest.xml`: actividad principal, servicio de accesibilidad; respaldo de Android apagado.
+- `src/main/AndroidManifest.xml`: actividad principal, servicio de accesibilidad; respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
   - `MainActivity.kt`: única actividad; aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico).
   - `capture/`: servicio de accesibilidad y botón flotante (ADR 0002). Se reutiliza en F2.

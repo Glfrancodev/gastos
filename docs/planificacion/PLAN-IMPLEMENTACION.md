@@ -667,7 +667,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Exclusiones de respaldo (`fullBackupContent` + `dataExtractionRules`).
    - Repositorio y tests.
    - `⚙️ Sonnet 5.5`.
-   - ✅ Hecho en #PR (2026-12-19).
+   - ✅ Hecho en #13 (2026-12-19).
 2. **Rama `feat/f2-bancas-configurables`.**
    - `<queries>` de apps con ícono y lista de bancas conocidas (paquetes de F1) pre-marcadas.
    - Pantalla en Ajustes para marcar cualquier app como banca (D15).
@@ -707,7 +707,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.
 
 **Checklist: Vos**
-- [x] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Decidida por defecto el 2026-12-19: no entra (#PR); se revisa con E3.*
+- [x] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Decidida por defecto el 2026-12-19: no entra (#13); se revisa con E3.*
 - [ ] Probar en el A32:
   - [ ] Comprobante de Unión y de Altoke → captura con imagen, texto y audio.
   - [ ] WhatsApp → solo audio.
