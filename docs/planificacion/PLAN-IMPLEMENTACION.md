@@ -762,7 +762,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 4. **Ramas `fix/f3-…`.**
    - Un PR por problema encontrado en la prueba de campo.
    - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 xhigh` o `🔥 Neon high` si dos intentos no lo arreglan).
-   - ⏸️ Postergado: la prueba de campo pasa a la beta de `v1.0.0`; los `fix/f3-…` salen de ahí.
+   - ⏸️ Postergadas hasta la beta de `v1.0.0` (2026-12-19): la prueba de campo se hace ahí y los `fix/f3-…` salen de ella.
 
 **Checklist: Agente**
 - [x] Tests de migración en verde. *(#21)*
