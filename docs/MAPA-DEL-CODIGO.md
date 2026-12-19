@@ -44,7 +44,7 @@
 
 ## Flujo principal
 
-- **App:** `GastosApp` (aloja el `AppContainer`) → `MainActivity` → `GastosTheme` → `GastosNavigation` (pila chica con `rememberSaveable` y `BackHandler`) entre `HomeRoute` (Inicio, con estado en vivo desde `CaptureReadinessChecker` + `CaptureDiagnostics.serviceConnected` y acción principal al asistente cuando falta algo), `SettingsScreen` (Ajustes) → `SetupWizardRoute` (Asistente de instalación, con acceso directo a `BankAppsRoute`) / `BankAppsRoute` (Bancas) / `CapturesRoute` (Capturas) / `DiagnosticsRoute` (Diagnóstico avanzado).
+- **App:** `GastosApp` (aloja el `AppContainer`) → `MainActivity` → `GastosTheme` → `GastosNavigation` (pila chica con `rememberSaveable` y `BackHandler`) entre `HomeRoute` (Inicio, con estado en vivo desde `CaptureReadinessChecker` + `CaptureDiagnostics.serviceConnected`) y `SettingsScreen` (Ajustes) → `SetupWizardRoute` (Asistente de instalación, con acceso directo a `BankAppsRoute`) / `BankAppsRoute` (Bancas) / `CapturesRoute` (Capturas) / `DiagnosticsRoute` (Diagnóstico avanzado).
 - **Gesto de captura (F2):** el sistema conecta `CaptureAccessibilityService`, que agrega el botón (`FloatingButtonController`, en la posición de `ButtonPositionStore`) y registra su oyente en `RecordingResultHub.shared`. Los cambios de ventana solo deciden si el botón se oculta (Gastos en primer plano, pantalla bloqueada, gesto en curso). Al tocarlo: `TapDebouncer` → `CaptureFlow.onTap`:
   1. oculta el botón y toma la app en pantalla (`findForegroundApp()`, `getWindows()`);
   2. con `BankAppDetector` y las bancas de `BankAppsRepository` decide banca o efectivo;
@@ -103,8 +103,8 @@
     - `BankApp.kt`: modelo `BankApp`, lista de bancas bolivianas conocidas (`KnownBankApps`, por confirmar en pruebas del MVP) y `buildBankAppList` (combinar, filtrar y ordenar).
     - `BankAppsRepository.kt`: persistencia en DataStore (`gastos_settings`, con recuperación por archivo corrupto) guardando diferencias respecto a `KnownBankApps` (`added`/`removed`), `currentEnabledPackages()` para el servicio y `resetToDefaults`.
     - `ButtonPositionStore.kt`: posición del botón flotante en el mismo DataStore.
-    - `SetupPreferencesStore.kt`: guarda en el mismo DataStore si ya se pidió el permiso de micrófono (para distinguir primer pedido de denegación permanente).
-    - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`) y normalización/deduplicación pura (`normalizeInstalledApps`).
+    - `SetupPreferencesStore.kt`: guarda en el mismo DataStore si el permiso de micrófono fue rechazado (`microphoneDenied`) para distinguir el primer pedido de la denegación permanente.
+    - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`: `loadLauncherApps` con etiquetas y `loadLauncherPackages` liviano solo con paquetes) y normalización/deduplicación pura (`normalizeInstalledApps`).
     - `AppLabelResolver.kt`: resuelve el nombre visible de un único paquete en `Dispatchers.IO` (`PackageManagerAppLabelResolver`), usado por *Ajustes → Capturas* para no escanear todas las apps.
   - `recording/`: grabación del audio (F2).
     - `RecordingOutcome.kt`: resultado (`Saved`/`Cancelled`/`Failed`), `EndReason`, `FailureReason`, `RecordingEvent`, `RecordingPolicy` (qué evento guarda y cuál descarta) y `RecordingFiles` (nombre del audio).
@@ -121,9 +121,9 @@
     - `CaptureAudioPlayer.kt`: interfaz `CaptureAudioPlayer` y `MediaPlayerCaptureAudioPlayer` (se libera al terminar, al cambiar de audio o al salir).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico avanzado: estado del servicio y lista de intentos sobre bancas.
   - `ui/home/`: pantalla de Inicio.
-    - `HomeReadiness.kt`: regla pura que traduce el estado de accesibilidad y micrófono a "Todo listo ✓" o qué falta.
+    - `HomeReadiness.kt`: regla pura que traduce el estado de accesibilidad y micrófono a "Todo listo ✓" o qué falta con su acción principal única.
     - `HomeViewModel.kt`: combina `CaptureReadinessChecker` (refrescado en `ON_RESUME`) y `CaptureDiagnostics.serviceConnected`.
-    - `HomeScreen.kt`: `HomeRoute` y pantalla sin estado `HomeScreen` (el botón principal abre el asistente de instalación cuando falta algo; el engranaje abre Ajustes).
+    - `HomeScreen.kt`: `HomeRoute` (abre Ajustes de Android según lo que falte) y pantalla sin estado `HomeScreen` con el engranaje a Ajustes.
   - `ui/navigation/GastosNavigation.kt`: navegación completa Inicio / Ajustes (Asistente de instalación, Bancas, Capturas, Diagnóstico avanzado) con pila guardada en `rememberSaveable` y `BackHandler`.
   - `ui/settings/SettingsScreen.kt`: pantalla de Ajustes con accesos directos a Asistente de instalación, Bancas, Capturas y Diagnóstico avanzado.
   - `ui/settings/BankAppsViewModel.kt`: combina apps instaladas, `BankAppsRepository` y filtro de búsqueda en `BankAppsUiState`, con recarga y estado de error.
@@ -141,7 +141,7 @@
   - `drawable/floating_button.xml`, `drawable/ic_floating_button_glyph.xml`, `drawable/ic_settings.xml`, `drawable/ic_mic.xml`, `values/dimens.xml`: el botón flotante y los íconos de Ajustes y micrófono.
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
-  - `MainActivityTest.kt`: prueba de humo de Inicio (con estado en vivo) y navegación al Asistente de instalación y a Ajustes → Asistente / Bancas / Capturas / Diagnóstico avanzado.
+  - `MainActivityTest.kt`: prueba de humo de Inicio (con estado en vivo) y navegación a Ajustes → Asistente / Bancas / Capturas / Diagnóstico avanzado (incluida recreación de Activity en el asistente).
   - `capture/`: `CaptureFlowTest` (el gesto con un `CaptureHost` falso, Room en memoria y tiempo virtual: banca, efectivo, cancelar, sin micrófono, captura fallida o lenta, errores al leer la pantalla o al guardar, tope de espera, resultados tardíos y cierre del servicio), `CapturePolicyTest`, `CaptureReadinessTest` (matching puro de `ComponentName` y `AndroidCaptureReadinessChecker` con Robolectric), tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
   - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque, `createOrMerge` y `attachAudioOrCreate` en los dos órdenes), `DiskFileStoreTest`, `FakeFileStore`.
   - `settings/`: `ButtonPositionStoreTest`, `SetupPreferencesStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` y `PackageManagerAppLabelResolverTest` (Robolectric).
@@ -150,7 +150,7 @@
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
   - `ui/home/`: `HomeReadinessTest` (regla pura), `HomeViewModelTest` (refresco y `serviceConnected`) y `HomeScreenTest` (Compose UI con Robolectric).
   - `ui/settings/`: `BankAppsViewModelTest` (carga, toggle, búsqueda y restablecimiento) y `BankAppsScreenTest` (Compose UI con Robolectric).
-  - `ui/setup/`: `SetupStepTest` (regla de denegación permanente de micrófono y armado de los 6 pasos), `UnusedAppRestrictionsCheckerTest` (mapeo de `UnusedAppRestrictionsConstants`, chequeo e intents en Robolectric), `SetupWizardViewModelTest` (estado en vivo, flujo de rechazos de micrófono, revocación automática y contador de bancas) y `SetupWizardScreenTest` (Compose UI del asistente y accesos directos de Ajustes en Robolectric).
+  - `ui/setup/`: `SetupStepTest` (regla de denegación permanente de micrófono, orden de pasos y filtro por fabricante Samsung), `UnusedAppRestrictionsCheckerTest` (mapeo de `UnusedAppRestrictionsConstants` y chequeo en Robolectric), `SetupIntentsTest` (respaldos ante `UnsupportedOperationException` y `ActivityNotFoundException`), `SetupWizardViewModelTest` (estado en vivo, flujo de rechazos/concesión/revocación de micrófono, revocación automática y contador de bancas sin `loadLabel`) y `SetupWizardScreenTest` (Compose UI del asistente y accesos directos de Ajustes en Robolectric).
 
 ### `.github/`
 

@@ -22,28 +22,28 @@ Guía práctica para quien instala y configura la app en el celular, y para expl
 
 ## 2. Configurar el celular con el asistente (una sola vez)
 
-Abrí **Gastos**. Si todavía falta algún permiso, tocá el botón grande **Configurar Gastos** (también podés entrar en cualquier momento desde el ícono de engranaje **Ajustes** → **Asistente de instalación**).
+Abrí **Gastos**, tocá el ícono de engranaje (arriba a la derecha, **Ajustes**) y entrá en **Asistente de instalación**.
 
-Seguí los 6 pasos en orden:
+Seguí los pasos en orden:
 
-1. **Configuración restringida** *(solo Android 13 o más nuevo, al instalar el APK a mano)*
-   - Tocá **Abrir info de la app** → tocá el menú **⋮** (arriba a la derecha) → **Permitir configuración restringida** (el celular te pide huella o PIN).
-   - Este paso no tiene marca ✓/✗ porque Android no permite consultarlo; cuando Accesibilidad quede activa, ya está hecho.
-2. **Accesibilidad** *(estado en vivo ✓/✗)*
-   - Tocá **Abrir Accesibilidad** → **Aplicaciones instaladas** → **Gastos** → activá el interruptor y aceptá el aviso.
-   - Al volver a Gastos el paso pasa a **Listo ✓**.
+1. **Accesibilidad** *(estado en vivo ✓/✗)*
+   - Tocá **Abrir Accesibilidad** → **Aplicaciones instaladas** → **Gastos** e intentá activar el interruptor.
+   - Al quedar activo y volver a Gastos, el paso pasa a **Listo ✓**.
+2. **Configuración restringida** *(solo Android 13 o más nuevo, si te aparece el aviso al intentar activar Accesibilidad)*
+   - Si al intentar activar Gastos en Accesibilidad Android avisa que la configuración está restringida, volvé al asistente, tocá **Abrir info de la app** → tocá el menú **⋮** (arriba a la derecha) → **Permitir configuración restringida**, y volvé al paso 1 para activar Accesibilidad.
+   - Este paso no tiene marca ✓/✗ porque Android no permite consultarlo; cuando Accesibilidad quede activa, ya podés saltearlo.
 3. **Micrófono** *(estado en vivo ✓/✗)*
-   - Tocá **Permitir micrófono** y elegí **Mientras la app está en uso**.
-   - Si se rechazó varias veces y Android bloqueó el aviso, el botón cambia a **Abrir ajustes de la app**: entrá en **Permisos → Micrófono** y activalo ahí.
+   - Tocá **Permitir micrófono** y elegí **Mientras la app está en uso** (no **Solo esta vez**).
+   - Si se rechazó varias veces y Android bloqueó el aviso, el botón cambia a **Abrir ajustes de la app**: entrá en **Permisos → Micrófono** y elegí **Mientras la app está en uso** (no **Solo esta vez**).
 4. **Revocación automática de permisos** *(estado en vivo ✓/✗ cuando el celular lo informa)*
    - Como el botón flotante funciona sin abrir la pantalla principal de Gastos todos los días, Android podría quitar el permiso de micrófono después de unos meses sin abrir la app.
-   - Tocá **Abrir ajustes de permisos** y desactivá **Quitar permisos si no se usa la app** (o **Pausar actividad si no se usa**).
+   - Si aparece pendiente, tocá **Abrir ajustes de permisos** y desactivá **Quitar permisos y liberar espacio** (Android 11–12) o **Pausar la actividad de la app si no se usa** (Android 13+). Si el celular no tiene esa función, el paso figura directo como **Listo ✓**.
 5. **Bancas** *(muestra cuántas están marcadas)*
    - Tocá **Elegir bancas** y revisá que estén marcadas las apps de tus bancos o billeteras (las bolivianas conocidas ya vienen pre-marcadas).
    - Solo sobre esas apps Gastos saca captura del comprobante y lee su texto; sobre cualquier otra app guarda únicamente tu audio.
-6. **Batería en Samsung** *(consejos para celulares Samsung; los pasos de Tecno/HiOS se suman en F3)*
-   - En **Ajustes → Batería → Límites de uso en segundo plano**: sacá Gastos de **Apps en suspensión** (y suspensión profunda) y agregala en **Apps que nunca se suspenden**.
-   - En **Info de la app → Batería**: elegí **Sin restricciones**.
+6. **Batería en Samsung** *(aparece solo en celulares Samsung; los pasos de Tecno/HiOS se suman en F3)*
+   - En **Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano**: sacá Gastos de **Apps en suspensión** (y suspensión profunda) y agregala en **Apps que nunca se suspenden**.
+   - En **Info de la app → Batería**: elegí **Sin restricciones** (también podés tocar **Abrir optimización de batería** desde el paso).
 
 Cuando termines, volvé a **Inicio**: tiene que decir **Todo listo ✓**.
 
@@ -91,9 +91,9 @@ Desde **Ajustes** también tenés accesos directos al **Asistente de instalació
 ## 5. ¿Qué hacer si el botón desaparece?
 
 1. **Verificá si estás dentro de Gastos o en la pantalla de bloqueo:** ahí el botón se oculta a propósito. Salí a la pantalla principal del celular para ver si vuelve.
-2. **Abrí Gastos:** si la pantalla de inicio muestra **"El botón todavía no está listo"**, tocá **Configurar Gastos** y activá de nuevo **Accesibilidad** (paso 2).
+2. **Abrí Gastos:** si la pantalla de inicio muestra **"El botón todavía no está listo"**, tocá **Activar botón** (o abrí **Ajustes → Asistente de instalación**) y activá de nuevo **Gastos** en Accesibilidad.
    - *Nota:* si se usó **Forzar detención** sobre Gastos, Android apaga el servicio de accesibilidad y hay que reactivarlo desde ese paso.
-3. **Si desaparece seguido después de unas horas:** revisá el paso **6. Batería en Samsung** (sacar Gastos de *Apps en suspensión*, ponerla en *Apps que nunca se suspenden* y batería *Sin restricciones*).
+3. **Si desaparece seguido después de unas horas en Samsung:** revisá **Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano** (sacar Gastos de *Apps en suspensión* y agregarla en *Apps que nunca se suspenden*) y **Info de la app → Batería → Sin restricciones**.
 4. **Si en Accesibilidad figura activado pero el botón no se ve:** apagá el interruptor de Gastos en Accesibilidad, esperá un segundo y volvé a prenderlo (o reiniciá el celular).
 
 ---

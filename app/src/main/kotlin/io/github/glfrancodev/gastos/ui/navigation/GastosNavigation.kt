@@ -18,7 +18,7 @@ import io.github.glfrancodev.gastos.ui.setup.SetupWizardRoute
 /**
  * Top-level destinations of the app. A small saveable back stack keeps navigation simple and
  * dependency-free (YAGNI, plan principle 5) while allowing Bank Apps to return cleanly to either
- * Settings or the Setup Wizard, and the Setup Wizard to return to either Home or Settings.
+ * Settings or the Setup Wizard.
  */
 private enum class GastosDestination {
     HOME,
@@ -68,7 +68,6 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
     when (backStack.lastOrNull() ?: GastosDestination.HOME) {
         GastosDestination.HOME ->
             HomeRoute(
-                onOpenSetupWizard = { navigateTo(GastosDestination.SETUP_WIZARD) },
                 onOpenSettings = { navigateTo(GastosDestination.SETTINGS) },
                 modifier = modifier
             )

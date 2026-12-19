@@ -15,8 +15,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Smoke test: launches Home with live status and exercises navigation to the Setup Wizard and
- * all Settings shortcuts (Asistente, Bancas, Capturas, Diagnóstico avanzado).
+ * Smoke test: launches Home with live status and exercises navigation to all Settings shortcuts
+ * (Asistente de instalación, Bancas, Capturas, Diagnóstico avanzado), including Activity
+ * recreation while on the Setup Wizard.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
@@ -27,7 +28,7 @@ class MainActivityTest {
     fun showsHomeScreenWithLiveStatus() {
         val title = composeRule.activity.getString(R.string.home_title)
         val missingTitle = composeRule.activity.getString(R.string.home_needs_setup_title)
-        val primaryAction = composeRule.activity.getString(R.string.home_action_open_setup)
+        val primaryAction = composeRule.activity.getString(R.string.home_action_open_accessibility)
 
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText(missingTitle).assertIsDisplayed()
@@ -35,15 +36,19 @@ class MainActivityTest {
     }
 
     @Test
-    fun opensSetupWizardFromHomeThenBankAppsAndReturnsStepByStep() {
-        val homeTitle = composeRule.activity.getString(R.string.home_title)
-        val primaryAction = composeRule.activity.getString(R.string.home_action_open_setup)
+    fun opensSetupWizardFromSettingsThenBankAppsAndReturnsStepByStep() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val setupShortcut = composeRule.activity.getString(R.string.settings_setup_title)
         val setupTitle = composeRule.activity.getString(R.string.setup_title)
         val chooseBanksAction = composeRule.activity.getString(R.string.setup_step_bank_apps_action)
         val bankAppsReset = composeRule.activity.getString(R.string.bank_apps_reset)
         val back = composeRule.activity.getString(R.string.settings_back)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
 
-        composeRule.onNodeWithText(primaryAction).performClick()
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(setupShortcut).performClick()
         composeRule.onNodeWithText(setupTitle).assertIsDisplayed()
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(chooseBanksAction))
@@ -54,26 +59,31 @@ class MainActivityTest {
         composeRule.onNodeWithText(setupTitle).assertIsDisplayed()
 
         composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+
+        composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
     }
 
     @Test
-    fun opensSetupWizardFromSettingsAndComesBack() {
+    fun staysOnSetupWizardAfterActivityRecreation() {
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val setupShortcut = composeRule.activity.getString(R.string.settings_setup_title)
+        val setupTitle = composeRule.activity.getString(R.string.setup_title)
         val setupIntro = composeRule.activity.getString(R.string.setup_intro)
         val back = composeRule.activity.getString(R.string.settings_back)
-        val homeTitle = composeRule.activity.getString(R.string.home_title)
 
         composeRule.onNodeWithContentDescription(openSettings).performClick()
-        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
         composeRule.onNodeWithText(setupShortcut).performClick()
+        composeRule.onNodeWithText(setupTitle).assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+
+        composeRule.onNodeWithText(setupTitle).assertIsDisplayed()
         composeRule.onNodeWithText(setupIntro).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
-        composeRule.onNodeWithText(back).performClick()
-        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
     }
 
     @Test

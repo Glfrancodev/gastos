@@ -27,7 +27,7 @@ internal fun dispatchSetupStepAction(
             requestMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
 
         SetupStepAction.OpenUnusedAppRestrictions ->
-            launchUnusedAppRestrictions(context, unusedAppRestrictionsLauncher)
+            launchUnusedAppRestrictions(context, launch = unusedAppRestrictionsLauncher::launch)
 
         SetupStepAction.OpenBankApps -> onOpenBankApps()
 
@@ -41,37 +41,39 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun launchUnusedAppRestrictions(
+internal fun launchUnusedAppRestrictions(
     context: Context,
-    launcher: ManagedActivityResultLauncher<Intent, ActivityResult>
+    launch: (Intent) -> Unit,
+    createIntent: (Context) -> Intent = ::createManageUnusedAppRestrictionsIntentOrFallback,
+    startFallback: (Intent) -> Unit = { intent -> startActivitySafely(context, intent) }
 ) {
-    val intent = createManageUnusedAppRestrictionsIntentOrFallback(context)
+    val intent = createIntent(context)
     try {
-        launcher.launch(intent)
+        launch(intent)
     } catch (_: ActivityNotFoundException) {
-        startActivitySafely(context, createAppDetailsIntent(context))
+        startFallback(createAppDetailsIntent(context))
     } catch (_: SecurityException) {
-        startActivitySafely(context, createAppDetailsIntent(context))
+        startFallback(createAppDetailsIntent(context))
     }
 }
 
-private fun openBatterySettings(context: Context) {
+internal fun openBatterySettings(context: Context, start: (Intent) -> Unit = context::startActivity) {
     val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     try {
-        context.startActivity(batteryIntent)
+        start(batteryIntent)
     } catch (_: ActivityNotFoundException) {
-        startActivitySafely(context, createAppDetailsIntent(context))
+        startActivitySafely(context, createAppDetailsIntent(context), start = start)
     } catch (_: SecurityException) {
-        startActivitySafely(context, createAppDetailsIntent(context))
+        startActivitySafely(context, createAppDetailsIntent(context), start = start)
     }
 }
 
-private fun startActivitySafely(context: Context, intent: Intent) {
+internal fun startActivitySafely(context: Context, intent: Intent, start: (Intent) -> Unit = context::startActivity) {
     try {
-        context.startActivity(intent)
+        start(intent)
     } catch (_: ActivityNotFoundException) {
         try {
-            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            start(Intent(Settings.ACTION_SETTINGS))
         } catch (_: ActivityNotFoundException) {
             // Device exposes no settings activity.
         }

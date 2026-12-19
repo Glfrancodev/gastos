@@ -47,7 +47,8 @@ class HomeViewModelTest {
                         listOf(
                             MissingRequirement.ACCESSIBILITY_SERVICE,
                             MissingRequirement.MICROPHONE_PERMISSION
-                        )
+                        ),
+                    primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
                 )
             )
 
@@ -57,13 +58,15 @@ class HomeViewModelTest {
             viewModel.uiState.first { state ->
                 state.readiness ==
                     HomeReadiness.NeedsAttention(
-                        missing = listOf(MissingRequirement.MICROPHONE_PERMISSION)
+                        missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
+                        primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
                     )
             }
         assertThat(needsMic.readiness)
             .isEqualTo(
                 HomeReadiness.NeedsAttention(
-                    missing = listOf(MissingRequirement.MICROPHONE_PERMISSION)
+                    missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
+                    primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
                 )
             )
 

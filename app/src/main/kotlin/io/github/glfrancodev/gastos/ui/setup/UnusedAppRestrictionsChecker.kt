@@ -21,11 +21,14 @@ enum class UnusedAppRestrictionsStatus {
     /** Restrictions are disabled for this app (✓). */
     EXEMPT,
 
+    /** This device does not have unused app restrictions for this app (✓, no action needed). */
+    NOT_AVAILABLE,
+
     /** Restrictions are active and may revoke permissions over time (✗). */
     RESTRICTED,
 
-    /** Status cannot be queried on this device or returned an error (show manual instruction). */
-    UNAVAILABLE
+    /** Status could not be queried due to an error (show manual instruction without ✓/✗). */
+    UNKNOWN
 }
 
 /**
@@ -35,14 +38,15 @@ enum class UnusedAppRestrictionsStatus {
 fun mapUnusedAppRestrictionsStatus(rawStatus: Int): UnusedAppRestrictionsStatus = when (rawStatus) {
     UnusedAppRestrictionsConstants.DISABLED -> UnusedAppRestrictionsStatus.EXEMPT
 
+    UnusedAppRestrictionsConstants.FEATURE_NOT_AVAILABLE -> UnusedAppRestrictionsStatus.NOT_AVAILABLE
+
     UnusedAppRestrictionsConstants.API_30_BACKPORT,
     UnusedAppRestrictionsConstants.API_30,
     UnusedAppRestrictionsConstants.API_31 -> UnusedAppRestrictionsStatus.RESTRICTED
 
-    UnusedAppRestrictionsConstants.FEATURE_NOT_AVAILABLE,
-    UnusedAppRestrictionsConstants.ERROR -> UnusedAppRestrictionsStatus.UNAVAILABLE
+    UnusedAppRestrictionsConstants.ERROR -> UnusedAppRestrictionsStatus.UNKNOWN
 
-    else -> UnusedAppRestrictionsStatus.UNAVAILABLE
+    else -> UnusedAppRestrictionsStatus.UNKNOWN
 }
 
 /** Queries whether Android's unused app restrictions apply to this app. */
@@ -62,12 +66,12 @@ class AndroidUnusedAppRestrictionsChecker(context: Context) : UnusedAppRestricti
                 PackageManagerCompat.getUnusedAppRestrictionsStatus(appContext)
             } catch (_: SecurityException) {
                 if (continuation.isActive) {
-                    continuation.resume(UnusedAppRestrictionsStatus.UNAVAILABLE)
+                    continuation.resume(UnusedAppRestrictionsStatus.UNKNOWN)
                 }
                 return@suspendCancellableCoroutine
             } catch (_: IllegalStateException) {
                 if (continuation.isActive) {
-                    continuation.resume(UnusedAppRestrictionsStatus.UNAVAILABLE)
+                    continuation.resume(UnusedAppRestrictionsStatus.UNKNOWN)
                 }
                 return@suspendCancellableCoroutine
             }
@@ -80,11 +84,11 @@ class AndroidUnusedAppRestrictionsChecker(context: Context) : UnusedAppRestricti
                     try {
                         mapUnusedAppRestrictionsStatus(future.get())
                     } catch (_: ExecutionException) {
-                        UnusedAppRestrictionsStatus.UNAVAILABLE
+                        UnusedAppRestrictionsStatus.UNKNOWN
                     } catch (_: InterruptedException) {
-                        UnusedAppRestrictionsStatus.UNAVAILABLE
+                        UnusedAppRestrictionsStatus.UNKNOWN
                     } catch (_: FutureCancellationException) {
-                        UnusedAppRestrictionsStatus.UNAVAILABLE
+                        UnusedAppRestrictionsStatus.UNKNOWN
                     }
                 if (continuation.isActive) {
                     continuation.resume(status)
@@ -101,8 +105,11 @@ class AndroidUnusedAppRestrictionsChecker(context: Context) : UnusedAppRestricti
  *
  * Callers must launch this intent with `StartActivityForResult` / `startActivityForResult`.
  */
-fun createManageUnusedAppRestrictionsIntentOrFallback(context: Context): Intent = try {
-    IntentCompat.createManageUnusedAppRestrictionsIntent(context, context.packageName)
+fun createManageUnusedAppRestrictionsIntentOrFallback(
+    context: Context,
+    createIntent: (Context, String) -> Intent = IntentCompat::createManageUnusedAppRestrictionsIntent
+): Intent = try {
+    createIntent(context, context.packageName)
 } catch (_: UnsupportedOperationException) {
     createAppDetailsIntent(context)
 } catch (_: SecurityException) {

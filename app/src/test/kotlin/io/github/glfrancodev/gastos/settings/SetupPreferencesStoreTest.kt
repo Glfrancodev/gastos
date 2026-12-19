@@ -19,13 +19,13 @@ class SetupPreferencesStoreTest {
         val file = File(tempFolder.root, "setup_prefs.preferences_pb")
         val store = SetupPreferencesStore(createSettingsDataStore(backgroundScope) { file })
 
-        assertThat(store.microphonePermissionRequested.first()).isFalse()
+        assertThat(store.microphoneDenied.first()).isFalse()
 
-        store.setMicrophonePermissionRequested(true)
-        assertThat(store.microphonePermissionRequested.first()).isTrue()
+        store.setMicrophoneDenied(true)
+        assertThat(store.microphoneDenied.first()).isTrue()
 
-        store.setMicrophonePermissionRequested(false)
-        assertThat(store.microphonePermissionRequested.first()).isFalse()
+        store.setMicrophoneDenied(false)
+        assertThat(store.microphoneDenied.first()).isFalse()
     }
 
     @Test
@@ -35,6 +35,6 @@ class SetupPreferencesStoreTest {
 
         val store = SetupPreferencesStore(createSettingsDataStore(backgroundScope) { file })
 
-        assertThat(store.microphonePermissionRequested.first()).isFalse()
+        assertThat(store.microphoneDenied.first()).isFalse()
     }
 }

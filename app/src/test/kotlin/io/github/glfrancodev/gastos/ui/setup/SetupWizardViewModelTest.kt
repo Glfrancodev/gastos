@@ -2,7 +2,9 @@ package io.github.glfrancodev.gastos.ui.setup
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.capture.DeviceReadinessSnapshot
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
@@ -45,7 +47,7 @@ class SetupWizardViewModelTest {
     }
 
     @Test
-    fun tracksMicrophonePermissionEscalationAndGrant() = runTest(testDispatcher) {
+    fun tracksMicrophonePermissionEscalationGrantAndRevocation() = runTest(testDispatcher) {
         val dataStore = createSettingsDataStore(backgroundScope) { File(tempFolder.root, "mic.preferences_pb") }
         var snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = false)
         val viewModel =
@@ -57,7 +59,8 @@ class SetupWizardViewModelTest {
                             UnusedAppRestrictionsChecker { UnusedAppRestrictionsStatus.RESTRICTED },
                         setupPreferencesStore = SetupPreferencesStore(dataStore),
                         bankAppsRepository = BankAppsRepository(dataStore, knownPackages = emptySet()),
-                        installedAppsProvider = fakeInstalledAppsProvider { emptyList() }
+                        installedAppsProvider = fakePackagesOnlyProvider { emptySet() },
+                        deviceManufacturer = "samsung"
                     ),
                 serviceConnected = MutableStateFlow(false)
             )
@@ -84,7 +87,7 @@ class SetupWizardViewModelTest {
         assertThat(permanentlyDenied.step(SetupStepId.MICROPHONE).detail)
             .isEqualTo(SetupStepDetail.Microphone(MicrophonePermissionState.PERMANENTLY_DENIED))
 
-        // Granted later via App Settings and refreshed on ON_RESUME.
+        // Granted later via App Settings and refreshed on ON_RESUME (clears microphoneDenied).
         snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = true)
         viewModel.refresh(shouldShowMicrophoneRationale = false)
         val granted =
@@ -92,20 +95,73 @@ class SetupWizardViewModelTest {
                 state.step(SetupStepId.MICROPHONE).status == SetupStepStatus.Done
             }
         assertThat(granted.step(SetupStepId.MICROPHONE).action).isNull()
+        testScheduler.advanceUntilIdle()
+
+        // Revoked later in Android Settings -> back to CAN_REQUEST instead of PERMANENTLY_DENIED.
+        snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = false)
+        viewModel.refresh(shouldShowMicrophoneRationale = false)
+        val revoked =
+            viewModel.uiState.first { state ->
+                state.step(SetupStepId.MICROPHONE).status == SetupStepStatus.Pending
+            }
+        assertThat(revoked.step(SetupStepId.MICROPHONE).detail)
+            .isEqualTo(SetupStepDetail.Microphone(MicrophonePermissionState.CAN_REQUEST))
+        assertThat(revoked.step(SetupStepId.MICROPHONE).action)
+            .isEqualTo(SetupStepAction.RequestMicrophonePermission)
 
         collector.cancel()
     }
 
     @Test
-    fun tracksAccessibilityAutoRevokeAndInstalledBankCount() = runTest(testDispatcher) {
+    fun grantingMicrophoneViaDialogThenRevokingReturnsToCanRequest() = runTest(testDispatcher) {
+        val dataStore = createSettingsDataStore(backgroundScope) { File(tempFolder.root, "revoke.preferences_pb") }
+        var snapshot = DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = false)
+        val viewModel =
+            SetupWizardViewModel(
+                dependencies =
+                    SetupWizardDependencies(
+                        readinessChecker = CaptureReadinessChecker { snapshot },
+                        unusedAppRestrictionsChecker =
+                            UnusedAppRestrictionsChecker { UnusedAppRestrictionsStatus.EXEMPT },
+                        setupPreferencesStore = SetupPreferencesStore(dataStore),
+                        bankAppsRepository = BankAppsRepository(dataStore, knownPackages = emptySet()),
+                        installedAppsProvider = fakePackagesOnlyProvider { emptySet() },
+                        deviceManufacturer = "Google"
+                    ),
+                serviceConnected = MutableStateFlow(true)
+            )
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        // Denied once, then granted through the runtime dialog.
+        viewModel.onMicrophonePermissionResult(granted = false, shouldShowMicrophoneRationale = true)
+        testScheduler.advanceUntilIdle()
+
+        snapshot = DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = true)
+        viewModel.onMicrophonePermissionResult(granted = true, shouldShowMicrophoneRationale = false)
+        val granted =
+            viewModel.uiState.first { it.step(SetupStepId.MICROPHONE).status == SetupStepStatus.Done }
+        assertThat(granted.step(SetupStepId.MICROPHONE).detail)
+            .isEqualTo(SetupStepDetail.Microphone(MicrophonePermissionState.GRANTED))
+        testScheduler.advanceUntilIdle()
+
+        // Later revoked -> returns to CAN_REQUEST.
+        snapshot = DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = false)
+        viewModel.refresh(shouldShowMicrophoneRationale = false)
+        val revoked =
+            viewModel.uiState.first { it.step(SetupStepId.MICROPHONE).status == SetupStepStatus.Pending }
+        assertThat(revoked.step(SetupStepId.MICROPHONE).detail)
+            .isEqualTo(SetupStepDetail.Microphone(MicrophonePermissionState.CAN_REQUEST))
+        assertThat(revoked.step(SetupStepId.MICROPHONE).action)
+            .isEqualTo(SetupStepAction.RequestMicrophonePermission)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun tracksAccessibilityAutoRevokeAndInstalledBankPackagesWithoutLoadingLabels() = runTest(testDispatcher) {
         val dataStore = createSettingsDataStore(backgroundScope) { File(tempFolder.root, "wizard.preferences_pb") }
         val bankAppsRepository = BankAppsRepository(dataStore, knownPackages = setOf("bo.bank.union", "bo.bank.altoke"))
         var restrictionsStatus = UnusedAppRestrictionsStatus.RESTRICTED
-        val installedApps =
-            listOf(
-                InstalledApp(packageName = "bo.bank.union", displayName = "Banco Unión"),
-                InstalledApp(packageName = "com.whatsapp", displayName = "WhatsApp")
-            )
         val serviceConnected = MutableStateFlow(false)
 
         val viewModel =
@@ -119,7 +175,9 @@ class SetupWizardViewModelTest {
                         unusedAppRestrictionsChecker = UnusedAppRestrictionsChecker { restrictionsStatus },
                         setupPreferencesStore = SetupPreferencesStore(dataStore),
                         bankAppsRepository = bankAppsRepository,
-                        installedAppsProvider = fakeInstalledAppsProvider { installedApps }
+                        installedAppsProvider =
+                            fakePackagesOnlyProvider { setOf("bo.bank.union", "com.whatsapp") },
+                        deviceManufacturer = "samsung"
                     ),
                 serviceConnected = serviceConnected
             )
@@ -132,6 +190,7 @@ class SetupWizardViewModelTest {
             }
         assertThat(initial.step(SetupStepId.ACCESSIBILITY).status).isEqualTo(SetupStepStatus.Pending)
         assertThat(initial.step(SetupStepId.UNUSED_APP_RESTRICTIONS).status).isEqualTo(SetupStepStatus.Pending)
+        assertThat(initial.steps.any { it.id == SetupStepId.SAMSUNG_BATTERY }).isTrue()
 
         // Service connects reactively -> accessibility Done and restricted settings notes it.
         serviceConnected.value = true
@@ -158,7 +217,7 @@ class SetupWizardViewModelTest {
     }
 
     @Test
-    fun degradesGracefullyWhenCheckersThrow() = runTest(testDispatcher) {
+    fun omitsSamsungStepOnOtherManufacturersAndDegradesGracefullyOnErrors() = runTest(testDispatcher) {
         val dataStore = createSettingsDataStore(backgroundScope) { File(tempFolder.root, "errors.preferences_pb") }
         val viewModel =
             SetupWizardViewModel(
@@ -172,7 +231,8 @@ class SetupWizardViewModelTest {
                             UnusedAppRestrictionsChecker { throw IOException("unavailable") },
                         setupPreferencesStore = SetupPreferencesStore(dataStore),
                         bankAppsRepository = BankAppsRepository(dataStore, knownPackages = emptySet()),
-                        installedAppsProvider = fakeInstalledAppsProvider { throw IllegalStateException("pm failed") }
+                        installedAppsProvider = fakePackagesOnlyProvider { throw IllegalStateException("pm failed") },
+                        deviceManufacturer = "TECNO"
                     ),
                 serviceConnected = MutableStateFlow(false)
             )
@@ -182,6 +242,7 @@ class SetupWizardViewModelTest {
         testScheduler.advanceUntilIdle()
 
         val state = viewModel.uiState.value
+        assertThat(state.steps.any { it.id == SetupStepId.SAMSUNG_BATTERY }).isFalse()
         assertThat(state.step(SetupStepId.UNUSED_APP_RESTRICTIONS).status).isEqualTo(SetupStepStatus.Instruction)
         assertThat(state.step(SetupStepId.BANK_APPS).status).isEqualTo(SetupStepStatus.Instruction)
         assertThat(state.step(SetupStepId.BANK_APPS).detail)
@@ -192,8 +253,12 @@ class SetupWizardViewModelTest {
 
     private fun SetupWizardUiState.step(id: SetupStepId): SetupStep = steps.first { it.id == id }
 
-    private fun fakeInstalledAppsProvider(loader: () -> List<InstalledApp>): InstalledAppsProvider =
+    /** Fails loudly if `loadLauncherApps()` is called instead of the lightweight `loadLauncherPackages()`. */
+    private fun fakePackagesOnlyProvider(loader: () -> Set<String>): InstalledAppsProvider =
         object : InstalledAppsProvider {
-            override suspend fun loadLauncherApps(): List<InstalledApp> = loader()
+            override suspend fun loadLauncherApps(): List<InstalledApp> =
+                error("SetupWizardViewModel must use loadLauncherPackages(), not loadLauncherApps()")
+
+            override suspend fun loadLauncherPackages(): Set<String> = loader()
         }
 }

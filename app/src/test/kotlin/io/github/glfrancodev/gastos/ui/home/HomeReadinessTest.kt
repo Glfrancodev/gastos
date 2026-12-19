@@ -12,29 +12,31 @@ class HomeReadinessTest {
     }
 
     @Test
-    fun missingOnlyAccessibilityListsAccessibility() {
+    fun missingOnlyAccessibilityPrioritizesAccessibilitySettings() {
         val readiness = evaluateHomeReadiness(accessibilityEnabled = false, microphoneGranted = true)
         assertThat(readiness)
             .isEqualTo(
                 HomeReadiness.NeedsAttention(
-                    missing = listOf(MissingRequirement.ACCESSIBILITY_SERVICE)
+                    missing = listOf(MissingRequirement.ACCESSIBILITY_SERVICE),
+                    primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
                 )
             )
     }
 
     @Test
-    fun missingOnlyMicrophoneListsMicrophone() {
+    fun missingOnlyMicrophonePrioritizesAppSettings() {
         val readiness = evaluateHomeReadiness(accessibilityEnabled = true, microphoneGranted = false)
         assertThat(readiness)
             .isEqualTo(
                 HomeReadiness.NeedsAttention(
-                    missing = listOf(MissingRequirement.MICROPHONE_PERMISSION)
+                    missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
+                    primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
                 )
             )
     }
 
     @Test
-    fun missingBothListsBothRequirements() {
+    fun missingBothListsBothAndPrioritizesAccessibility() {
         val readiness = evaluateHomeReadiness(accessibilityEnabled = false, microphoneGranted = false)
         assertThat(readiness)
             .isEqualTo(
@@ -43,7 +45,8 @@ class HomeReadinessTest {
                         listOf(
                             MissingRequirement.ACCESSIBILITY_SERVICE,
                             MissingRequirement.MICROPHONE_PERMISSION
-                        )
+                        ),
+                    primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
                 )
             )
     }

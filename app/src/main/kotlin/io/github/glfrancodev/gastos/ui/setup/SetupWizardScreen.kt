@@ -89,10 +89,10 @@ fun SetupWizardRoute(onOpenBankApps: () -> Unit, onBack: () -> Unit, modifier: M
             )
         }
 
+    // IntentCompat.createManageUnusedAppRestrictionsIntent requires StartActivityForResult;
+    // ON_RESUME already triggers refresh() when returning from the system settings screen.
     val unusedAppRestrictionsLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            wizardViewModel.refresh(shouldShowMicrophoneRationale = shouldShowMicRationale())
-        }
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         wizardViewModel.refresh(shouldShowMicrophoneRationale = shouldShowMicRationale())
@@ -263,7 +263,7 @@ private fun SetupStepActionButton(
 
 @Preview(showBackground = true)
 @Composable
-private fun SetupWizardScreenPendingPreview() {
+private fun SetupWizardScreenSamsungPendingPreview() {
     GastosTheme {
         SetupWizardScreen(
             state =
@@ -273,7 +273,8 @@ private fun SetupWizardScreenPendingPreview() {
                             accessibilityEnabled = false,
                             microphoneState = MicrophonePermissionState.CAN_REQUEST,
                             unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.RESTRICTED,
-                            enabledBankAppsCount = 0
+                            enabledBankAppsCount = 0,
+                            deviceManufacturer = "samsung"
                         )
                 ),
             onStepAction = {},
@@ -293,8 +294,9 @@ private fun SetupWizardScreenMixedPreview() {
                         buildSetupSteps(
                             accessibilityEnabled = true,
                             microphoneState = MicrophonePermissionState.PERMANENTLY_DENIED,
-                            unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.UNAVAILABLE,
-                            enabledBankAppsCount = 3
+                            unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.UNKNOWN,
+                            enabledBankAppsCount = 3,
+                            deviceManufacturer = "TECNO"
                         )
                 ),
             onStepAction = {},

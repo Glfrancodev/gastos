@@ -14,13 +14,15 @@ import kotlinx.coroutines.flow.map
 /**
  * Persists lightweight setup-wizard flags in the shared settings DataStore.
  *
- * Currently tracks whether runtime microphone permission has already been requested so the wizard
- * can distinguish "never asked yet" (`shouldShowRequestPermissionRationale == false`) from
- * "permanently denied" (`shouldShowRequestPermissionRationale == false` after a denial).
+ * Tracks whether a runtime `RECORD_AUDIO` request was previously denied (and resets to `false`
+ * once granted). This lets the wizard distinguish "never asked yet" (`microphoneDenied == false`,
+ * `shouldShowRequestPermissionRationale == false`) from "permanently denied"
+ * (`microphoneDenied == true`, `shouldShowRequestPermissionRationale == false`), while returning
+ * to a normal runtime prompt if the user grants the permission and later revokes it.
  */
 class SetupPreferencesStore(private val dataStore: DataStore<Preferences>) {
-    /** Whether the microphone runtime permission has been requested and denied before. */
-    val microphonePermissionRequested: Flow<Boolean> =
+    /** Whether a runtime microphone permission request was previously denied and not yet granted. */
+    val microphoneDenied: Flow<Boolean> =
         dataStore.data
             .catch { error ->
                 if (error is IOException) {
@@ -29,18 +31,17 @@ class SetupPreferencesStore(private val dataStore: DataStore<Preferences>) {
                     throw error
                 }
             }
-            .map { prefs -> prefs[KEY_MICROPHONE_PERMISSION_REQUESTED] == true }
+            .map { prefs -> prefs[KEY_MICROPHONE_DENIED] == true }
 
-    /** Updates the persisted flag recording whether microphone permission was requested before. */
-    suspend fun setMicrophonePermissionRequested(requested: Boolean) {
+    /** Updates whether the microphone permission is currently recorded as previously denied. */
+    suspend fun setMicrophoneDenied(denied: Boolean) {
         dataStore.edit { prefs ->
-            prefs[KEY_MICROPHONE_PERMISSION_REQUESTED] = requested
+            prefs[KEY_MICROPHONE_DENIED] = denied
         }
     }
 
     companion object {
-        internal val KEY_MICROPHONE_PERMISSION_REQUESTED =
-            booleanPreferencesKey("setup_microphone_permission_requested")
+        internal val KEY_MICROPHONE_DENIED = booleanPreferencesKey("setup_microphone_denied")
 
         /** Creates a store backed by the process-wide settings DataStore. */
         fun from(context: Context): SetupPreferencesStore =

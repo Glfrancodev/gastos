@@ -8,7 +8,8 @@
     <string name="home_needs_setup_title">El botón todavía no está listo</string>
     <string name="home_missing_accessibility">Activá Gastos en Accesibilidad para ver el botón flotante.</string>
     <string name="home_missing_microphone">Permití el micrófono para poder contar tus gastos.</string>
-    <string name="home_action_open_setup">Configurar Gastos</string>
+    <string name="home_action_open_accessibility">Activar botón</string>
+    <string name="home_action_open_microphone">Permitir micrófono</string>
 
     <!-- Ajustes y bancas configurables -->
     <string name="settings_title">Ajustes</string>
@@ -114,7 +115,7 @@
     <string name="setup_status_pending">Falta ✗</string>
 
     <string name="setup_step_restricted_title">Configuración restringida</string>
-    <string name="setup_step_restricted_body">En Android 13 o más nuevo, si instalaste el APK a mano, abrí Info de la app → menú ⋮ (arriba a la derecha) → «Permitir configuración restringida». Se hace una sola vez antes de activar Accesibilidad.</string>
+    <string name="setup_step_restricted_body">Intentá activar Gastos en Accesibilidad. Si Android avisa que la configuración está restringida, volvé, abrí Info de la app → ⋮ → «Permitir configuración restringida» y reintentá.</string>
     <string name="setup_step_restricted_skipped_note">Accesibilidad ya está activa, así que podés saltear este paso.</string>
     <string name="setup_step_restricted_action">Abrir info de la app</string>
 
@@ -125,15 +126,16 @@
 
     <string name="setup_step_microphone_title">Micrófono</string>
     <string name="setup_step_microphone_done">El permiso de micrófono está concedido.</string>
-    <string name="setup_step_microphone_pending">Permití el micrófono para grabar lo que decís después de tocar el botón flotante.</string>
-    <string name="setup_step_microphone_permanently_denied">El permiso quedó bloqueado. Abrí los ajustes de la app → Permisos → Micrófono y elegí «Permitir solo con la app en uso».</string>
+    <string name="setup_step_microphone_pending">Permití el micrófono para grabar lo que decís después de tocar el botón flotante. Elegí «Mientras la app está en uso» (no «Solo esta vez»).</string>
+    <string name="setup_step_microphone_permanently_denied">El permiso quedó bloqueado. Abrí los ajustes de la app → Permisos → Micrófono y elegí «Mientras la app está en uso» (no «Solo esta vez»).</string>
     <string name="setup_step_microphone_action_request">Permitir micrófono</string>
     <string name="setup_step_microphone_action_settings">Abrir ajustes de la app</string>
 
     <string name="setup_step_unused_restrictions_title">Revocación automática de permisos</string>
     <string name="setup_step_unused_restrictions_done">Excluida: Android no va a quitar el permiso de micrófono aunque no abras Gastos seguido.</string>
-    <string name="setup_step_unused_restrictions_pending">Desactivá «Quitar permisos si no se usa la app» (o «Pausar actividad si no se usa») para que Android no revoque el micrófono.</string>
-    <string name="setup_step_unused_restrictions_unavailable">No se pudo consultar automáticamente en este celular. Abrí los ajustes de la app y desactivá «Quitar permisos si no se usa la app» (o «Pausar actividad si no se usa»).</string>
+    <string name="setup_step_unused_restrictions_not_available">Este celular no quita permisos por falta de uso.</string>
+    <string name="setup_step_unused_restrictions_pending">Desactivá «Quitar permisos y liberar espacio» (Android 11–12) o «Pausar la actividad de la app si no se usa» (Android 13+) para que Android no revoque el micrófono.</string>
+    <string name="setup_step_unused_restrictions_unknown">No se pudo consultar automáticamente en este celular. Abrí los ajustes de la app y desactivá «Quitar permisos y liberar espacio» (Android 11–12) o «Pausar la actividad de la app si no se usa» (Android 13+).</string>
     <string name="setup_step_unused_restrictions_action">Abrir ajustes de permisos</string>
 
     <string name="setup_step_bank_apps_title">Bancas</string>
@@ -142,6 +144,6 @@
     <string name="setup_step_bank_apps_action">Elegir bancas</string>
 
     <string name="setup_step_samsung_battery_title">Batería en Samsung</string>
-    <string name="setup_step_samsung_battery_body">Para que Samsung no cierre el botón flotante:\n• Ajustes → Batería → Límites de uso en segundo plano: sacá Gastos de «Apps en suspensión» (y suspensión profunda) y agregala en «Apps que nunca se suspenden».\n• Info de la app → Batería: elegí «Sin restricciones».</string>
-    <string name="setup_step_samsung_battery_action">Abrir ajustes de batería</string>
+    <string name="setup_step_samsung_battery_body">Para que Samsung no cierre el botón flotante:\n• Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano: sacá Gastos de «Apps en suspensión» (y suspensión profunda) y agregala en «Apps que nunca se suspenden».\n• Info de la app → Batería: elegí «Sin restricciones».</string>
+    <string name="setup_step_samsung_battery_action">Abrir optimización de batería</string>
 </resources>

@@ -1,5 +1,9 @@
 package io.github.glfrancodev.gastos.ui.setup
 
+import android.os.Build
+
+private const val SAMSUNG_MANUFACTURER = "samsung"
+
 /**
  * Runtime permission state for `RECORD_AUDIO` in the setup wizard.
  */
@@ -21,27 +25,27 @@ enum class MicrophonePermissionState {
  * Pure rule distinguishing first-time prompt from permanent denial for `RECORD_AUDIO`.
  *
  * Before the first request, Android also returns `shouldShowRationale == false`, so
- * [hasRequestedBefore] is required to avoid sending the user to App Info prematurely.
+ * [previouslyDenied] is required to avoid sending the user to App Info prematurely.
  */
 fun evaluateMicrophonePermissionState(
     granted: Boolean,
-    hasRequestedBefore: Boolean,
+    previouslyDenied: Boolean,
     shouldShowRationale: Boolean
 ): MicrophonePermissionState = when {
     granted -> MicrophonePermissionState.GRANTED
-    hasRequestedBefore && !shouldShowRationale -> MicrophonePermissionState.PERMANENTLY_DENIED
+    previouslyDenied && !shouldShowRationale -> MicrophonePermissionState.PERMANENTLY_DENIED
     else -> MicrophonePermissionState.CAN_REQUEST
 }
 
 /**
  * Ordered steps of the installation wizard.
  *
- * F3 (`feat/f3-ajustes-hios`) can extend this enum and append steps in [buildSetupSteps] without
- * restructuring the screen.
+ * F3 (`feat/f3-ajustes-hios`) can extend this enum and append HiOS/Tecno steps in
+ * [buildSetupSteps] with another manufacturer check.
  */
 enum class SetupStepId {
-    RESTRICTED_SETTINGS,
     ACCESSIBILITY,
+    RESTRICTED_SETTINGS,
     MICROPHONE,
     UNUSED_APP_RESTRICTIONS,
     BANK_APPS,
@@ -106,33 +110,46 @@ data class SetupStep(
 
 /**
  * Pure builder assembling the ordered list of setup steps from live system and app state.
+ *
+ * Accessibility goes before Restricted Settings because on Android 13+ the
+ * "Permitir configuración restringida" menu entry in App Info only appears after attempting to
+ * enable the accessibility service and seeing Android's restricted-settings notice.
  */
 fun buildSetupSteps(
     accessibilityEnabled: Boolean,
     microphoneState: MicrophonePermissionState,
     unusedAppRestrictionsStatus: UnusedAppRestrictionsStatus,
-    enabledBankAppsCount: Int?
-): List<SetupStep> = listOf(
-    SetupStep(
-        id = SetupStepId.RESTRICTED_SETTINGS,
-        status = SetupStepStatus.Instruction,
-        action = SetupStepAction.OpenAppDetails,
-        detail = SetupStepDetail.RestrictedSettings(accessibilityAlreadyEnabled = accessibilityEnabled)
-    ),
-    SetupStep(
-        id = SetupStepId.ACCESSIBILITY,
-        status = if (accessibilityEnabled) SetupStepStatus.Done else SetupStepStatus.Pending,
-        action = if (accessibilityEnabled) null else SetupStepAction.OpenAccessibilitySettings
-    ),
-    buildMicrophoneStep(microphoneState),
-    buildUnusedAppRestrictionsStep(unusedAppRestrictionsStatus),
-    buildBankAppsStep(enabledBankAppsCount),
-    SetupStep(
-        id = SetupStepId.SAMSUNG_BATTERY,
-        status = SetupStepStatus.Instruction,
-        action = SetupStepAction.OpenBatterySettings
+    enabledBankAppsCount: Int?,
+    deviceManufacturer: String = Build.MANUFACTURER.orEmpty()
+): List<SetupStep> = buildList {
+    add(
+        SetupStep(
+            id = SetupStepId.ACCESSIBILITY,
+            status = if (accessibilityEnabled) SetupStepStatus.Done else SetupStepStatus.Pending,
+            action = if (accessibilityEnabled) null else SetupStepAction.OpenAccessibilitySettings
+        )
     )
-)
+    add(
+        SetupStep(
+            id = SetupStepId.RESTRICTED_SETTINGS,
+            status = SetupStepStatus.Instruction,
+            action = SetupStepAction.OpenAppDetails,
+            detail = SetupStepDetail.RestrictedSettings(accessibilityAlreadyEnabled = accessibilityEnabled)
+        )
+    )
+    add(buildMicrophoneStep(microphoneState))
+    add(buildUnusedAppRestrictionsStep(unusedAppRestrictionsStatus))
+    add(buildBankAppsStep(enabledBankAppsCount))
+    if (deviceManufacturer.equals(SAMSUNG_MANUFACTURER, ignoreCase = true)) {
+        add(
+            SetupStep(
+                id = SetupStepId.SAMSUNG_BATTERY,
+                status = SetupStepStatus.Instruction,
+                action = SetupStepAction.OpenBatterySettings
+            )
+        )
+    }
+}
 
 private fun buildMicrophoneStep(microphoneState: MicrophonePermissionState): SetupStep = SetupStep(
     id = SetupStepId.MICROPHONE,
@@ -155,15 +172,20 @@ private fun buildUnusedAppRestrictionsStep(status: UnusedAppRestrictionsStatus):
     id = SetupStepId.UNUSED_APP_RESTRICTIONS,
     status =
         when (status) {
-            UnusedAppRestrictionsStatus.EXEMPT -> SetupStepStatus.Done
+            UnusedAppRestrictionsStatus.EXEMPT,
+            UnusedAppRestrictionsStatus.NOT_AVAILABLE -> SetupStepStatus.Done
+
             UnusedAppRestrictionsStatus.RESTRICTED -> SetupStepStatus.Pending
-            UnusedAppRestrictionsStatus.UNAVAILABLE -> SetupStepStatus.Instruction
+
+            UnusedAppRestrictionsStatus.UNKNOWN -> SetupStepStatus.Instruction
         },
     action =
-        if (status == UnusedAppRestrictionsStatus.EXEMPT) {
-            null
-        } else {
-            SetupStepAction.OpenUnusedAppRestrictions
+        when (status) {
+            UnusedAppRestrictionsStatus.EXEMPT,
+            UnusedAppRestrictionsStatus.NOT_AVAILABLE -> null
+
+            UnusedAppRestrictionsStatus.RESTRICTED,
+            UnusedAppRestrictionsStatus.UNKNOWN -> SetupStepAction.OpenUnusedAppRestrictions
         },
     detail = SetupStepDetail.UnusedAppRestrictions(restrictionsStatus = status)
 )

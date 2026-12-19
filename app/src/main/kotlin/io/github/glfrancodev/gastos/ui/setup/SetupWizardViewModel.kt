@@ -1,5 +1,6 @@
 package io.github.glfrancodev.gastos.ui.setup
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,7 +10,6 @@ import io.github.glfrancodev.gastos.capture.CaptureDiagnostics
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.capture.DeviceReadinessSnapshot
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
-import io.github.glfrancodev.gastos.settings.InstalledApp
 import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
 import kotlinx.coroutines.CancellationException
@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,10 +32,11 @@ data class SetupWizardDependencies(
     val unusedAppRestrictionsChecker: UnusedAppRestrictionsChecker,
     val setupPreferencesStore: SetupPreferencesStore,
     val bankAppsRepository: BankAppsRepository,
-    val installedAppsProvider: InstalledAppsProvider
+    val installedAppsProvider: InstalledAppsProvider,
+    val deviceManufacturer: String = Build.MANUFACTURER.orEmpty()
 )
 
-private data class MicrophoneDecisionInputs(val hasRequestedBefore: Boolean, val shouldShowRationale: Boolean)
+private data class MicrophoneDecisionInputs(val previouslyDenied: Boolean, val shouldShowRationale: Boolean)
 
 /**
  * Coordinates live system checks (accessibility, microphone, unused app restrictions) and app
@@ -47,24 +49,24 @@ class SetupWizardViewModel(
     private val initialSnapshot = dependencies.readinessChecker.check()
     private val readinessSnapshot = MutableStateFlow(initialSnapshot)
     private val shouldShowMicRationale = MutableStateFlow(false)
-    private val unusedAppRestrictions = MutableStateFlow(UnusedAppRestrictionsStatus.UNAVAILABLE)
-    private val installedApps = MutableStateFlow<List<InstalledApp>?>(null)
+    private val unusedAppRestrictions = MutableStateFlow(UnusedAppRestrictionsStatus.UNKNOWN)
+    private val installedPackages = MutableStateFlow<Set<String>?>(null)
     private var refreshJob: Job? = null
 
     private val microphoneInputs: Flow<MicrophoneDecisionInputs> =
         combine(
-            dependencies.setupPreferencesStore.microphonePermissionRequested,
+            dependencies.setupPreferencesStore.microphoneDenied,
             shouldShowMicRationale
-        ) { hasRequested, showRationale ->
+        ) { previouslyDenied, showRationale ->
             MicrophoneDecisionInputs(
-                hasRequestedBefore = hasRequested,
+                previouslyDenied = previouslyDenied,
                 shouldShowRationale = showRationale
             )
         }
 
     private val enabledBankAppsCount: Flow<Int?> =
-        combine(installedApps, dependencies.bankAppsRepository.enabledPackages) { apps, enabledPackages ->
-            apps?.count { it.packageName in enabledPackages }
+        combine(installedPackages, dependencies.bankAppsRepository.enabledPackages) { packages, enabledPackages ->
+            packages?.count { it in enabledPackages }
         }
 
     val uiState: StateFlow<SetupWizardUiState> =
@@ -89,38 +91,43 @@ class SetupWizardViewModel(
                 buildState(
                     snapshot = initialSnapshot,
                     serviceConnected = serviceConnected.value,
-                    micInputs = MicrophoneDecisionInputs(hasRequestedBefore = false, shouldShowRationale = false),
-                    restrictionsStatus = UnusedAppRestrictionsStatus.UNAVAILABLE,
+                    micInputs = MicrophoneDecisionInputs(previouslyDenied = false, shouldShowRationale = false),
+                    restrictionsStatus = UnusedAppRestrictionsStatus.UNKNOWN,
                     enabledBankCount = null
                 )
         )
 
     /**
-     * Re-queries live permissions, accessibility, unused app restrictions and installed bank apps.
-     * Typically invoked on `ON_RESUME` and when returning from system settings.
+     * Re-queries live permissions, accessibility, unused app restrictions and installed bank
+     * packages (without loading app labels). Typically invoked on `ON_RESUME`.
      */
     // PackageManager may throw non-fatal runtime errors on buggy ROMs; degrade to unknown instead
     // of crashing the wizard.
     @Suppress("TooGenericExceptionCaught")
     fun refresh(shouldShowMicrophoneRationale: Boolean) {
         shouldShowMicRationale.value = shouldShowMicrophoneRationale
-        readinessSnapshot.value = dependencies.readinessChecker.check()
+        val currentSnapshot = dependencies.readinessChecker.check()
+        readinessSnapshot.value = currentSnapshot
         refreshJob?.cancel()
         refreshJob =
             viewModelScope.launch {
+                if (currentSnapshot.microphoneGranted && dependencies.setupPreferencesStore.microphoneDenied.first()) {
+                    dependencies.setupPreferencesStore.setMicrophoneDenied(false)
+                }
+
                 val restrictionsStatus =
                     try {
                         dependencies.unusedAppRestrictionsChecker.check()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        UnusedAppRestrictionsStatus.UNAVAILABLE
+                        UnusedAppRestrictionsStatus.UNKNOWN
                     }
                 unusedAppRestrictions.value = restrictionsStatus
 
-                installedApps.value =
+                installedPackages.value =
                     try {
-                        dependencies.installedAppsProvider.loadLauncherApps()
+                        dependencies.installedAppsProvider.loadLauncherPackages()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -136,7 +143,7 @@ class SetupWizardViewModel(
         shouldShowMicRationale.value = shouldShowMicrophoneRationale
         readinessSnapshot.value = dependencies.readinessChecker.check()
         viewModelScope.launch {
-            dependencies.setupPreferencesStore.setMicrophonePermissionRequested(!granted)
+            dependencies.setupPreferencesStore.setMicrophoneDenied(!granted)
         }
     }
 
@@ -151,7 +158,7 @@ class SetupWizardViewModel(
         val microphoneState =
             evaluateMicrophonePermissionState(
                 granted = snapshot.microphoneGranted,
-                hasRequestedBefore = micInputs.hasRequestedBefore,
+                previouslyDenied = micInputs.previouslyDenied,
                 shouldShowRationale = micInputs.shouldShowRationale
             )
         return SetupWizardUiState(
@@ -160,7 +167,8 @@ class SetupWizardViewModel(
                     accessibilityEnabled = accessibilityEnabled,
                     microphoneState = microphoneState,
                     unusedAppRestrictionsStatus = restrictionsStatus,
-                    enabledBankAppsCount = enabledBankCount
+                    enabledBankAppsCount = enabledBankCount,
+                    deviceManufacturer = dependencies.deviceManufacturer
                 )
         )
     }

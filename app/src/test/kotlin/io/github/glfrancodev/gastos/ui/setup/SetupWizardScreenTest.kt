@@ -25,7 +25,7 @@ class SetupWizardScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun displaysAllSixStepsAndDispatchesEachAction() {
+    fun displaysAllSixStepsOnSamsungInOrderAndDispatchesEachAction() {
         val triggered = mutableListOf<SetupStepAction>()
         composeRule.setContent {
             GastosTheme {
@@ -37,7 +37,8 @@ class SetupWizardScreenTest {
                                     accessibilityEnabled = false,
                                     microphoneState = MicrophonePermissionState.CAN_REQUEST,
                                     unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.RESTRICTED,
-                                    enabledBankAppsCount = 0
+                                    enabledBankAppsCount = 0,
+                                    deviceManufacturer = "samsung"
                                 )
                         ),
                     onStepAction = { triggered.add(it) },
@@ -46,17 +47,26 @@ class SetupWizardScreenTest {
             }
         }
 
-        // Step 1: Restricted settings (no ✓/✗).
-        composeRule.onNodeWithText("1. Configuración restringida").assertIsDisplayed()
-        composeRule.onNodeWithText("Abrir info de la app").performClick()
+        // Step 1: Accessibility comes before Restricted Settings.
+        composeRule.onNodeWithText("1. Accesibilidad").assertIsDisplayed()
+        composeRule.onNodeWithText("Abrir Accesibilidad").performClick()
 
-        // Step 2: Accessibility.
-        scrollToAndClick("Abrir Accesibilidad")
+        // Step 2: Restricted settings (instruction without ✓/✗).
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("2. Configuración restringida"))
+        composeRule.onNodeWithText("Si Android avisa que la configuración está restringida", substring = true)
+            .assertIsDisplayed()
+        scrollToAndClick("Abrir info de la app")
 
-        // Step 3: Microphone runtime permission request.
+        // Step 3: Microphone runtime permission request mentioning "Mientras la app está en uso".
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("3. Micrófono"))
+        composeRule.onNodeWithText("Mientras la app está en uso", substring = true).assertIsDisplayed()
         scrollToAndClick("Permitir micrófono")
 
-        // Step 4: Unused app restrictions.
+        // Step 4: Unused app restrictions naming both Android 11-12 and Android 13+ settings.
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("4. Revocación automática de permisos"))
+        composeRule.onNodeWithText("Quitar permisos y liberar espacio", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Pausar la actividad de la app si no se usa", substring = true)
+            .assertIsDisplayed()
         scrollToAndClick("Abrir ajustes de permisos")
 
         // Step 5: Bank apps with 0 count summary.
@@ -64,15 +74,15 @@ class SetupWizardScreenTest {
         composeRule.onNodeWithText("Ninguna banca marcada todavía.").assertIsDisplayed()
         scrollToAndClick("Elegir bancas")
 
-        // Step 6: Samsung battery tips.
+        // Step 6: Samsung battery tips with One UI 5+ path and renamed button.
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("6. Batería en Samsung"))
-        composeRule.onNodeWithText("Apps que nunca se suspenden", substring = true).assertIsDisplayed()
-        scrollToAndClick("Abrir ajustes de batería")
+        composeRule.onNodeWithText("Batería y cuidado del dispositivo", substring = true).assertIsDisplayed()
+        scrollToAndClick("Abrir optimización de batería")
 
         assertThat(triggered)
             .containsExactly(
-                SetupStepAction.OpenAppDetails,
                 SetupStepAction.OpenAccessibilitySettings,
+                SetupStepAction.OpenAppDetails,
                 SetupStepAction.RequestMicrophonePermission,
                 SetupStepAction.OpenUnusedAppRestrictions,
                 SetupStepAction.OpenBankApps,
@@ -81,7 +91,7 @@ class SetupWizardScreenTest {
     }
 
     @Test
-    fun showsPermanentlyDeniedMicrophoneAndUnavailableAutoRevokeWithoutBadge() {
+    fun hidesSamsungStepAndShowsNotAvailableAutoRevokeAsDoneWithoutButton() {
         var clickedAction: SetupStepAction? = null
         composeRule.setContent {
             GastosTheme {
@@ -92,8 +102,9 @@ class SetupWizardScreenTest {
                                 buildSetupSteps(
                                     accessibilityEnabled = true,
                                     microphoneState = MicrophonePermissionState.PERMANENTLY_DENIED,
-                                    unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.UNAVAILABLE,
-                                    enabledBankAppsCount = 2
+                                    unusedAppRestrictionsStatus = UnusedAppRestrictionsStatus.NOT_AVAILABLE,
+                                    enabledBankAppsCount = 2,
+                                    deviceManufacturer = "TECNO"
                                 )
                         ),
                     onStepAction = { clickedAction = it },
@@ -105,19 +116,21 @@ class SetupWizardScreenTest {
         // Restricted settings shows the skipped note when accessibility is already active.
         composeRule.onNodeWithText("podés saltear este paso", substring = true).assertIsDisplayed()
 
-        // Permanently denied microphone prompts App Settings.
-        scrollToAndClick("Abrir ajustes de la app")
+        // Permanently denied microphone prompts App Settings with unified wording.
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Abrir ajustes de la app"))
+        composeRule.onNodeWithText("Mientras la app está en uso", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Abrir ajustes de la app").performClick()
         assertThat(clickedAction).isEqualTo(SetupStepAction.OpenAppDetails)
 
-        // Unavailable auto-revoke shows manual instruction instead of a ✓/✗ badge.
+        // FEATURE_NOT_AVAILABLE is shown as Done (✓) with no action button.
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("4. Revocación automática de permisos"))
-        composeRule.onNodeWithText("No se pudo consultar automáticamente", substring = true).assertIsDisplayed()
-        // Only microphone is Pending; restricted settings, unavailable auto-revoke and Samsung are Instruction.
-        composeRule.onAllNodesWithText("Falta ✗").assertCountEquals(1)
+        composeRule.onNodeWithText("Este celular no quita permisos por falta de uso.").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Abrir ajustes de permisos").assertCountEquals(0)
 
-        // Bank summary displays plural count.
+        // Bank summary displays plural count, and Samsung battery step is omitted.
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("2 bancas marcadas"))
         composeRule.onNodeWithText("2 bancas marcadas").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Batería en Samsung", substring = true).assertCountEquals(0)
     }
 
     @Test

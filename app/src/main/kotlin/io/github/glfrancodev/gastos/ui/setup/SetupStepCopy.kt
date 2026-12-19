@@ -16,9 +16,9 @@ internal data class SetupStepCopy(
 
 @Composable
 internal fun resolveSetupStepCopy(step: SetupStep): SetupStepCopy = when (step.id) {
-    SetupStepId.RESTRICTED_SETTINGS -> resolveRestrictedSettingsCopy(step.detail)
-
     SetupStepId.ACCESSIBILITY -> resolveAccessibilityCopy(step.status)
+
+    SetupStepId.RESTRICTED_SETTINGS -> resolveRestrictedSettingsCopy(step.detail)
 
     SetupStepId.MICROPHONE -> resolveMicrophoneCopy(step.detail)
 
@@ -47,7 +47,7 @@ private fun resolveRestrictedSettingsCopy(detail: SetupStepDetail): SetupStepCop
             } else {
                 null
             },
-        emphasizeAction = !alreadyEnabled
+        emphasizeAction = false
     )
 }
 
@@ -95,12 +95,19 @@ private fun resolveMicrophoneCopy(detail: SetupStepDetail): SetupStepCopy {
 private fun resolveUnusedAppRestrictionsCopy(detail: SetupStepDetail): SetupStepCopy {
     val restrictionsStatus =
         (detail as? SetupStepDetail.UnusedAppRestrictions)?.restrictionsStatus
-            ?: UnusedAppRestrictionsStatus.UNAVAILABLE
+            ?: UnusedAppRestrictionsStatus.UNKNOWN
     return when (restrictionsStatus) {
         UnusedAppRestrictionsStatus.EXEMPT ->
             SetupStepCopy(
                 title = stringResource(R.string.setup_step_unused_restrictions_title),
                 body = stringResource(R.string.setup_step_unused_restrictions_done),
+                actionLabel = null
+            )
+
+        UnusedAppRestrictionsStatus.NOT_AVAILABLE ->
+            SetupStepCopy(
+                title = stringResource(R.string.setup_step_unused_restrictions_title),
+                body = stringResource(R.string.setup_step_unused_restrictions_not_available),
                 actionLabel = null
             )
 
@@ -111,10 +118,10 @@ private fun resolveUnusedAppRestrictionsCopy(detail: SetupStepDetail): SetupStep
                 actionLabel = stringResource(R.string.setup_step_unused_restrictions_action)
             )
 
-        UnusedAppRestrictionsStatus.UNAVAILABLE ->
+        UnusedAppRestrictionsStatus.UNKNOWN ->
             SetupStepCopy(
                 title = stringResource(R.string.setup_step_unused_restrictions_title),
-                body = stringResource(R.string.setup_step_unused_restrictions_unavailable),
+                body = stringResource(R.string.setup_step_unused_restrictions_unknown),
                 actionLabel = stringResource(R.string.setup_step_unused_restrictions_action)
             )
     }
