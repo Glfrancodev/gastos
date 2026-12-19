@@ -15,8 +15,11 @@
 | Cambiar cómo se firma y publica una versión | `.github/workflows/release.yml` |
 | Cambiar un texto visible | `app/src/main/res/values/strings.xml` |
 | Cambiar la pantalla de inicio | `app/src/main/kotlin/io/github/glfrancodev/gastos/ui/home/HomeScreen.kt` |
-| Cambiar qué hace el toque del botón flotante | `capture/CaptureAccessibilityService.kt` (`onButtonTap`) |
+| Cambiar qué hace el toque del botón flotante (pasos del gesto) | `capture/CaptureFlow.kt` (y su test); el servicio solo conecta Android (`CaptureAccessibilityService.kt`, `ServiceCaptureHost`) |
+| Cambiar qué se guarda según banca/efectivo y el resultado de la grabación | `capture/CapturePolicy.kt` (y su test) |
+| Cambiar cómo se arman las dependencias (base, archivos, DataStore) | `AppContainer.kt` (`AppContainer`, `GastosApp`) |
 | Cambiar cómo se ve o se mueve el botón flotante | `capture/FloatingButtonController.kt`, `capture/FloatingButtonGeometry.kt`, `res/drawable/floating_button.xml`, `res/values/dimens.xml` |
+| Cambiar cómo se recuerda la posición del botón | `settings/ButtonPositionStore.kt` |
 | Cambiar qué eventos recibe o qué puede hacer el servicio | `res/xml/capture_accessibility_service.xml` |
 | Cambiar cómo se elige la app en pantalla | `capture/ForegroundAppDetector.kt` (y su test) |
 | Cambiar cómo se decide si la app en pantalla es una banca | `capture/BankAppDetector.kt` (y su test) |
@@ -24,7 +27,7 @@
 | Cambiar la pantalla de Ajustes o el selector de bancas | `ui/settings/SettingsScreen.kt`, `ui/settings/BankAppsScreen.kt`, `ui/settings/BankAppsViewModel.kt` |
 | Cambiar cómo se lee el texto de la pantalla | `capture/ScreenTextReader.kt` (y su test) |
 | Cambiar la captura de pantalla, el antirrebote o el espaciado entre capturas | `capture/ScreenshotCapturer.kt`, `capture/TapDebouncer.kt`, `capture/ScreenshotPacer.kt` |
-| Cambiar el diagnóstico de captura | `capture/CaptureDiagnostics.kt` (registro en memoria), `ui/diagnostics/DiagnosticsScreen.kt` |
+| Cambiar el diagnóstico avanzado (Ajustes) | `capture/CaptureDiagnostics.kt` (registro en memoria, solo bancas), `ui/diagnostics/DiagnosticsScreen.kt` |
 | Cambiar colores o tema | `ui/theme/Theme.kt` (Compose) y `res/values*/colors.xml`, `res/values/themes.xml` (ventana) |
 | Cambiar el ícono | `res/drawable/ic_launcher_foreground.xml`, `res/mipmap-anydpi/` |
 | Cambiar qué entra en el respaldo de Android | `app/src/main/AndroidManifest.xml`, `res/xml/backup_rules.xml` (API 30), `res/xml/data_extraction_rules.xml` (API 31+) |
@@ -38,10 +41,15 @@
 
 ## Flujo principal
 
-- **App:** `MainActivity` → `GastosTheme` → navegación mínima entre `HomeScreen`, `DiagnosticsRoute` (diagnóstico de captura) y `SettingsScreen` → `BankAppsRoute` (selector de bancas).
-- **Captura (spike de F1):** el sistema conecta `CaptureAccessibilityService`, que agrega el botón (`FloatingButtonController`). Los cambios de ventana solo deciden si el botón se oculta (Gastos en primer plano, pantalla bloqueada). Al tocarlo: `TapDebouncer` → `findForegroundApp()` (`getWindows()`) → `ScreenTextReader` → se oculta el botón y se espera (`ScreenshotPacer`) → `ScreenshotCapturer` (`takeScreenshot`) → `CaptureDiagnostics.record` (en memoria) → la pantalla de diagnóstico lo muestra.
-- **Grabación (F2 tarea 3, todavía sin conectar al botón):** quien la abra (tarea 4) registra un oyente en `RecordingResultHub.shared` y lanza `RecordingActivity.createIntent(context, captureId)`. La Activity arma un `RecordingController` (máquina de estados con reloj, temporizador y grabador inyectables) sobre `MediaRecorderAudioRecorder` y `FileStore.prepareOutput(AUDIO, "<id>.m4a")`; al terminar publica un único `RecordingOutcome` (`Saved`, `Cancelled` o `Failed`).
-- En F2 el toque pasa a filtrar por banca configurada, abrir la grabación y guardar; ver el [plan, sección 3](planificacion/PLAN-IMPLEMENTACION.md#3-arquitectura).
+- **App:** `GastosApp` (aloja el `AppContainer`) → `MainActivity` → `GastosTheme` → navegación mínima entre `HomeScreen` y `SettingsScreen` → `BankAppsRoute` (selector de bancas) / `DiagnosticsRoute` (diagnóstico avanzado).
+- **Gesto de captura (F2):** el sistema conecta `CaptureAccessibilityService`, que agrega el botón (`FloatingButtonController`, en la posición de `ButtonPositionStore`) y registra su oyente en `RecordingResultHub.shared`. Los cambios de ventana solo deciden si el botón se oculta (Gastos en primer plano, pantalla bloqueada, gesto en curso). Al tocarlo: `TapDebouncer` → `CaptureFlow.onTap`:
+  1. oculta el botón y toma la app en pantalla (`findForegroundApp()`, `getWindows()`);
+  2. con `BankAppDetector` y las bancas de `BankAppsRepository` decide banca o efectivo;
+  3. solo en una banca: `ScreenTextReader` y, tras esperar (`ScreenshotPacer`), `ScreenshotCapturer` (`takeScreenshot` → PNG en `FileStore`; el intento va a `CaptureDiagnostics`);
+  4. abre `RecordingActivity` apenas se tomó la captura y espera su `RecordingOutcome` (con tope de 60 s);
+  5. `CapturePolicy` decide y `CaptureRepository.create` guarda la `Capture` en `PENDING` (o se borra la imagen si fue "Cancelar"); recién ahí vuelve el botón.
+  Un resultado que llega tarde se agrega a su captura o se guarda como efectivo (`attachAudioOrCreate`); el guardado del gesto (`createOrMerge`) es atómico con eso, llegue primero cuál llegue.
+- **Grabación:** `RecordingActivity` arma un `RecordingController` (máquina de estados con reloj, temporizador y grabador inyectables) sobre `MediaRecorderAudioRecorder` y `FileStore.prepareOutput(AUDIO, "<id>.m4a")`; al terminar publica un único `RecordingOutcome` (`Saved`, `Cancelled` o `Failed`).
 
 ## Archivo por archivo
 
@@ -66,27 +74,31 @@
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
 - `src/main/AndroidManifest.xml`: actividad principal, `RecordingActivity`, servicio de accesibilidad, permisos `RECORD_AUDIO` y `VIBRATE`, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
-  - `MainActivity.kt`: actividad principal (la grabación vive en `RecordingActivity`); aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico / Ajustes → Bancas).
-  - `capture/`: servicio de accesibilidad y botón flotante (ADR 0002). Se reutiliza en F2.
+  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, repositorios y DataStore, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja) y `Context.appContainer`.
+  - `MainActivity.kt`: actividad principal (la grabación vive en `RecordingActivity`); aloja la UI de Compose y la navegación mínima (Inicio → Ajustes → Bancas / Diagnóstico avanzado).
+  - `capture/`: servicio de accesibilidad, botón flotante y el gesto de captura (ADR 0002).
     - `BankAppDetector.kt`: regla pura que decide si el paquete en primer plano es una banca configurada (devuelve `bankAppId` o `null`).
-    - `CaptureAccessibilityService.kt`: arma el botón, oculta/muestra según la pantalla y orquesta el toque.
-    - `FloatingButtonController.kt`: la superposición (`TYPE_ACCESSIBILITY_OVERLAY`): toque o arrastre, borde, opacidad, motivos para ocultarse.
+    - `CaptureAccessibilityService.kt`: arma el botón (y guarda su posición), lo oculta o muestra según la pantalla, conecta el `RecordingResultHub` y le da a `CaptureFlow` las piezas de Android (`ServiceCaptureHost`: app en pantalla, bancas, captura en PNG, abrir la grabación, ocultar el botón).
+    - `CaptureFlow.kt`: el gesto completo (toque → banca o efectivo → texto y captura → grabación → guardado), uno a la vez, con tope de espera y rescate de resultados tardíos; interfaces `CaptureHost` y `ScreenSnapshot`.
+    - `CapturePolicy.kt`: regla pura de qué se guarda (`TapContext` → `CaptureDecision.Save`/`Discard`) según banca/efectivo y el `RecordingOutcome`.
+    - `FloatingButtonController.kt`: la superposición (`TYPE_ACCESSIBILITY_OVERLAY`): toque o arrastre, borde, opacidad, motivos para ocultarse y aviso de la nueva posición (`onMoved`).
     - `FloatingButtonGeometry.kt`: cuentas puras del botón (touch slop, pegarse al borde).
     - `ForegroundAppDetector.kt`: regla pura para elegir la app en primer plano y su adaptador sobre `getWindows()`.
     - `ScreenTextReader.kt`: texto de la ventana (texto + descripción, sin contraseñas, con topes).
-    - `ScreenshotCapturer.kt`: `takeScreenshot`, copia del buffer en un hilo propio y clasificación de errores (`ScreenshotError`).
+    - `ScreenshotCapturer.kt`: `takeScreenshot` (con aviso `onTaken` y versión `awaitCapture` con corrutinas), copia del buffer en un hilo propio y clasificación de errores (`ScreenshotError`).
     - `TapDebouncer.kt`: antirrebote de ≥ 1 s desde el toque.
     - `ScreenshotPacer.kt`: espacia las llamadas a `takeScreenshot` según el intervalo mínimo del sistema (1 s en Android 11).
-    - `CaptureDiagnostics.kt`: registro **en memoria** de los últimos 10 intentos (spike de F1), con miniatura y "% negro".
+    - `CaptureDiagnostics.kt`: registro **en memoria** de los últimos 10 intentos sobre bancas configuradas (diagnóstico avanzado), con miniatura y "% negro".
   - `data/`: base de datos y archivos de las capturas (F2).
     - `Capture.kt`: entidad de Room con todos los campos (incluidos `ocrText`, `transcriptText` y `processingStartedAt`) y los cambios de estado puros (`startProcessing`, `complete`, `fail`, `requeue` para el reproceso manual y `releaseToPending` para worker y recuperación).
     - `CaptureStatus.kt`: estados `PENDING`/`PROCESSING`/`DONE`/`FAILED`, transiciones permitidas y `InvalidCaptureTransitionException`.
     - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado).
-    - `CaptureRepository.kt`: crear, pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
+    - `CaptureRepository.kt`: crear (con el momento del toque), guardar el gesto y el audio tardío de forma atómica (`createOrMerge`, `attachAudioOrCreate`), pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
     - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
   - `settings/`: preferencias locales en DataStore Preferences (F2).
     - `BankApp.kt`: modelo `BankApp`, lista de bancas bolivianas conocidas (`KnownBankApps`, por confirmar en pruebas del MVP) y `buildBankAppList` (combinar, filtrar y ordenar).
     - `BankAppsRepository.kt`: persistencia en DataStore (`gastos_settings`, con recuperación por archivo corrupto) guardando diferencias respecto a `KnownBankApps` (`added`/`removed`), `currentEnabledPackages()` para el servicio y `resetToDefaults`.
+    - `ButtonPositionStore.kt`: posición del botón flotante en el mismo DataStore.
     - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`) y normalización/deduplicación pura (`normalizeInstalledApps`).
   - `recording/`: grabación del audio (F2).
     - `RecordingOutcome.kt`: resultado (`Saved`/`Cancelled`/`Failed`), `EndReason`, `FailureReason`, `RecordingEvent`, `RecordingPolicy` (qué evento guarda y cuál descarta) y `RecordingFiles` (nombre del audio).
@@ -96,9 +108,9 @@
     - `RecordingResultHub.kt`: canal en memoria por el que la Activity entrega el resultado al flujo de captura (`setListener`, `clearListener`; el servicio quita su oyente en `onDestroy`).
     - `RecordingActivity.kt`: la actividad translúcida (`excludeFromRecents`, `noHistory`, `taskAffinity` propia); no pide el permiso de micrófono, se cierra al irse de pantalla, ignora la recreación y responde `RECORDER_BUSY` a una segunda captura.
     - `RecordingScreen.kt`, `RecordingScreenState.kt`: UI sin estado (micrófono, tiempo, "Listo", "Cancelar", "Anotado ✓", avisos).
-  - `ui/home/HomeScreen.kt`: pantalla de inicio (con el engranaje a Ajustes y el acceso al diagnóstico).
-  - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.
-  - `ui/settings/SettingsScreen.kt`: pantalla mínima de Ajustes (acceso a Bancas; se amplía en F2).
+  - `ui/home/HomeScreen.kt`: pantalla de inicio (con el engranaje a Ajustes).
+  - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico avanzado: estado del servicio y lista de intentos sobre bancas.
+  - `ui/settings/SettingsScreen.kt`: pantalla mínima de Ajustes (Bancas y Diagnóstico avanzado; se amplía en F2).
   - `ui/settings/BankAppsViewModel.kt`: combina apps instaladas, `BankAppsRepository` y filtro de búsqueda en `BankAppsUiState`, con recarga y estado de error.
   - `ui/settings/BankAppsScreen.kt`: `BankAppsRoute` (refresca al volver y limpia búsqueda al salir) y pantalla sin estado `BankAppsScreen` con confirmación para restablecer.
   - `ui/theme/Theme.kt`: `GastosTheme` (Material 3, claro/oscuro).
@@ -107,10 +119,10 @@
   - `drawable/floating_button.xml`, `drawable/ic_floating_button_glyph.xml`, `drawable/ic_settings.xml`, `drawable/ic_mic.xml`, `values/dimens.xml`: el botón flotante y los íconos de Ajustes y micrófono.
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
-  - `MainActivityTest.kt`: prueba de humo de Inicio, diagnóstico y navegación a Ajustes → Bancas.
-  - `capture/`: tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
-  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos), `DiskFileStoreTest`, `FakeFileStore`.
-  - `settings/`: `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` (Robolectric).
+  - `MainActivityTest.kt`: prueba de humo de Inicio y navegación a Ajustes → Bancas / Diagnóstico avanzado.
+  - `capture/`: `CaptureFlowTest` (el gesto con un `CaptureHost` falso, Room en memoria y tiempo virtual: banca, efectivo, cancelar, sin micrófono, captura fallida o lenta, errores al leer la pantalla o al guardar, tope de espera, resultados tardíos y cierre del servicio), `CapturePolicyTest`, tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
+  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque, `createOrMerge` y `attachAudioOrCreate` en los dos órdenes), `DiskFileStoreTest`, `FakeFileStore`.
+  - `settings/`: `ButtonPositionStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` (Robolectric).
   - `recording/`: `RecordingControllerTest` (con `FakeAudioRecorder` y `FakeFileStore`, tiempo virtual), `RecordingPolicyTest`, `RecordingResultHubTest`, `RecordingScreenTest` y `RecordingActivityTest` (Robolectric).
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
   - `ui/settings/`: `BankAppsViewModelTest` (carga, toggle, búsqueda y restablecimiento) y `BankAppsScreenTest` (Compose UI con Robolectric).

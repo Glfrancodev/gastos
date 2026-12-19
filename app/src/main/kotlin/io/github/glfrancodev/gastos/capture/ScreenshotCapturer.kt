@@ -8,6 +8,8 @@ import android.view.Display
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Por qué falló una captura, en las categorías que interesan para decidir el plan por banca. */
 enum class ScreenshotError {
@@ -56,14 +58,22 @@ class ScreenshotCapturer(private val service: AccessibilityService) {
      * Pide una captura de la pantalla principal.
      *
      * @param process corre en el hilo propio con la captura completa.
+     * @param onTaken corre en el hilo principal apenas el sistema entrega la captura, antes de
+     *   procesarla: desde ahí ya se puede tapar la pantalla (por ejemplo, abrir la grabación).
      * @param onResult corre en el hilo principal. No se llama si antes se llamó a [close].
      */
     // Se atrapa cualquier error del sistema al pedir la captura: el gesto no se puede trabar.
     @Suppress("TooGenericExceptionCaught")
-    fun <T> capture(process: (Bitmap) -> T, onResult: (ScreenshotOutcome<T>) -> Unit) {
+    fun <T> capture(process: (Bitmap) -> T, onTaken: () -> Unit = {}, onResult: (ScreenshotOutcome<T>) -> Unit) {
         val callback =
             object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                    if (worker.isShutdown) {
+                        // Se llamó a close() mientras se sacaba la captura: se descarta.
+                        result.hardwareBuffer.close()
+                        return
+                    }
+                    onTaken()
                     try {
                         worker.execute {
                             val outcome = convertSafely(result, process)
@@ -91,6 +101,12 @@ class ScreenshotCapturer(private val service: AccessibilityService) {
             onResult(ScreenshotOutcome.Failure(ScreenshotError.OTHER, code = null))
         }
     }
+
+    /** Como [capture], pero suspende hasta el resultado. Si se cancela, el resultado se descarta. */
+    suspend fun <T> awaitCapture(onTaken: () -> Unit = {}, process: (Bitmap) -> T): ScreenshotOutcome<T> =
+        suspendCancellableCoroutine { continuation ->
+            capture(process, onTaken) { outcome -> if (continuation.isActive) continuation.resume(outcome) }
+        }
 
     /** Libera el hilo propio. Las capturas pendientes se descartan. */
     fun close() {

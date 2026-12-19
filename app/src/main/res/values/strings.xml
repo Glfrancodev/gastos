@@ -3,7 +3,6 @@
     <string name="app_name">Gastos</string>
     <string name="home_title">Gastos</string>
     <string name="home_subtitle">Pronto vas a poder anotar tus gastos con un toque y tu voz.</string>
-    <string name="home_open_diagnostics">Diagnóstico de captura</string>
     <string name="home_open_settings">Ajustes</string>
 
     <!-- Ajustes y bancas configurables -->
@@ -11,6 +10,8 @@
     <string name="settings_back">Volver</string>
     <string name="settings_bank_apps_title">Bancas</string>
     <string name="settings_bank_apps_subtitle">Elegí qué apps son tus bancas para sacar captura del comprobante.</string>
+    <string name="settings_diagnostics_title">Diagnóstico avanzado</string>
+    <string name="settings_diagnostics_subtitle">Últimas capturas sobre bancas: si salió la imagen y cuánto texto se leyó.</string>
     <string name="bank_apps_title">Bancas</string>
     <string name="bank_apps_subtitle">Marcá las apps de tus bancas. Solo cuando tocás el botón flotante sobre una de estas apps se saca captura y se lee el texto; sobre las demás solo se guarda tu audio.</string>
     <string name="bank_apps_search_placeholder">Buscar app o paquete</string>
@@ -42,12 +43,12 @@
     <string name="recording_close">Cerrar</string>
 
     <!-- Servicio de accesibilidad y botón flotante -->
-    <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás, detecta la app en pantalla, lee su texto y saca una captura. En esta versión de prueba (F1) el resultado queda solo en memoria, en el diagnóstico de captura, y se borra al cerrarse la app. No envía nada por internet.</string>
+    <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás: si la app en pantalla es una de tus bancas, lee su texto y saca una captura del comprobante; en cualquier caso graba lo que digas. Todo se guarda solo en tu celular y no se envía por internet.</string>
     <string name="floating_button_description">Anotar gasto</string>
 
     <!-- Diagnóstico de captura (spike de F1) -->
-    <string name="diagnostics_title">Diagnóstico de captura</string>
-    <string name="diagnostics_service_on">Servicio activo. Abrí otra app y tocá el botón flotante; acá aparecen los últimos intentos (hasta %1$d, solo en memoria).</string>
+    <string name="diagnostics_title">Diagnóstico avanzado</string>
+    <string name="diagnostics_service_on">Servicio activo. Abrí una banca configurada y tocá el botón flotante; acá aparecen los últimos intentos (hasta %1$d, solo en memoria). En otras apps no se lee nada.</string>
     <string name="diagnostics_service_off">Servicio inactivo. Activalo en Ajustes → Accesibilidad → Gastos.</string>
     <string name="diagnostics_open_settings">Abrir ajustes de accesibilidad</string>
     <string name="diagnostics_back">Volver</string>

@@ -12,8 +12,9 @@ package io.github.glfrancodev.gastos.recording
  *   (puede llamar al hub otra vez desde el mismo hilo).
  * - **El servicio debe quitar su oyente en `onDestroy()`** (`clearListener(miOyente)`); si no, un
  *   oyente viejo seguiría recibiendo resultados.
- * - Si el proceso muere, se pierde el aviso pero **el audio queda en disco**: el flujo de captura
- *   puede recuperarlo por el nombre ([RecordingFiles.audioFileName]).
+ * - Si el proceso muere, se pierde el aviso y el audio queda suelto en disco (con el nombre de
+ *   [RecordingFiles.audioFileName]); no se recupera al arrancar: la limpieza de archivos sin captura
+ *   llega con la retención de F5.
  */
 class RecordingResultHub {
     private val lock = Any()

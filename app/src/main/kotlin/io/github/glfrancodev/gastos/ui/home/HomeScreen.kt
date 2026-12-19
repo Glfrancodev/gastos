@@ -10,7 +10,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,12 +24,11 @@ import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 /**
  * Pantalla de inicio. Por ahora presenta la app y lleva a Ajustes (con el engranaje en la barra
- * superior) y al diagnóstico de captura (spike de F1); desde F2 tarea 5 muestra el estado del botón
- * y desde F5, cuánto se gastó en la semana.
+ * superior); desde F2 tarea 5 muestra el estado del botón y desde F5, cuánto se gastó en la semana.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpenDiagnostics: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -65,9 +63,6 @@ fun HomeScreen(onOpenDiagnostics: () -> Unit, onOpenSettings: () -> Unit, modifi
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
-            TextButton(onClick = onOpenDiagnostics) {
-                Text(stringResource(R.string.home_open_diagnostics))
-            }
         }
     }
 }
@@ -76,6 +71,6 @@ fun HomeScreen(onOpenDiagnostics: () -> Unit, onOpenSettings: () -> Unit, modifi
 @Composable
 private fun HomeScreenPreview() {
     GastosTheme {
-        HomeScreen(onOpenDiagnostics = {}, onOpenSettings = {})
+        HomeScreen(onOpenSettings = {})
     }
 }

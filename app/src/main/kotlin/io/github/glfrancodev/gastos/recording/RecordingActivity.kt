@@ -20,7 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import io.github.glfrancodev.gastos.data.DiskFileStore
+import io.github.glfrancodev.gastos.appContainer
 import io.github.glfrancodev.gastos.data.FileNames
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +82,7 @@ class RecordingActivity : ComponentActivity() {
             RecordingController(
                 request = RecordingRequest(requestedId),
                 recorder = MediaRecorderAudioRecorder(applicationContext),
-                fileStore = DiskFileStore(filesDir),
+                fileStore = appContainer.fileStore,
                 environment = RecordingEnvironment(recordingScope, SystemClock::elapsedRealtime),
                 onOutcome = ::deliverOutcome
             )

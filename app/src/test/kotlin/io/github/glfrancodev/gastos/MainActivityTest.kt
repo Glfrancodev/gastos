@@ -26,11 +26,13 @@ class MainActivityTest {
     }
 
     @Test
-    fun opensCaptureDiagnosticsAndComesBack() {
-        val open = composeRule.activity.getString(R.string.home_open_diagnostics)
+    fun opensAdvancedDiagnosticsFromSettingsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val open = composeRule.activity.getString(R.string.settings_diagnostics_title)
         val title = composeRule.activity.getString(R.string.diagnostics_title)
         val back = composeRule.activity.getString(R.string.diagnostics_back)
 
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
         composeRule.onNodeWithText(open).performClick()
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()

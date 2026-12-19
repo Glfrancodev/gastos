@@ -15,11 +15,11 @@
 
 | Dato | Dónde se guarda | ¿Sale del celular? | Retención | Desde |
 |---|---|---|---|---|
-| Últimos intentos del spike de captura (paquete de la app en pantalla, miniatura de la captura, texto leído) | Solo en la memoria de la app: hasta 10 intentos, se borran al cerrarse el proceso o con "Borrar intentos". Nunca se escriben en disco ni en logs | No | Hasta que se cierra la app | F1 (spike) |
-| Captura (`captures` en la base `gastos.db`): fecha y hora, app de origen y banca, texto leído de la pantalla (`screenText`), texto del OCR y transcripción (los llena el procesamiento de F4), estado, intentos y código del último error (solo un código, sin datos personales) | Base de datos de Room en la carpeta privada de la app | Solo el texto del comprobante y el audio, hacia OpenAI, desde F4 | Hasta que se borra la captura | F2 |
+| Diagnóstico avanzado: últimos intentos sobre **bancas configuradas** (paquete, miniatura de la captura, texto leído) | Solo en la memoria de la app: hasta 10 intentos, se borran al cerrarse el proceso o con "Borrar intentos". Nunca se escriben en disco ni en logs | No | Hasta que se cierra la app | F1 (desde F2, solo bancas) |
+| Captura (`captures` en la base `gastos.db`): fecha y hora del toque, paquete de la app que estaba en pantalla (también en efectivo, por ejemplo WhatsApp: solo el identificador, nunca su contenido) y banca, texto leído de la pantalla (`screenText`), texto del OCR y transcripción (los llena el procesamiento de F4), estado, intentos y código del último error (solo un código, sin datos personales) | Base de datos de Room en la carpeta privada de la app | Solo el texto del comprobante y el audio, hacia OpenAI, desde F4 | Hasta que se borra la captura | F2 |
 | Imagen del comprobante (`filesDir/captures/<id>.png`) | Carpeta privada de la app; solo si la app en pantalla es una banca configurada | No (nunca; el OCR es local) | Hasta que se borra la captura | F2 |
 | Audio (`filesDir/audio/<id>.m4a`): lo que la usuaria dice al tocar el botón, AAC mono de 44,1 kHz y 64 kbps, hasta 30 s. Se graba al abrir la pantalla de grabación y se corta con "Listo", el tope o al salir de la pantalla; "Cancelar" lo borra al instante | Carpeta privada de la app | **No sale del celular todavía** (el envío a OpenAI para transcribirlo llega en F4: el audio, nunca la imagen) | Hasta que se borra la captura | F2 |
-| Bancas configuradas (`filesDir/datastore/gastos_settings.preferences_pb`): paquetes marcados o desmarcados respecto a las bancas conocidas (solo identificadores de paquete) | DataStore Preferences en la carpeta privada de la app (si el archivo se corrompe, se reinicia y vuelven a quedar marcadas las bancas conocidas por defecto) | No | Hasta que se cambia en Ajustes o se desinstala la app | F2 |
+| Bancas configuradas y posición del botón flotante (`filesDir/datastore/gastos_settings.preferences_pb`): paquetes marcados o desmarcados respecto a las bancas conocidas (solo identificadores de paquete) y coordenadas del botón en pantalla | DataStore Preferences en la carpeta privada de la app (si el archivo se corrompe, se reinicia y vuelven a quedar marcadas las bancas conocidas por defecto) | No | Hasta que se cambia en Ajustes o se desinstala la app | F2 |
 
 **Listado de apps instaladas:** la app declara `<queries>` solo para apps con ícono en el launcher (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, sin `QUERY_ALL_PACKAGES`), únicamente para mostrar el selector en *Ajustes → Bancas*. La lista de apps instaladas nunca se guarda completa ni sale del celular.
 
@@ -29,7 +29,12 @@
 
 **Respaldo:** ninguno de estos datos entra en el respaldo automático de Google ni en la transferencia entre celulares. Si el celular se pierde o se reinstala la app, se pierden.
 
-**Spike de F1:** para medir, el botón captura cualquier app, no solo bancas. Es una excepción del spike, que solo se instala en el A32 del autor; desde F2 la captura y el texto se limitan a las bancas configuradas ([ADR 0002](../adr/0002-captura-con-servicio-de-accesibilidad.md)). El servicio saltea los campos de contraseña al leer el texto.
+**Qué pasa al tocar el botón (desde F2):**
+- **Sobre una banca configurada:** se lee el texto de la ventana (salteando los campos de contraseña), se saca la captura y se graba el audio. Se guarda todo junto como una captura.
+- **Sobre cualquier otra app (efectivo):** no se lee el texto ni se saca captura; solo se guarda el audio y el identificador de la app que estaba en pantalla.
+- **"Cancelar"** no guarda nada y borra la imagen que se hubiera sacado. Sin permiso de micrófono, en una banca se guarda solo la imagen y el texto; en efectivo, nada.
+
+En el spike de F1 (`v0.2.0`), para medir, el botón capturaba cualquier app y solo lo guardaba en memoria; desde F2 la captura y el texto se limitan a las bancas configuradas ([ADR 0002](../adr/0002-captura-con-servicio-de-accesibilidad.md)).
 
 Se completa en F4 (gastos, categorías, API key, envíos a OpenAI) y F5 (retención).
 
