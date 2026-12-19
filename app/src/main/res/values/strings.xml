@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Gastos</string>
+    <string name="home_loading">Revisando el botón…</string>
     <string name="home_title">Gastos</string>
     <string name="home_open_settings">Ajustes</string>
     <string name="home_ready_title">Todo listo ✓</string>
@@ -10,6 +11,9 @@
     <string name="home_missing_microphone">Permití el micrófono para poder contar tus gastos.</string>
     <string name="home_action_open_accessibility">Activar botón</string>
     <string name="home_action_open_microphone">Permitir micrófono</string>
+    <string name="home_service_turned_off_title">El botón se apagó</string>
+    <string name="home_service_turned_off_subtitle">Tocá abajo para prenderlo de nuevo. Buscá Gastos y activalo (si ya figura activo, apagalo y prendelo de nuevo).</string>
+    <string name="home_action_reopen_accessibility">Prender botón de nuevo</string>
 
     <!-- Ajustes y bancas configurables -->
     <string name="settings_title">Ajustes</string>
@@ -146,4 +150,17 @@
     <string name="setup_step_samsung_battery_title">Batería en Samsung</string>
     <string name="setup_step_samsung_battery_body">Para que Samsung no cierre el botón flotante:\n• Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano: sacá Gastos de «Apps en suspensión» (y suspensión profunda) y agregala en «Apps que nunca se suspenden».\n• Info de la app → Batería: elegí «Sin restricciones».</string>
     <string name="setup_step_samsung_battery_action">Abrir optimización de batería</string>
+
+    <string name="setup_step_hios_power_saving_title">Ahorro de energía (Tecno / HiOS)</string>
+    <string name="setup_step_hios_power_saving_body">En Ajustes → Laboratorio de batería (Battery Lab) → Ajustes de ahorro de energía (Battery Saving Settings), apagá el interruptor global «Power Saving Management For Apps». Los nombres pueden variar o estar traducidos, y en Infinix o itel pueden cambiar. También podés revisar Optimización de batería para dejar Gastos sin restricciones.</string>
+    <string name="setup_step_hios_power_saving_action">Abrir optimización de batería</string>
+
+    <string name="setup_step_hios_auto_start_title">Inicio automático en Phone Master</string>
+    <string name="setup_step_hios_auto_start_body">Abrí Phone Master → Caja de herramientas (Toolbox) → Gestión de inicio automático (Auto-start management) y dejá Gastos activado para que funcione en segundo plano. Los nombres pueden variar o estar traducidos, y en Infinix o itel pueden cambiar.</string>
+
+    <string name="setup_step_hios_lock_recents_title">Bloquear Gastos en Recientes</string>
+    <string name="setup_step_hios_lock_recents_body">Abrí la lista de apps recientes (con la barra de navegación o gestos) y tocá el candado (🔒) en Gastos para evitar que se cierre al limpiar la memoria.</string>
+
+    <string name="setup_step_hios_power_boost_title">Power Marathon y ajustes avanzados</string>
+    <string name="setup_step_hios_power_boost_body">Buscá en Phone Master la sección Power Marathon y apagá Power Boost. En Ajustes avanzados (Advanced Settings), dejá apagados «Screen off push block», «Screen off sleep», «Screen off scheduled push» y el ahorrador de batería («Battery Saver»). Los nombres pueden variar o estar traducidos, y en Infinix o itel pueden cambiar.</string>
 </resources>

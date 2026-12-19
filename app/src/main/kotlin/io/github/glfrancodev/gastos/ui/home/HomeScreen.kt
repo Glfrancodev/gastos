@@ -1,6 +1,5 @@
 package io.github.glfrancodev.gastos.ui.home
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -44,28 +43,34 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.appContainer
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
+import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
+import io.github.glfrancodev.gastos.ui.setup.startActivitySafely
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 private val PrimaryActionMinHeight = 64.dp
 
-@Composable
-private fun rememberReadinessChecker(): CaptureReadinessChecker {
-    val context = LocalContext.current.applicationContext
-    return remember(context) { context.appContainer.captureReadinessChecker }
-}
-
 /**
- * Home route connected to [HomeViewModel]. Refreshes live readiness on `ON_RESUME` and opens the
- * relevant Android settings screen when the user taps the primary action.
+ * Ruta de Inicio conectada a [HomeViewModel]. Refresca el estado en `ON_RESUME` y abre los ajustes
+ * de Android que correspondan cuando se toca la acción principal.
  */
 @Composable
 fun HomeRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    readinessChecker: CaptureReadinessChecker = rememberReadinessChecker()
+    readinessChecker: CaptureReadinessChecker? = null,
+    setupPreferencesStore: SetupPreferencesStore? = null
 ) {
     val context = LocalContext.current
-    val factory = remember(readinessChecker) { HomeViewModel.factory(readinessChecker = readinessChecker) }
+    val appContainer = remember(context) { context.applicationContext.appContainer }
+    val resolvedReadinessChecker = readinessChecker ?: appContainer.captureReadinessChecker
+    val resolvedSetupPreferencesStore = setupPreferencesStore ?: appContainer.setupPreferencesStore
+    val factory =
+        remember(resolvedReadinessChecker, resolvedSetupPreferencesStore) {
+            HomeViewModel.factory(
+                readinessChecker = resolvedReadinessChecker,
+                setupPreferencesStore = resolvedSetupPreferencesStore
+            )
+        }
     val homeViewModel: HomeViewModel = viewModel(factory = factory)
     val state by homeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -82,9 +87,10 @@ fun HomeRoute(
 }
 
 /**
- * Stateless Home screen for the primary user: shows "Todo listo ✓" when the floating button is
- * ready, or explains what is missing with a single large primary action. Technical configuration
- * lives behind the small gear icon in the top bar.
+ * Pantalla de Inicio sin estado para la usuaria principal: muestra "Todo listo ✓" cuando el botón
+ * flotante está activo, un aviso claro si el botón se apagó, o qué falta configurar, siempre con
+ * una sola acción principal grande (≥ 64 dp). Lo técnico vive detrás del engranaje en la barra
+ * superior.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,7 +127,14 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             when (val readiness = state.readiness) {
+                HomeReadiness.Loading -> Text(stringResource(R.string.home_loading))
+
                 HomeReadiness.Ready -> ReadyContent()
+
+                HomeReadiness.ServiceTurnedOff ->
+                    ServiceTurnedOffContent(
+                        onPrimaryAction = { onPrimaryAction(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS) }
+                    )
 
                 is HomeReadiness.NeedsAttention ->
                     NeedsAttentionContent(
@@ -152,6 +165,38 @@ private fun ReadyContent(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+@Composable
+private fun ServiceTurnedOffContent(onPrimaryAction: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.home_service_turned_off_title),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        Text(
+            text = stringResource(R.string.home_service_turned_off_subtitle),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onPrimaryAction,
+            modifier = Modifier.fillMaxWidth().heightIn(min = PrimaryActionMinHeight)
+        ) {
+            Text(
+                text = stringResource(R.string.home_action_reopen_accessibility),
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
     }
 }
 
@@ -204,7 +249,11 @@ private fun NeedsAttentionContent(
     }
 }
 
-private fun openSystemSettingsFor(context: Context, action: HomePrimaryAction) {
+internal fun openSystemSettingsFor(
+    context: Context,
+    action: HomePrimaryAction,
+    start: (Intent) -> Unit = context::startActivity
+) {
     val intent =
         when (action) {
             HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -214,15 +263,7 @@ private fun openSystemSettingsFor(context: Context, action: HomePrimaryAction) {
                     data = Uri.fromParts("package", context.packageName, null)
                 }
         }
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
-            // Device exposes no settings activity.
-        }
-    }
+    startActivitySafely(context, intent, start = start)
 }
 
 @Preview(showBackground = true)
@@ -231,6 +272,18 @@ private fun HomeScreenReadyPreview() {
     GastosTheme {
         HomeScreen(
             state = HomeUiState(readiness = HomeReadiness.Ready),
+            onPrimaryAction = {},
+            onOpenSettings = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenServiceTurnedOffPreview() {
+    GastosTheme {
+        HomeScreen(
+            state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff),
             onPrimaryAction = {},
             onOpenSettings = {}
         )

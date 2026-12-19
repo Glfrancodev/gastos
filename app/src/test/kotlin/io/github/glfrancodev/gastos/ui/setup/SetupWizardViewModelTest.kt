@@ -153,6 +153,8 @@ class SetupWizardViewModelTest {
             .isEqualTo(SetupStepDetail.Microphone(MicrophonePermissionState.CAN_REQUEST))
         assertThat(revoked.step(SetupStepId.MICROPHONE).action)
             .isEqualTo(SetupStepAction.RequestMicrophonePermission)
+        assertThat(revoked.steps.any { it.id == SetupStepId.SAMSUNG_BATTERY }).isFalse()
+        assertThat(revoked.steps.any { it.id == SetupStepId.HIOS_POWER_SAVING }).isFalse()
 
         collector.cancel()
     }
@@ -217,8 +219,9 @@ class SetupWizardViewModelTest {
     }
 
     @Test
-    fun omitsSamsungStepOnOtherManufacturersAndDegradesGracefullyOnErrors() = runTest(testDispatcher) {
+    fun includesHiosStepsOnTecnoOmitsSamsungAndDegradesGracefullyOnErrors() = runTest(testDispatcher) {
         val dataStore = createSettingsDataStore(backgroundScope) { File(tempFolder.root, "errors.preferences_pb") }
+        val setupStore = SetupPreferencesStore(dataStore)
         val viewModel =
             SetupWizardViewModel(
                 dependencies =
@@ -229,7 +232,7 @@ class SetupWizardViewModelTest {
                             },
                         unusedAppRestrictionsChecker =
                             UnusedAppRestrictionsChecker { throw IOException("unavailable") },
-                        setupPreferencesStore = SetupPreferencesStore(dataStore),
+                        setupPreferencesStore = setupStore,
                         bankAppsRepository = BankAppsRepository(dataStore, knownPackages = emptySet()),
                         installedAppsProvider = fakePackagesOnlyProvider { throw IllegalStateException("pm failed") },
                         deviceManufacturer = "TECNO"
@@ -243,6 +246,11 @@ class SetupWizardViewModelTest {
 
         val state = viewModel.uiState.value
         assertThat(state.steps.any { it.id == SetupStepId.SAMSUNG_BATTERY }).isFalse()
+        assertThat(state.steps.any { it.id == SetupStepId.HIOS_POWER_SAVING }).isTrue()
+        assertThat(state.steps.any { it.id == SetupStepId.HIOS_AUTO_START }).isTrue()
+        assertThat(state.steps.any { it.id == SetupStepId.HIOS_LOCK_RECENTS }).isTrue()
+        assertThat(state.steps.any { it.id == SetupStepId.HIOS_POWER_BOOST }).isTrue()
+        assertThat(setupStore.accessibilityWasEverEnabled.first()).isFalse()
         assertThat(state.step(SetupStepId.UNUSED_APP_RESTRICTIONS).status).isEqualTo(SetupStepStatus.Instruction)
         assertThat(state.step(SetupStepId.BANK_APPS).status).isEqualTo(SetupStepStatus.Instruction)
         assertThat(state.step(SetupStepId.BANK_APPS).detail)

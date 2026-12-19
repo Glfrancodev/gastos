@@ -65,16 +65,48 @@ class SetupIntentsTest {
     }
 
     @Test
-    fun startActivitySafelyIgnoresMissingFallbackSettingsActivity() {
+    fun openBatterySettingsFallsBackOnSecurityException() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val attemptedActions = mutableListOf<String?>()
 
-        startActivitySafely(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) { intent ->
+        openBatterySettings(context) { intent ->
             attemptedActions.add(intent.action)
-            throw ActivityNotFoundException("no settings")
+            if (intent.action == Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) {
+                throw SecurityException("oem restricted")
+            }
         }
 
         assertThat(attemptedActions)
+            .containsExactly(
+                Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+            )
+    }
+
+    @Test
+    fun startActivitySafelyFallsBackOnSecurityExceptionAndIgnoresMissingFallbackSettingsActivity() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val attemptedNotFound = mutableListOf<String?>()
+
+        startActivitySafely(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) { intent ->
+            attemptedNotFound.add(intent.action)
+            throw ActivityNotFoundException("no settings")
+        }
+
+        assertThat(attemptedNotFound)
+            .containsExactly(
+                Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                Settings.ACTION_SETTINGS
+            )
+
+        val attemptedSecurity = mutableListOf<String?>()
+
+        startActivitySafely(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) { intent ->
+            attemptedSecurity.add(intent.action)
+            throw SecurityException("blocked")
+        }
+
+        assertThat(attemptedSecurity)
             .containsExactly(
                 Settings.ACTION_ACCESSIBILITY_SETTINGS,
                 Settings.ACTION_SETTINGS

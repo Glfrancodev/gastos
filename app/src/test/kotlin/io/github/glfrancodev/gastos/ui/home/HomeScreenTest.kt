@@ -1,12 +1,20 @@
 package io.github.glfrancodev.gastos.ui.home
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.provider.Settings
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import org.junit.Rule
@@ -33,6 +41,48 @@ class HomeScreenTest {
         composeRule.onNodeWithText("El botón está activo", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Ajustes").performClick()
         assertThat(settingsOpened).isTrue()
+    }
+
+    @Test
+    fun loadingStateShowsNoStatusNoticeOrActionButton() {
+        composeRule.setContent {
+            HomeScreen(
+                state = HomeUiState(readiness = HomeReadiness.Loading),
+                onPrimaryAction = {},
+                onOpenSettings = {}
+            )
+        }
+
+        composeRule.onNodeWithText("Gastos").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Todo listo", substring = true)
+            .fetchSemanticsNodes()
+            .let { assertThat(it.isEmpty()).isTrue() }
+        composeRule.onAllNodesWithText("El botón todavía no está listo", substring = true)
+            .fetchSemanticsNodes()
+            .let { assertThat(it.isEmpty()).isTrue() }
+        composeRule.onAllNodesWithText("El botón se apagó", substring = true)
+            .fetchSemanticsNodes()
+            .let { assertThat(it.isEmpty()).isTrue() }
+    }
+
+    @Test
+    fun serviceTurnedOffShowsClearNoticeWithLargeAccessibilityAction() {
+        var clickedAction: HomePrimaryAction? = null
+        composeRule.setContent {
+            HomeScreen(
+                state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff),
+                onPrimaryAction = { clickedAction = it },
+                onOpenSettings = {}
+            )
+        }
+
+        composeRule.onNodeWithText("El botón se apagó").assertIsDisplayed()
+        composeRule.onNodeWithText("apagalo y prendelo de nuevo", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Prender botón de nuevo")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+            .performClick()
+        assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS)
     }
 
     @Test
@@ -86,5 +136,30 @@ class HomeScreenTest {
         composeRule.onNodeWithText("Permití el micrófono", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Permitir micrófono").performClick()
         assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_APP_SETTINGS)
+    }
+
+    @Test
+    fun openSystemSettingsForFallsBackToGenericSettingsOnErrors() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val accessibilityActions = mutableListOf<String?>()
+
+        openSystemSettingsFor(context, HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS) { intent ->
+            accessibilityActions.add(intent.action)
+            if (intent.action != Settings.ACTION_SETTINGS) {
+                throw ActivityNotFoundException("missing accessibility settings")
+            }
+        }
+        assertThat(accessibilityActions)
+            .containsExactly(Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS)
+
+        val appDetailsActions = mutableListOf<String?>()
+        openSystemSettingsFor(context, HomePrimaryAction.OPEN_APP_SETTINGS) { intent ->
+            appDetailsActions.add(intent.action)
+            if (intent.action != Settings.ACTION_SETTINGS) {
+                throw SecurityException("blocked")
+            }
+        }
+        assertThat(appDetailsActions)
+            .containsExactly(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Settings.ACTION_SETTINGS)
     }
 }

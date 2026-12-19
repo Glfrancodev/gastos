@@ -225,6 +225,31 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | A7 | En el A32 (Samsung), revisar el paso **6. Batería en Samsung** y tocar **Abrir optimización de batería**; verificar en otro fabricante (p. ej. el Tecno) que este paso no aparece | En Samsung abre optimización de batería (o Info de la app como respaldo) sin pedir `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, y la ruta *Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano* coincide con One UI 5+. En otro fabricante el paso no se muestra | |
 | A8 | Abrir el ícono de engranaje (**Ajustes**) desde Inicio | Aparecen los 4 accesos directos: **Asistente de instalación**, **Bancas**, **Capturas** y **Diagnóstico avanzado**, y cada uno abre su pantalla y vuelve a Ajustes con **Volver** | |
 
+## F3 · Ajustes de HiOS y aviso de servicio apagado
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32** (para verificar que los pasos de HiOS no aparecen ahí y probar el aviso de servicio apagado) y en el **Tecno Spark 20 Pro de la usuaria principal (HiOS)** (para confirmar el valor real de `Build.MANUFACTURER` y las rutas exactas en español de los menús de HiOS).
+
+### 1. Pasos de Tecno/HiOS en el asistente y confirmación de rutas en el Tecno Spark 20 Pro
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| H1 | En el **Tecno Spark 20 Pro**, abrir **Gastos** → engranaje (**Ajustes**) → **Asistente de instalación** | Debajo de *5. Bancas* aparecen los 4 pasos de Tecno/HiOS (*6. Ahorro de energía (Tecno / HiOS)*, *7. Inicio automático en Phone Master*, *8. Bloquear Gastos en Recientes* y *9. Power Marathon y ajustes avanzados*), sin mostrar el paso de Samsung | |
+| H2 | En el **Samsung A32**, abrir *Ajustes → Asistente de instalación* | Aparece únicamente *6. Batería en Samsung* y **no** aparecen los pasos de Tecno/HiOS | |
+| H3 | En el Tecno, tocar **Abrir optimización de batería** en el paso 6 (*Ahorro de energía*) | Abre Optimización de batería (o Info de la app como respaldo) sin mostrar diálogo de `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ni cerrarse | |
+| H4 | En el Tecno Spark 20 Pro, seguir cada paso y **anotar la ruta exacta de los menús en español** de su versión de HiOS (para afinar los textos si algún nombre cambia): (a) *Battery Lab → Battery Saving Settings → Power Saving Management For Apps* (global), (b) *Phone Master → Toolbox → Auto-start management* (dejar Gastos activado), (c) candado (🔒) en *Recientes*, (d) *Power Marathon → Power Boost* OFF y *Advanced Settings* (*Screen off push block / sleep / scheduled push* y *Battery Saver* en OFF) | Los 4 ajustes se pueden completar; anotar acá las rutas literales que muestra HiOS en el Spark 20 Pro y la versión de Android/HiOS | |
+
+### 2. Aviso visible en Inicio cuando el servicio de accesibilidad se apaga
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| H5 | En una instalación limpia (o tras *Borrar datos* de Gastos), abrir **Gastos** con accesibilidad apagada | Inicio muestra **"El botón todavía no está listo"** y el botón grande **Activar botón** (sin parpadeo previo) | |
+| H6 | Activar Gastos en Accesibilidad (y conceder micrófono) y volver a **Gastos** | Inicio muestra **"Todo listo ✓"** (y `onServiceConnected` persiste la marca local de que el servicio ya estuvo activo) | |
+| H7 | Apagar Gastos en Accesibilidad (o usar *Forzar detención* sobre Gastos) y volver a abrir **Gastos** | Inicio muestra **"El botón se apagó"** sin parpadear antes "todavía no está listo", con una sola acción principal grande (≥ 64 dp) **Prender botón de nuevo** que abre Accesibilidad; al reactivar Gastos y volver, regresa a **"Todo listo ✓"** | |
+| H8 | **Caso R5 sin tocar el interruptor:** con el servicio activo, matar el proceso con `adb shell am kill io.github.glfrancodev.gastos.debug` (o con la limpieza de HiOS) sin apagar el interruptor de Accesibilidad, y abrir **Gastos** | Si el servicio reconecta dentro de los ~3 s de gracia, queda en **"Todo listo ✓"**; si sigue sin conectar pasados ~3 s aunque figure activo en Ajustes, Inicio muestra **"El botón se apagó"** indicando que si ya figura activo se apague y se vuelva a prender, y al reactivarlo vuelve a **"Todo listo ✓"** | |
+| H9 | Repetir H7 tras reiniciar el celular (con el servicio todavía apagado) | Aunque sea un proceso nuevo, la marca persistida en DataStore sigue mostrando **"El botón se apagó"** | |
+| H10 | En *Ajustes de Android → Apps → Gastos → Almacenamiento*, elegir **Borrar datos** (o reinstalar) y abrir Gastos | La marca se pierde e Inicio vuelve al estado inicial **"El botón todavía no está listo"** / **Activar botón** | |
+| H11 | En el Tecno Spark 20 Pro, dejar el servicio activo con los 4 pasos de HiOS aplicados y verificar día a día durante la prueba de uso | El botón flotante sigue activo sin que HiOS lo apague; si alguna vez lo apaga, al abrir Gastos la usuaria ve **"El botón se apagó"** y puede reactivarlo en un toque | |
+
 ## Próximas fases
 
-Los pasos de F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
+Los pasos del resto de F3 (exportar capturas) y de F4–F5 se agregan acá en sus PRs.

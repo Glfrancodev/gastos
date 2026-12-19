@@ -1,8 +1,21 @@
 package io.github.glfrancodev.gastos.ui.setup
 
 import android.os.Build
+import java.util.Locale
 
 private const val SAMSUNG_MANUFACTURER = "samsung"
+private val TRANSSION_MANUFACTURERS = listOf("tecno", "infinix", "itel", "transsion")
+
+/**
+ * Indica si el fabricante corresponde a un equipo Transsion (Tecno, Infinix, itel o Transsion) con
+ * HiOS/XOS, aceptando tanto el nombre corto (`TECNO`) como el completo (`TECNO MOBILE LIMITED`).
+ */
+internal fun isTranssionManufacturer(manufacturer: String): Boolean {
+    val normalized = manufacturer.trim().lowercase(Locale.ROOT)
+    return TRANSSION_MANUFACTURERS.any { brand ->
+        normalized == brand || normalized.startsWith("$brand ")
+    }
+}
 
 /**
  * Runtime permission state for `RECORD_AUDIO` in the setup wizard.
@@ -38,10 +51,7 @@ fun evaluateMicrophonePermissionState(
 }
 
 /**
- * Ordered steps of the installation wizard.
- *
- * F3 (`feat/f3-ajustes-hios`) can extend this enum and append HiOS/Tecno steps in
- * [buildSetupSteps] with another manufacturer check.
+ * Pasos ordenados del asistente de instalación.
  */
 enum class SetupStepId {
     ACCESSIBILITY,
@@ -49,7 +59,11 @@ enum class SetupStepId {
     MICROPHONE,
     UNUSED_APP_RESTRICTIONS,
     BANK_APPS,
-    SAMSUNG_BATTERY
+    SAMSUNG_BATTERY,
+    HIOS_POWER_SAVING,
+    HIOS_AUTO_START,
+    HIOS_LOCK_RECENTS,
+    HIOS_POWER_BOOST
 }
 
 /**
@@ -149,7 +163,33 @@ fun buildSetupSteps(
             )
         )
     }
+    if (isTranssionManufacturer(deviceManufacturer)) {
+        addAll(buildHiosSteps())
+    }
 }
+
+private fun buildHiosSteps(): List<SetupStep> = listOf(
+    SetupStep(
+        id = SetupStepId.HIOS_POWER_SAVING,
+        status = SetupStepStatus.Instruction,
+        action = SetupStepAction.OpenBatterySettings
+    ),
+    SetupStep(
+        id = SetupStepId.HIOS_AUTO_START,
+        status = SetupStepStatus.Instruction,
+        action = null
+    ),
+    SetupStep(
+        id = SetupStepId.HIOS_LOCK_RECENTS,
+        status = SetupStepStatus.Instruction,
+        action = null
+    ),
+    SetupStep(
+        id = SetupStepId.HIOS_POWER_BOOST,
+        status = SetupStepStatus.Instruction,
+        action = null
+    )
+)
 
 private fun buildMicrophoneStep(microphoneState: MicrophonePermissionState): SetupStep = SetupStep(
     id = SetupStepId.MICROPHONE,
