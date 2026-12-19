@@ -7,18 +7,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * Main Room database for the app.
+ * Base de datos principal de la app.
  *
- * The schema is exported to `app/schemas/` and versioned in git. Starting from `v0.4.0` (plan,
- * section 4), destructive migrations (`fallbackToDestructiveMigration*`) are strictly forbidden:
- * every schema change requires a tested migration (see [GastosMigrations]).
+ * El esquema se exporta a `app/schemas/` y se versiona en git. Desde `v0.4.0` (plan, sección 4)
+ * están prohibidas las migraciones destructivas (`fallbackToDestructiveMigration*`): cada cambio
+ * de esquema lleva su migración probada (ver [GastosMigrations]).
  *
- * In Room 2.8, [RoomDatabase.Builder] defaults to `requireMigration = true` and
- * `allowDestructiveMigrationOnDowngrade = false`, so opening a database whose version lacks a
- * registered migration already throws [IllegalStateException] instead of wiping user tables. In
- * addition, [init] explicitly rejects any [DatabaseConfiguration] that opts into destructive
- * migrations so accidental `fallbackToDestructiveMigration*` calls fail fast when building the
- * database.
+ * En Room 2.8, [RoomDatabase.Builder] arranca por defecto con `requireMigration = true` y
+ * `allowDestructiveMigrationOnDowngrade = false`, así que abrir una base cuya versión no tenga
+ * migración registrada ya lanza [IllegalStateException] en lugar de borrar las tablas. Además,
+ * [init] rechaza explícitamente cualquier [DatabaseConfiguration] que habilite migraciones
+ * destructivas para que un `fallbackToDestructiveMigration*` accidental falle al instante al
+ * construir la base.
  */
 @Database(entities = [Capture::class], version = GastosDatabase.VERSION, exportSchema = true)
 abstract class GastosDatabase : RoomDatabase() {
@@ -36,11 +36,10 @@ abstract class GastosDatabase : RoomDatabase() {
 
         fun create(context: Context): GastosDatabase = builder(context, FILE_NAME).build()
 
-        // RoomDatabase.Builder.addMigrations only exposes a vararg overload and runs once per process.
-        @Suppress("SpreadOperator")
         internal fun builder(context: Context, name: String = FILE_NAME): Builder<GastosDatabase> =
-            Room.databaseBuilder(context.applicationContext, GastosDatabase::class.java, name)
-                .addMigrations(*GastosMigrations.ALL)
+            Room.databaseBuilder(context.applicationContext, GastosDatabase::class.java, name).apply {
+                GastosMigrations.ALL.forEach { addMigrations(it) }
+            }
 
         private fun requireNoDestructiveMigration(configuration: DatabaseConfiguration) {
             require(configuration.requireMigration) {

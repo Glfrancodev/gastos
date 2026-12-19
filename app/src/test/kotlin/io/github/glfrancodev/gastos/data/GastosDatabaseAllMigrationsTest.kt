@@ -1,13 +1,15 @@
 package io.github.glfrancodev.gastos.data
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
-import assertk.assertions.containsExactly
-import kotlinx.coroutines.flow.first
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -15,9 +17,14 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 
 /**
- * Parameterized migration test that starts from every published schema version
- * (`1..GastosDatabase.VERSION`) and migrates up to [GastosDatabase.VERSION] using the real
- * migrations registered in [GastosDatabase].
+ * Plantilla parametrizada de migraciones: recorre todas las versiones publicadas
+ * (`1..GastosDatabase.VERSION`) y migra cada una hasta [GastosDatabase.VERSION] usando las
+ * migraciones reales registradas en [GastosDatabase].
+ *
+ * Con `VERSION == 1` ejecuta un único caso base para dejar lista la infraestructura. Cuando se
+ * agreguen nuevas versiones, cada versión siembra sus datos ficticios con el esquema de esa
+ * versión y verifica sus propias expectativas en [assertMigratedData], sin acoplarse a constantes
+ * compartidas de entidades que puedan cambiar más adelante.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
@@ -32,7 +39,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun migrateFromVersionToCurrentPreservesExistingCaptures() = runBlocking {
+    fun migrateFromVersionToCurrentPreservesSeededData(): Unit = runBlocking {
         val dbName = "all-migrations-from-v$startVersion.db"
 
         helper.createDatabase(dbName, startVersion).use { db ->
@@ -43,27 +50,58 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
             dbName,
             GastosDatabase.VERSION,
             true,
-            *GastosMigrations.ALL
+            *GastosMigrations.ALL.toTypedArray()
         ).close()
 
         val roomDb = GastosDatabase.builder(context, dbName).build()
         helper.closeWhenFinished(roomDb)
 
-        val stored = roomDb.captureDao().observeAll().first()
-        assertThat(stored).containsExactly(
-            GastosDatabaseMigrationTest.SAMPLE_BANK_CAPTURE,
-            GastosDatabaseMigrationTest.SAMPLE_CASH_CAPTURE
-        )
+        assertMigratedData(roomDb, startVersion)
     }
 
     private fun seedDatabase(db: SupportSQLiteDatabase, version: Int) {
         when (version) {
-            1 -> GastosDatabaseMigrationTest.insertSampleV1Captures(db)
-            else -> error("Add fictitious seed data for schema version $version")
+            1 -> seedV1(db)
+            else -> error("Agregá datos ficticios de siembra para la versión $version")
         }
     }
 
+    private suspend fun assertMigratedData(db: GastosDatabase, fromVersion: Int) {
+        when (fromVersion) {
+            1 -> assertV1DataSurvived(db)
+            else -> error("Agregá las expectativas de migración para la versión $fromVersion")
+        }
+    }
+
+    private fun seedV1(db: SupportSQLiteDatabase) {
+        val values = ContentValues().apply {
+            put("id", V1_CAPTURE_ID)
+            put("createdAt", V1_CREATED_AT)
+            put("sourcePackage", "com.example.bank")
+            put("bankAppId", "com.example.bank")
+            put("screenshotFile", "$V1_CAPTURE_ID.png")
+            put("screenText", "Sample v1 text")
+            put("audioFile", "$V1_CAPTURE_ID.m4a")
+            put("audioDurationMs", 2_500L)
+            put("status", "PENDING")
+            put("attempts", 0)
+        }
+        db.insert("captures", SQLiteDatabase.CONFLICT_ABORT, values)
+    }
+
+    private suspend fun assertV1DataSurvived(db: GastosDatabase) {
+        val capture = db.captureDao().get(V1_CAPTURE_ID)
+        assertThat(capture).isNotNull()
+        assertThat(capture?.createdAt).isEqualTo(V1_CREATED_AT)
+        assertThat(capture?.bankAppId).isEqualTo("com.example.bank")
+        assertThat(capture?.audioFile).isEqualTo("$V1_CAPTURE_ID.m4a")
+        assertThat(capture?.status).isEqualTo(CaptureStatus.PENDING)
+    }
+
     companion object {
+        private const val V1_CAPTURE_ID = "v1-seed-capture"
+        private const val V1_CREATED_AT = 1_700_000_010_000L
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "fromVersion={0}")
         fun versions(): List<Array<Any>> = (GastosDatabase.FIRST_VERSION..GastosDatabase.VERSION).map { arrayOf(it) }

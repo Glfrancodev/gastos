@@ -9,8 +9,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
+import assertk.assertions.isGreaterThanOrEqualTo
+import assertk.assertions.isLessThan
+import assertk.assertions.isLessThanOrEqualTo
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
@@ -42,7 +48,7 @@ class GastosDatabaseMigrationTest {
             dbName,
             GastosDatabase.VERSION,
             true,
-            *GastosMigrations.ALL
+            *GastosMigrations.ALL.toTypedArray()
         ).close()
 
         val roomDb = GastosDatabase.builder(context, dbName).build()
@@ -54,8 +60,14 @@ class GastosDatabaseMigrationTest {
         assertThat(roomDb.captureDao().get(SAMPLE_CASH_CAPTURE.id)).isEqualTo(SAMPLE_CASH_CAPTURE)
     }
 
+    /**
+     * Verifica que un downgrade sin migración falla con [IllegalStateException] y deja intactas
+     * las filas existentes. Los upgrades sin migración quedan cubiertos por
+     * [registeredMigrationsFormCompleteChainWithoutGapsOrDuplicates] y por
+     * [GastosDatabaseAllMigrationsTest].
+     */
     @Test
-    fun missingMigrationFailsWithIllegalStateExceptionWithoutWipingData() {
+    fun missingMigrationOnDowngradeFailsWithIllegalStateExceptionWithoutWipingData() {
         val dbName = GastosDatabase.FILE_NAME
 
         helper.createDatabase(dbName, 1).use { db ->
@@ -86,6 +98,35 @@ class GastosDatabaseMigrationTest {
                 }
                 assertThat(ids).containsExactly(SAMPLE_BANK_CAPTURE.id, SAMPLE_CASH_CAPTURE.id)
             }
+        }
+    }
+
+    @Test
+    fun registeredMigrationsFormCompleteChainWithoutGapsOrDuplicates() {
+        val roomDb = GastosDatabase.builder(context, "migration-chain-test.db").build()
+        helper.closeWhenFinished(roomDb)
+
+        val allMigrations = GastosMigrations.ALL + roomDb.createAutoMigrations(emptyMap())
+        val transitions = allMigrations.map { it.startVersion to it.endVersion }
+
+        // Sin duplicados (ni repetidos en ALL ni solapados entre ALL y @AutoMigration).
+        assertThat(transitions.size).isEqualTo(transitions.toSet().size)
+
+        if (GastosDatabase.VERSION == GastosDatabase.FIRST_VERSION) {
+            assertThat(allMigrations).isEmpty()
+            return
+        }
+
+        transitions.forEach { (from, to) ->
+            assertThat(from).isGreaterThanOrEqualTo(GastosDatabase.FIRST_VERSION)
+            assertThat(from).isLessThan(GastosDatabase.VERSION)
+            assertThat(to).isGreaterThan(from)
+            assertThat(to).isLessThanOrEqualTo(GastosDatabase.VERSION)
+        }
+
+        val expectedSteps = (GastosDatabase.FIRST_VERSION until GastosDatabase.VERSION).map { it to (it + 1) }
+        expectedSteps.forEach { step ->
+            assertThat(transitions).contains(step)
         }
     }
 
@@ -129,7 +170,7 @@ class GastosDatabaseMigrationTest {
     }
 
     companion object {
-        internal val SAMPLE_BANK_CAPTURE = Capture(
+        private val SAMPLE_BANK_CAPTURE = Capture(
             id = "capture-bank-1",
             createdAt = 1_700_000_002_000L,
             sourcePackage = "com.example.bank",
@@ -146,7 +187,7 @@ class GastosDatabaseMigrationTest {
             processingStartedAt = 1_700_000_003_000L
         )
 
-        internal val SAMPLE_CASH_CAPTURE = Capture(
+        private val SAMPLE_CASH_CAPTURE = Capture(
             id = "capture-cash-1",
             createdAt = 1_700_000_001_000L,
             sourcePackage = null,
@@ -163,7 +204,7 @@ class GastosDatabaseMigrationTest {
             processingStartedAt = null
         )
 
-        internal fun insertSampleV1Captures(db: SupportSQLiteDatabase) {
+        private fun insertSampleV1Captures(db: SupportSQLiteDatabase) {
             listOf(SAMPLE_BANK_CAPTURE, SAMPLE_CASH_CAPTURE).forEach { capture ->
                 val values = ContentValues().apply {
                     put("id", capture.id)
