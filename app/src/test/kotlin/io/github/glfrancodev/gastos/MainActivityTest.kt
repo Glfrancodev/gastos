@@ -37,6 +37,11 @@ class MainActivityTest {
         composeRule.onNodeWithText(open).assertIsDisplayed()
     }
 
+    /**
+     * Solo verifica la navegación (sin tocar toggles ni "Restablecer") para no mutar el DataStore
+     * singleton del proceso en Robolectric; la persistencia se prueba aislada en
+     * `BankAppsRepositoryTest` y `BankAppsViewModelTest`.
+     */
     @Test
     fun opensSettingsAndBankAppsAndComesBack() {
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)

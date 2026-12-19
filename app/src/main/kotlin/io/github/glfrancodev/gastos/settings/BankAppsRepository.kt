@@ -3,22 +3,37 @@ package io.github.glfrancodev.gastos.settings
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private const val SETTINGS_DATASTORE_NAME = "gastos_settings"
 
+private fun settingsCorruptionHandler(): ReplaceFileCorruptionHandler<Preferences> =
+    ReplaceFileCorruptionHandler { emptyPreferences() }
+
 internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = SETTINGS_DATASTORE_NAME,
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+    corruptionHandler = settingsCorruptionHandler()
 )
+
+/** Fábrica interna compartida por tests para ejercer el mismo [ReplaceFileCorruptionHandler]. */
+internal fun createSettingsDataStore(scope: CoroutineScope, produceFile: () -> File): DataStore<Preferences> =
+    PreferenceDataStoreFactory.create(
+        corruptionHandler = settingsCorruptionHandler(),
+        scope = scope,
+        produceFile = produceFile
+    )
 
 /**
  * Persistencia de las bancas configuradas en DataStore Preferences (plan, sección 3, D15).
@@ -28,6 +43,8 @@ internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDat
  * - Si el usuario desmarca una banca conocida, queda en `removed` y no vuelve a marcarse sola.
  * - Si una versión futura corrige o agrega una banca conocida, los celulares existentes la reciben
  *   salvo que el usuario la haya desmarcado.
+ * - Si el archivo de DataStore se corrompe, el `ReplaceFileCorruptionHandler` lo reemplaza por
+ *   preferencias vacías y vuelven a quedar marcadas las bancas conocidas por defecto.
  */
 class BankAppsRepository(
     private val dataStore: DataStore<Preferences>,
@@ -44,6 +61,13 @@ class BankAppsRepository(
                 }
             }
             .map(::resolveEnabledPackages)
+
+    /**
+     * Lee el conjunto actual de paquetes marcados como banca. Pensado para el servicio de
+     * accesibilidad (F2 tarea 4): debe llamarse desde una corrutina y nunca con `runBlocking` en
+     * el hilo principal.
+     */
+    suspend fun currentEnabledPackages(): Set<String> = enabledPackages.first()
 
     /** Marca o desmarca [packageName] como banca. */
     suspend fun setEnabled(packageName: String, enabled: Boolean) {

@@ -186,7 +186,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
   - Nunca se borra, solo se deshabilita. Los gastos históricos conservan su categoría.
 - **`BankApp`** (en DataStore): `packageName`, `displayName`, `enabled`.
   - Se lista con `<queries>` de apps con ícono (`ACTION_MAIN` + `CATEGORY_LAUNCHER`), sin `QUERY_ALL_PACKAGES`.
-  - Las bancas bolivianas conocidas (paquetes juntados en F1) vienen pre-marcadas, y se puede marcar cualquier otra app (D15).
+  - En DataStore se guardan solo los sets de diferencias `added`/`removed` respecto a la lista de bancas bolivianas conocidas (`KnownBankApps`), cuyos paquetes salieron de Google Play (por confirmar en las pruebas del MVP). Las conocidas vienen pre-marcadas y se puede marcar o desmarcar cualquier app (D15).
 
 ### Datos y estado
 

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -23,8 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.glfrancodev.gastos.R
@@ -42,25 +50,45 @@ import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.PackageManagerInstalledAppsProvider
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
+@Composable
+private fun rememberBankAppsRepository(): BankAppsRepository {
+    val context = LocalContext.current.applicationContext
+    return remember(context) { BankAppsRepository.from(context) }
+}
+
 /** Pantalla Ajustes → Bancas conectada al [BankAppsViewModel]. */
 @Composable
-fun BankAppsRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun BankAppsRoute(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    repository: BankAppsRepository = rememberBankAppsRepository()
+) {
     val context = LocalContext.current.applicationContext
     val factory =
-        remember(context) {
+        remember(context, repository) {
             BankAppsViewModel.factory(
-                repository = BankAppsRepository.from(context),
+                repository = repository,
                 installedAppsProvider = PackageManagerInstalledAppsProvider(context)
             )
         }
     val bankAppsViewModel: BankAppsViewModel = viewModel(factory = factory)
     val state by bankAppsViewModel.uiState.collectAsStateWithLifecycle()
 
+    // Refresca la lista cada vez que se entra o se vuelve a la pantalla (por ejemplo, tras
+    // instalar una banca) y limpia la búsqueda al salir.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        bankAppsViewModel.refreshInstalledApps()
+    }
+    DisposableEffect(bankAppsViewModel) {
+        onDispose { bankAppsViewModel.onQueryChange("") }
+    }
+
     BankAppsScreen(
         state = state,
         onQueryChange = bankAppsViewModel::onQueryChange,
         onToggleBankApp = bankAppsViewModel::onToggleBankApp,
         onResetToDefaults = bankAppsViewModel::onResetToDefaults,
+        onRetry = bankAppsViewModel::refreshInstalledApps,
         onBack = onBack,
         modifier = modifier
     )
@@ -76,9 +104,22 @@ fun BankAppsScreen(
     onQueryChange: (String) -> Unit,
     onToggleBankApp: (packageName: String, enabled: Boolean) -> Unit,
     onResetToDefaults: () -> Unit,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showResetDialog) {
+        ResetBankAppsDialog(
+            onConfirm = {
+                showResetDialog = false
+                onResetToDefaults()
+            },
+            onDismiss = { showResetDialog = false }
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -90,7 +131,7 @@ fun BankAppsScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = onResetToDefaults) {
+                    TextButton(onClick = { showResetDialog = true }) {
                         Text(stringResource(R.string.bank_apps_reset))
                     }
                 }
@@ -101,12 +142,35 @@ fun BankAppsScreen(
             BankAppsHeader(
                 query = state.query,
                 enabledCount = state.enabledCount,
-                showCount = !state.isLoading,
+                showCount = !state.isLoading && !state.loadError,
                 onQueryChange = onQueryChange
             )
-            BankAppsContent(state = state, onToggleBankApp = onToggleBankApp)
+            BankAppsContent(
+                state = state,
+                onToggleBankApp = onToggleBankApp,
+                onRetry = onRetry
+            )
         }
     }
+}
+
+@Composable
+private fun ResetBankAppsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bank_apps_reset_dialog_title)) },
+        text = { Text(stringResource(R.string.bank_apps_reset_dialog_message)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.bank_apps_reset))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.bank_apps_reset_cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -157,6 +221,7 @@ private fun BankAppsHeader(
 private fun BankAppsContent(
     state: BankAppsUiState,
     onToggleBankApp: (packageName: String, enabled: Boolean) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when {
@@ -171,6 +236,8 @@ private fun BankAppsContent(
                 }
             }
         }
+
+        state.loadError -> BankAppsErrorState(onRetry = onRetry, modifier = modifier)
 
         state.apps.isEmpty() -> {
             Box(
@@ -199,6 +266,27 @@ private fun BankAppsContent(
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankAppsErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.bank_apps_load_error),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Button(onClick = onRetry) {
+                Text(stringResource(R.string.bank_apps_retry))
             }
         }
     }
@@ -248,6 +336,7 @@ private fun BankAppsScreenPreview() {
             onQueryChange = {},
             onToggleBankApp = { _, _ -> },
             onResetToDefaults = {},
+            onRetry = {},
             onBack = {}
         )
     }

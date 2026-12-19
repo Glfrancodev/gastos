@@ -81,13 +81,13 @@
     - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
   - `settings/`: preferencias locales en DataStore Preferences (F2).
     - `BankApp.kt`: modelo `BankApp`, lista de bancas bolivianas conocidas (`KnownBankApps`, por confirmar en pruebas del MVP) y `buildBankAppList` (combinar, filtrar y ordenar).
-    - `BankAppsRepository.kt`: persistencia en DataStore (`gastos_settings`) guardando diferencias respecto a `KnownBankApps` (`added`/`removed`), más `resetToDefaults`.
+    - `BankAppsRepository.kt`: persistencia en DataStore (`gastos_settings`, con recuperación por archivo corrupto) guardando diferencias respecto a `KnownBankApps` (`added`/`removed`), `currentEnabledPackages()` para el servicio y `resetToDefaults`.
     - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`) y normalización/deduplicación pura (`normalizeInstalledApps`).
   - `ui/home/HomeScreen.kt`: pantalla de inicio (con el engranaje a Ajustes y el acceso al diagnóstico).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.
   - `ui/settings/SettingsScreen.kt`: pantalla mínima de Ajustes (acceso a Bancas; se amplía en F2).
-  - `ui/settings/BankAppsViewModel.kt`: combina apps instaladas, `BankAppsRepository` y filtro de búsqueda en `BankAppsUiState`.
-  - `ui/settings/BankAppsScreen.kt`: `BankAppsRoute` y pantalla sin estado `BankAppsScreen` para marcar/desmarcar cualquier app como banca.
+  - `ui/settings/BankAppsViewModel.kt`: combina apps instaladas, `BankAppsRepository` y filtro de búsqueda en `BankAppsUiState`, con recarga y estado de error.
+  - `ui/settings/BankAppsScreen.kt`: `BankAppsRoute` (refresca al volver y limpia búsqueda al salir) y pantalla sin estado `BankAppsScreen` con confirmación para restablecer.
   - `ui/theme/Theme.kt`: `GastosTheme` (Material 3, claro/oscuro).
 - `src/main/res/`: textos, colores, tema de la ventana, ícono adaptativo, reglas de respaldo (`xml/backup_rules.xml`, `xml/data_extraction_rules.xml`).
   - `xml/capture_accessibility_service.xml`: configuración del servicio (eventos, `getWindows()`, captura, `isAccessibilityTool=false`).

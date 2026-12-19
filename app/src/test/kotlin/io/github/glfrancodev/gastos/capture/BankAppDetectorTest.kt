@@ -1,43 +1,41 @@
 package io.github.glfrancodev.gastos.capture
 
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.isEqualTo
-import assertk.assertions.isFalse
 import assertk.assertions.isNull
-import assertk.assertions.isTrue
-import io.github.glfrancodev.gastos.settings.BankApp
 import io.github.glfrancodev.gastos.settings.KnownBankApps
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class BankAppDetectorTest {
     private val defaults = KnownBankApps.packages
 
     @Test
-    fun nullOrBlankPackage_isNeverABank() {
+    fun nullOrBlankPackage_returnsNull() {
         val withBlank = defaults + "" + "   "
-        assertThat(BankAppDetector.isConfiguredBank(null, withBlank)).isFalse()
-        assertThat(BankAppDetector.isConfiguredBank("", withBlank)).isFalse()
-        assertThat(BankAppDetector.isConfiguredBank("   ", withBlank)).isFalse()
         assertThat(BankAppDetector.detectBankAppId(null, withBlank)).isNull()
+        assertThat(BankAppDetector.detectBankAppId("", withBlank)).isNull()
         assertThat(BankAppDetector.detectBankAppId(" ", withBlank)).isNull()
     }
 
     @Test
     fun knownBankPackage_isDetected() {
-        assertThat(BankAppDetector.isConfiguredBank("com.bancounion.unimovilplus", defaults)).isTrue()
+        assertThat(BankAppDetector.detectBankAppId("com.bancounion.unimovilplus", defaults))
+            .isEqualTo("com.bancounion.unimovilplus")
         assertThat(BankAppDetector.detectBankAppId("com.bcp.bo.wallet", defaults))
             .isEqualTo("com.bcp.bo.wallet")
     }
 
     @Test
-    fun nonBankPackage_returnsNullAndFalse() {
-        assertThat(BankAppDetector.isConfiguredBank("com.whatsapp", defaults)).isFalse()
+    fun nonBankPackage_returnsNull() {
         assertThat(BankAppDetector.detectBankAppId("com.whatsapp", defaults)).isNull()
     }
 
     @Test
     fun emptyConfiguredSet_matchesNothing() {
-        assertThat(BankAppDetector.isConfiguredBank("com.bancosol.altoke", emptySet())).isFalse()
         assertThat(BankAppDetector.detectBankAppId("com.bancosol.altoke", emptySet())).isNull()
     }
 
@@ -51,25 +49,18 @@ class BankAppDetectorTest {
 
     @Test
     fun packageMatchIsCaseSensitive() {
-        assertThat(BankAppDetector.isConfiguredBank("COM.BCP.BO.WALLET", defaults)).isFalse()
+        assertThat(BankAppDetector.detectBankAppId("COM.BCP.BO.WALLET", defaults)).isNull()
     }
 
     @Test
-    fun bankAppCollectionVariant_onlyMatchesEnabledEntries() {
-        val apps =
-            listOf(
-                BankApp("com.bancosol.altoke", "Altoke", enabled = true),
-                BankApp("com.bcp.bo.wallet", "Yape Bolivia", enabled = false)
-            )
-        assertThat(BankAppDetector.detectBankAppIdFromApps("com.bancosol.altoke", apps))
-            .isEqualTo("com.bancosol.altoke")
-        assertThat(BankAppDetector.detectBankAppIdFromApps("com.bcp.bo.wallet", apps)).isNull()
-        assertThat(BankAppDetector.detectBankAppIdFromApps(null, apps)).isNull()
-    }
+    fun foregroundAppExtension_handlesNullAndNonNullReceivers() {
+        val noApp: ForegroundApp? = null
+        assertThat(noApp.detectBankAppId(defaults)).isNull()
 
-    @Test
-    fun nullForegroundAppExtension_returnsNull() {
-        val foreground: ForegroundApp? = null
-        assertThat(foreground.detectBankAppId(defaults)).isNull()
+        val bankApp = ForegroundApp("com.bancosol.altoke", AccessibilityNodeInfo())
+        assertThat(bankApp.detectBankAppId(defaults)).isEqualTo("com.bancosol.altoke")
+
+        val otherApp = ForegroundApp("com.whatsapp", AccessibilityNodeInfo())
+        assertThat(otherApp.detectBankAppId(defaults)).isNull()
     }
 }

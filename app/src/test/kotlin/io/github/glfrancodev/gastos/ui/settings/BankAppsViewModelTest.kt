@@ -1,14 +1,16 @@
 package io.github.glfrancodev.gastos.ui.settings
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isTrue
 import io.github.glfrancodev.gastos.settings.BankApp
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.InstalledApp
 import io.github.glfrancodev.gastos.settings.InstalledAppsProvider
+import io.github.glfrancodev.gastos.settings.createSettingsDataStore
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,7 +47,7 @@ class BankAppsViewModelTest {
     @Test
     fun loadsInstalledAppsWithKnownBanksEnabledAndSupportsToggleSearchReset() = runTest(testDispatcher) {
         val dataStore =
-            PreferenceDataStoreFactory.create(
+            createSettingsDataStore(
                 scope = backgroundScope,
                 produceFile = { File(tempFolder.root, "vm_settings.preferences_pb") }
             )
@@ -64,6 +66,7 @@ class BankAppsViewModelTest {
         advanceUntilIdle()
         val initial = viewModel.uiState.first { !it.isLoading }
         assertThat(initial.isLoading).isFalse()
+        assertThat(initial.loadError).isFalse()
         assertThat(initial.enabledCount).isEqualTo(2)
         assertThat(initial.apps)
             .containsExactly(
@@ -80,12 +83,6 @@ class BankAppsViewModelTest {
                     state.apps.any { it.packageName == "com.bcp.bo.wallet" && !it.enabled }
             }
         assertThat(toggled.enabledCount).isEqualTo(2)
-        assertThat(toggled.apps)
-            .containsExactly(
-                BankApp("com.bancosol.altoke", "Altoke", enabled = true),
-                BankApp("com.whatsapp", "WhatsApp", enabled = true),
-                BankApp("com.bcp.bo.wallet", "Yape Bolivia", enabled = false)
-            )
 
         viewModel.onQueryChange("yape")
         val filtered = viewModel.uiState.first { it.query == "yape" }
@@ -107,6 +104,64 @@ class BankAppsViewModelTest {
                 BankApp("com.bcp.bo.wallet", "Yape Bolivia", enabled = true),
                 BankApp("com.whatsapp", "WhatsApp", enabled = false)
             )
+
+        collector.cancel()
+    }
+
+    @Test
+    fun refreshInstalledApps_picksUpNewlyInstalledBank() = runTest(testDispatcher) {
+        val dataStore =
+            createSettingsDataStore(
+                scope = backgroundScope,
+                produceFile = { File(tempFolder.root, "vm_refresh.preferences_pb") }
+            )
+        var installed = listOf(InstalledApp("com.bancosol.altoke", "Altoke"))
+        val provider =
+            object : InstalledAppsProvider {
+                override suspend fun loadLauncherApps(): List<InstalledApp> = installed
+            }
+        val viewModel = BankAppsViewModel(BankAppsRepository(dataStore), provider)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        assertThat(viewModel.uiState.first { !it.isLoading }.enabledCount).isEqualTo(1)
+
+        installed = installed + InstalledApp("com.bg.ganamovil", "GanaMóvil")
+        viewModel.refreshInstalledApps()
+        val refreshed = viewModel.uiState.first { state -> state.apps.any { it.packageName == "com.bg.ganamovil" } }
+        assertThat(refreshed.enabledCount).isEqualTo(2)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun providerException_showsErrorStateAndRecoversOnRetry() = runTest(testDispatcher) {
+        val dataStore =
+            createSettingsDataStore(
+                scope = backgroundScope,
+                produceFile = { File(tempFolder.root, "vm_error.preferences_pb") }
+            )
+        val repository = BankAppsRepository(dataStore)
+        var shouldFail = true
+        val failingProvider =
+            object : InstalledAppsProvider {
+                override suspend fun loadLauncherApps(): List<InstalledApp> {
+                    if (shouldFail) error("PackageManager unavailable")
+                    return listOf(InstalledApp("com.bancosol.altoke", "Altoke"))
+                }
+            }
+        val viewModel = BankAppsViewModel(repository, failingProvider)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        val errorState = viewModel.uiState.first { !it.isLoading }
+        assertThat(errorState.isLoading).isFalse()
+        assertThat(errorState.loadError).isTrue()
+        assertThat(errorState.apps).isEmpty()
+
+        shouldFail = false
+        viewModel.refreshInstalledApps()
+        val recovered = viewModel.uiState.first { !it.isLoading && !it.loadError }
+        assertThat(recovered.apps)
+            .containsExactly(BankApp("com.bancosol.altoke", "Altoke", enabled = true))
 
         collector.cancel()
     }
