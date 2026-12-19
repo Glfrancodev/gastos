@@ -51,7 +51,7 @@
 |---|---|---|---|---|
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | 🔄 en curso (código mergeado; prueba en el celular postergada hasta el MVP) |
-| F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ⬜ pendiente |
+| F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | 🔄 en curso |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
@@ -667,6 +667,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Exclusiones de respaldo (`fullBackupContent` + `dataExtractionRules`).
    - Repositorio y tests.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #PR (2026-12-19).
 2. **Rama `feat/f2-bancas-configurables`.**
    - `<queries>` de apps con ícono y lista de bancas conocidas (paquetes de F1) pre-marcadas.
    - Pantalla en Ajustes para marcar cualquier app como banca (D15).
@@ -706,7 +707,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.
 
 **Checklist: Vos**
-- [ ] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3).
+- [x] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Decidida por defecto el 2026-12-19: no entra (#PR); se revisa con E3.*
 - [ ] Probar en el A32:
   - [ ] Comprobante de Unión y de Altoke → captura con imagen, texto y audio.
   - [ ] WhatsApp → solo audio.

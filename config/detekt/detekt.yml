@@ -32,6 +32,9 @@ style:
     excludes: ['**/test/**', '**/ui/theme/**']
 
 complexity:
+  TooManyFunctions:
+    # Los repositorios son fachadas con una función por operación (CaptureRepository).
+    thresholdInClasses: 20
   LongParameterList:
     # Los @Composable suelen recibir muchos parámetros (estado + callbacks + modifier).
     ignoreAnnotated: ['Composable']

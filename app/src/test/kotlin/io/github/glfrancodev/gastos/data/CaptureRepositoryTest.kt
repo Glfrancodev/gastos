@@ -1,0 +1,186 @@
+package io.github.glfrancodev.gastos.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import assertk.assertThat
+import assertk.assertions.containsExactly
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isNotNull
+import assertk.assertions.isNull
+import assertk.assertions.isTrue
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Reloj que se mueve a mano. */
+private class MutableClock(var nowMs: Long) : Clock() {
+    override fun getZone() = ZoneOffset.UTC
+
+    override fun withZone(zone: java.time.ZoneId?): Clock = this
+
+    override fun instant(): Instant = Instant.ofEpochMilli(nowMs)
+}
+
+@RunWith(AndroidJUnit4::class)
+class CaptureRepositoryTest {
+    private lateinit var database: GastosDatabase
+    private lateinit var files: FakeFileStore
+    private val clock = MutableClock(1_000_000)
+    private var nextId = 0
+    private lateinit var repository: CaptureRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, GastosDatabase::class.java).allowMainThreadQueries().build()
+        files = FakeFileStore()
+        repository = CaptureRepository(database, files, clock, newId = { "id-${nextId++}" })
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun createSavesAPendingCaptureWithEveryField() = runBlocking {
+        val created =
+            repository.create(
+                CaptureDraft(
+                    sourcePackage = "bank.pkg",
+                    bankAppId = "bank.pkg",
+                    screenshotFile = "s.png",
+                    screenText = "texto",
+                    audioFile = "a.m4a",
+                    audioDurationMs = 4_200
+                )
+            )
+        assertThat(created.id).isEqualTo("id-0")
+        assertThat(repository.get("id-0")).isEqualTo(created)
+        assertThat(created.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(created.createdAt).isEqualTo(1_000_000L)
+        assertThat(created.attempts).isEqualTo(0)
+    }
+
+    @Test
+    fun cashCaptureKeepsScreenFieldsEmpty() = runBlocking {
+        val created = repository.create(CaptureDraft(audioFile = "a.m4a", audioDurationMs = 1_000))
+        val loaded = repository.get(created.id)
+        assertThat(loaded?.screenshotFile).isNull()
+        assertThat(loaded?.screenText).isNull()
+        assertThat(loaded?.ocrText).isNull()
+    }
+
+    @Test
+    fun observeAllListsNewestFirst() = runBlocking {
+        repository.create(CaptureDraft(id = "old"))
+        clock.nowMs += 10
+        repository.create(CaptureDraft(id = "new"))
+        assertThat(repository.observeAll().first().map { it.id }).containsExactly("new", "old")
+    }
+
+    @Test
+    fun processingLifecyclePersistsEachStep() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        val started = repository.startProcessing(id)
+        assertThat(started.attempts).isEqualTo(1)
+        assertThat(started.processingStartedAt).isEqualTo(1_000_000L)
+        repository.saveOcrText(id, "ocr")
+        repository.saveTranscript(id, "habla")
+        repository.complete(id)
+        val done = repository.get(id)
+        assertThat(done?.status).isEqualTo(CaptureStatus.DONE)
+        assertThat(done?.ocrText).isEqualTo("ocr")
+        assertThat(done?.transcriptText).isEqualTo("habla")
+        assertThat(done?.processingStartedAt).isNull()
+    }
+
+    @Test
+    fun failedCanBeRequeuedAndRetriedKeepingTheStages() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        repository.startProcessing(id)
+        repository.saveTranscript(id, "habla")
+        repository.fail(id, "HTTP_500")
+        assertThat(repository.get(id)?.lastError).isEqualTo("HTTP_500")
+        repository.requeue(id)
+        val retried = repository.startProcessing(id)
+        assertThat(retried.attempts).isEqualTo(2)
+        assertThat(retried.transcriptText).isEqualTo("habla")
+    }
+
+    @Test
+    fun invalidTransitionLeavesTheCaptureUntouched() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        assertThrows(InvalidCaptureTransitionException::class.java) { runBlocking { repository.complete(id) } }
+        assertThat(repository.get(id)?.status).isEqualTo(CaptureStatus.PENDING)
+    }
+
+    @Test
+    fun stagesCanOnlyBeSavedWhileProcessing() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        assertThrows(IllegalStateException::class.java) { runBlocking { repository.saveOcrText(id, "x") } }
+        assertThat(repository.get(id)?.ocrText).isNull()
+    }
+
+    @Test
+    fun unknownIdFails() {
+        assertThrows(NoSuchElementException::class.java) { runBlocking { repository.startProcessing("nope") } }
+    }
+
+    @Test
+    fun recoversOnlyCapturesStuckForMoreThanTenMinutes() = runBlocking {
+        val stuck = repository.create(CaptureDraft(id = "stuck")).id
+        repository.startProcessing(stuck)
+        clock.nowMs += CaptureRepository.STUCK_AFTER_MS / 2
+        val recent = repository.create(CaptureDraft(id = "recent")).id
+        repository.startProcessing(recent)
+        clock.nowMs += CaptureRepository.STUCK_AFTER_MS / 2 + 1
+
+        assertThat(repository.recoverStuckProcessing()).isEqualTo(1)
+        assertThat(repository.get(stuck)?.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(repository.get(stuck)?.processingStartedAt).isNull()
+        assertThat(repository.get(stuck)?.attempts).isEqualTo(1)
+        assertThat(repository.get(recent)?.status).isEqualTo(CaptureStatus.PROCESSING)
+        assertThat(repository.getByStatus(CaptureStatus.PENDING).map { it.id }).containsExactly("stuck")
+    }
+
+    @Test
+    fun deleteRemovesTheRowAndBothFiles() = runBlocking {
+        files.write(FileKind.SCREENSHOT, "s.png", byteArrayOf(1))
+        files.write(FileKind.AUDIO, "a.m4a", byteArrayOf(2))
+        files.write(FileKind.AUDIO, "other.m4a", byteArrayOf(3))
+        val id = repository.create(CaptureDraft(screenshotFile = "s.png", audioFile = "a.m4a")).id
+
+        assertThat(repository.delete(id)).isTrue()
+        assertThat(repository.get(id)).isNull()
+        assertThat(files.files.keys.toList()).containsExactly(FileKind.AUDIO to "other.m4a")
+    }
+
+    @Test
+    fun deleteOfAudioOnlyCaptureWorksAndMissingIdReturnsFalse() = runBlocking {
+        files.write(FileKind.AUDIO, "a.m4a", byteArrayOf(2))
+        val id = repository.create(CaptureDraft(audioFile = "a.m4a")).id
+        assertThat(repository.delete(id)).isTrue()
+        assertThat(files.files).isEmpty()
+        assertThat(repository.delete(id)).isFalse()
+        assertThat(repository.observeAll().first()).isEmpty()
+    }
+
+    @Test
+    fun fileNamesDeriveFromTheCaptureId() {
+        assertThat(repository.screenshotFileName("x")).isEqualTo("x.png")
+        assertThat(repository.audioFileName("x")).isEqualTo("x.m4a")
+        assertThat(repository.newCaptureId()).isNotNull()
+    }
+}

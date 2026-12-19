@@ -5,7 +5,7 @@
 ## Principios
 
 - **Todo vive en el celular.** Sin cuentas ni servidor ([ADR 0004](../adr/0004-todo-local-sin-servidor.md)).
-- **Respaldo automático de Android apagado**: nada va a la nube de Google ni pasa a otro celular en una transferencia.
+- **Respaldo automático de Android apagado**: nada va a la nube de Google ni pasa a otro celular en una transferencia. La base de datos y los archivos tampoco entran en el respaldo (decidido por defecto el 2026-12-19; se revisa con E3). Las exclusiones están en `backup_rules.xml` (Android 6–11) y `data_extraction_rules.xml` (Android 12+), además de `allowBackup=false`.
 - **El servicio de accesibilidad lee la pantalla solo cuando se toca el botón**, y solo guarda algo si la app en pantalla es una banca configurada ([ADR 0002](../adr/0002-captura-con-servicio-de-accesibilidad.md)).
 - **A OpenAI solo van el audio y el texto del comprobante; nunca la imagen** ([ADR 0003](../adr/0003-ocr-local-y-solo-texto-a-openai.md)).
 - **Logs sin datos personales.**
@@ -16,10 +16,17 @@
 | Dato | Dónde se guarda | ¿Sale del celular? | Retención | Desde |
 |---|---|---|---|---|
 | Últimos intentos del spike de captura (paquete de la app en pantalla, miniatura de la captura, texto leído) | Solo en la memoria de la app: hasta 10 intentos, se borran al cerrarse el proceso o con "Borrar intentos". Nunca se escriben en disco ni en logs | No | Hasta que se cierra la app | F1 (spike) |
+| Captura (`captures` en la base `gastos.db`): fecha y hora, app de origen y banca, texto leído de la pantalla (`screenText`), texto del OCR y transcripción (los llena el procesamiento de F4), estado, intentos y código del último error (solo un código, sin datos personales) | Base de datos de Room en la carpeta privada de la app | Solo el texto del comprobante y el audio, hacia OpenAI, desde F4 | Hasta que se borra la captura | F2 |
+| Imagen del comprobante (`filesDir/captures/<id>.png`) | Carpeta privada de la app; solo si la app en pantalla es una banca configurada | No (nunca; el OCR es local) | Hasta que se borra la captura | F2 |
+| Audio (`filesDir/audio/<id>.m4a`) | Carpeta privada de la app | Sí, a OpenAI para transcribirlo, desde F4 | Hasta que se borra la captura | F2 |
+
+**Borrado:** borrar una captura borra en cascada su fila y sus archivos (imagen y audio).
+
+**Respaldo:** ninguno de estos datos entra en el respaldo automático de Google ni en la transferencia entre celulares. Si el celular se pierde o se reinstala la app, se pierden.
 
 **Spike de F1:** para medir, el botón captura cualquier app, no solo bancas. Es una excepción del spike, que solo se instala en el A32 del autor; desde F2 la captura y el texto se limitan a las bancas configuradas ([ADR 0002](../adr/0002-captura-con-servicio-de-accesibilidad.md)). El servicio saltea los campos de contraseña al leer el texto.
 
-Se completa en F2 (capturas y audios), F4 (gastos, categorías, API key, envíos a OpenAI) y F5 (retención).
+Se completa en F4 (gastos, categorías, API key, envíos a OpenAI) y F5 (retención).
 
 ## Terceros
 
