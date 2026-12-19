@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.containsOnly
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -48,11 +49,13 @@ class PackageManagerInstalledAppsProviderTest {
                 ioDispatcher = StandardTestDispatcher(testScheduler)
             )
         val apps = provider.loadLauncherApps()
+        val packages = provider.loadLauncherPackages()
 
         assertThat(apps)
             .containsExactly(
                 InstalledApp("com.bancosol.altoke", "Altoke"),
                 InstalledApp("com.whatsapp", "WhatsApp")
             )
+        assertThat(packages).containsOnly("com.bancosol.altoke", "com.whatsapp")
     }
 }

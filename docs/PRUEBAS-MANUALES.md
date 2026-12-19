@@ -210,6 +210,21 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | I7 | Tocar **Escuchar** en la primera captura y, mientras suena, tocar **Escuchar** en la segunda | El primer audio se corta y empieza a sonar el segundo sin superponerse; al tocar **Detener** o salir de la pantalla (Atrás o Home), el audio se corta enseguida | |
 | I8 | Tocar **Borrar** en una captura, primero elegir **Cancelar** y luego confirmar **Borrar** | Con "Cancelar" la captura sigue ahí; al confirmar desaparece de la lista y sus archivos (`captures/<id>.png` y `audio/<id>.m4a`) dejan de existir | |
 
+## F2 · Asistente de instalación
+
+> Se prueba con la beta de `v1.0.0`. Cubre lo que depende del sistema real (configuración restringida en Android 13+, diálogo de permiso en tiempo de ejecución y rechazo permanente, API de revocación automática de permisos y ajustes de batería de Samsung).
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| A1 | Instalar el APK a mano en el A32 (Android 13), abrir **Gastos** → engranaje (**Ajustes**) → **Asistente de instalación**. En el paso **1. Accesibilidad** (`Falta ✗`), tocar **Abrir Accesibilidad** e intentar activar Gastos | Si Android 13+ muestra el aviso de configuración restringida, volver al asistente y revisar el paso **2. Configuración restringida** (aparece como instrucción **sin ✓ ni ✗**). Al tocar **Abrir info de la app**, se abre Información de la app donde ya aparece *⋮ → Permitir configuración restringida* | |
+| A2 | Tras permitir la configuración restringida, volver a **1. Accesibilidad**, activar Gastos y volver atrás | Al volver (`ON_RESUME`), el paso 1 pasa a **Listo ✓** (sin botón) y el paso 2 muestra la nota de que ya podés saltearlo | |
+| A3 | En el paso **3. Micrófono** (recién instalada la app), tocar **Permitir micrófono** y elegir **No permitir** una primera vez | Se abrió el diálogo del sistema (no Ajustes de la app). Al volver, el botón sigue diciendo **Permitir micrófono** | |
+| A4 | Tocar **Permitir micrófono** una segunda vez y elegir **No permitir** de nuevo | Ahora el paso explica que quedó bloqueado y el botón cambia a **Abrir ajustes de la app**. Al tocarlo se abre *Info de la app*; activar *Permisos → Micrófono → Mientras la app está en uso* (no *Solo esta vez*) y volver: el paso 3 pasa a **Listo ✓** | |
+| A5 | En el paso **4. Revocación automática de permisos**, verificar el estado inicial y tocar **Abrir ajustes de permisos** | Si el celular informa que está activa, muestra **Falta ✗** y abre el ajuste (*Quitar permisos y liberar espacio* en Android 11–12 o *Pausar la actividad de la app si no se usa* en Android 13+) vía `StartActivityForResult`; al desactivarlo y volver, pasa a **Listo ✓**. Si el celular no tiene esa función (`FEATURE_NOT_AVAILABLE`), muestra **Listo ✓** sin botón; si falla la consulta (`ERROR`), muestra la instrucción manual sin ✓/✗ | |
+| A6 | En el paso **5. Bancas**, verificar el contador de bancas marcadas, tocar **Elegir bancas**, marcar o desmarcar una app y tocar **Volver** | Vuelve al asistente (no a Ajustes) y el contador del paso 5 se actualiza al instante | |
+| A7 | En el A32 (Samsung), revisar el paso **6. Batería en Samsung** y tocar **Abrir optimización de batería**; verificar en otro fabricante (p. ej. el Tecno) que este paso no aparece | En Samsung abre optimización de batería (o Info de la app como respaldo) sin pedir `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, y la ruta *Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano* coincide con One UI 5+. En otro fabricante el paso no se muestra | |
+| A8 | Abrir el ícono de engranaje (**Ajustes**) desde Inicio | Aparecen los 4 accesos directos: **Asistente de instalación**, **Bancas**, **Capturas** y **Diagnóstico avanzado**, y cada uno abre su pantalla y vuelve a Ajustes con **Volver** | |
+
 ## Próximas fases
 
 Los pasos de F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.

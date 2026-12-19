@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -21,13 +24,17 @@ import androidx.compose.ui.unit.dp
 import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
+private val SettingsItemMinHeight = 64.dp
+private val BackButtonMinHeight = 48.dp
+
 /**
- * Pantalla de Ajustes (plan, sección 3): bancas, capturas y diagnóstico avanzado (el asistente de
- * instalación llega en F2 tarea 6).
+ * Settings screen (plan, section 3) with shortcuts to the installation wizard, bank apps,
+ * captures, and advanced diagnostics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    onOpenSetupWizard: () -> Unit,
     onOpenBankApps: () -> Unit,
     onOpenCaptures: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -40,7 +47,10 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
+                    TextButton(
+                        onClick = onBack,
+                        modifier = Modifier.heightIn(min = BackButtonMinHeight)
+                    ) {
                         Text(stringResource(R.string.settings_back))
                     }
                 }
@@ -48,28 +58,52 @@ fun SettingsScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Top
         ) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_bank_apps_title)) },
-                supportingContent = { Text(stringResource(R.string.settings_bank_apps_subtitle)) },
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenBankApps)
+            SettingsShortcutItem(
+                title = stringResource(R.string.settings_setup_title),
+                subtitle = stringResource(R.string.settings_setup_subtitle),
+                onClick = onOpenSetupWizard
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_captures_title)) },
-                supportingContent = { Text(stringResource(R.string.settings_captures_subtitle)) },
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenCaptures)
+            SettingsShortcutItem(
+                title = stringResource(R.string.settings_bank_apps_title),
+                subtitle = stringResource(R.string.settings_bank_apps_subtitle),
+                onClick = onOpenBankApps
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_diagnostics_title)) },
-                supportingContent = { Text(stringResource(R.string.settings_diagnostics_subtitle)) },
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDiagnostics)
+            SettingsShortcutItem(
+                title = stringResource(R.string.settings_captures_title),
+                subtitle = stringResource(R.string.settings_captures_subtitle),
+                onClick = onOpenCaptures
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            SettingsShortcutItem(
+                title = stringResource(R.string.settings_diagnostics_title),
+                subtitle = stringResource(R.string.settings_diagnostics_subtitle),
+                onClick = onOpenDiagnostics
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsShortcutItem(title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ListItem(
+        supportingContent = { Text(subtitle) },
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = SettingsItemMinHeight)
+                .clickable(onClick = onClick)
+    ) {
+        Text(title)
     }
 }
 
@@ -78,6 +112,7 @@ fun SettingsScreen(
 private fun SettingsScreenPreview() {
     GastosTheme {
         SettingsScreen(
+            onOpenSetupWizard = {},
             onOpenBankApps = {},
             onOpenCaptures = {},
             onOpenDiagnostics = {},

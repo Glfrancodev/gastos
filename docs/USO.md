@@ -1,20 +1,103 @@
 # Cómo se usa Gastos
 
-> Guía para quien instala y configura la app, y para explicársela a quien la usa. **Esqueleto:** se completa en F2 (borrador), F3 (con lo aprendido usándola) y F5 (versión final).
+> **Borrador (F2):** guía en construcción hasta la beta de `v1.0.0`. Se completa con lo aprendido en F3 (Tecno/HiOS y prueba de uso) y queda definitiva en F5.
+
+Guía práctica para quien instala y configura la app en el celular, y para explicársela en un minuto a quien la va a usar todos los días.
 
 ## La idea en una frase
 
-"Pagás, tocás el botoncito y decís qué compraste."
+**"Pagás, tocás el botoncito y decís qué compraste."**
 
-## Instalar y configurar (lo hace el que instala, una sola vez)
+---
 
-1. Bajar el APK de la última release e instalarlo.
-2. Pasos de configuración del celular: llegan en F2 (asistente de instalación dentro de la app).
+## 1. Instalar el APK desde Releases (una sola vez)
 
-## Usarla
+1. Desde el navegador del celular, abrí la [última versión estable en GitHub Releases](../../../releases/latest) y bajá el archivo `gastos-vX.Y.Z.apk`.
+   - Para la usuaria principal usá siempre una versión estable (nunca una `-beta.N`).
+2. Tocá el archivo descargado para instalarlo.
+   - Si Android avisa que el navegador no puede instalar apps, tocá **Ajustes** en el aviso y activá **Permitir desde esta fuente** ("Instalar apps desconocidas").
+   - Si ya tenías una versión anterior de Gastos, la nueva se instala encima sin perder tus datos ni tus capturas.
 
-Llega en F2.
+---
+
+## 2. Configurar el celular con el asistente (una sola vez)
+
+Abrí **Gastos**, tocá el ícono de engranaje (arriba a la derecha, **Ajustes**) y entrá en **Asistente de instalación**.
+
+Seguí los pasos en orden:
+
+1. **Accesibilidad** *(estado en vivo ✓/✗)*
+   - Tocá **Abrir Accesibilidad** → **Aplicaciones instaladas** → **Gastos** e intentá activar el interruptor.
+   - Al quedar activo y volver a Gastos, el paso pasa a **Listo ✓**.
+2. **Configuración restringida** *(solo Android 13 o más nuevo, si te aparece el aviso al intentar activar Accesibilidad)*
+   - Si al intentar activar Gastos en Accesibilidad Android avisa que la configuración está restringida, volvé al asistente, tocá **Abrir info de la app** → tocá el menú **⋮** (arriba a la derecha) → **Permitir configuración restringida**, y volvé al paso 1 para activar Accesibilidad.
+   - Este paso no tiene marca ✓/✗ porque Android no permite consultarlo; cuando Accesibilidad quede activa, ya podés saltearlo.
+3. **Micrófono** *(estado en vivo ✓/✗)*
+   - Tocá **Permitir micrófono** y elegí **Mientras la app está en uso** (no **Solo esta vez**).
+   - Si se rechazó varias veces y Android bloqueó el aviso, el botón cambia a **Abrir ajustes de la app**: entrá en **Permisos → Micrófono** y elegí **Mientras la app está en uso** (no **Solo esta vez**).
+4. **Revocación automática de permisos** *(estado en vivo ✓/✗ cuando el celular lo informa)*
+   - Como el botón flotante funciona sin abrir la pantalla principal de Gastos todos los días, Android podría quitar el permiso de micrófono después de unos meses sin abrir la app.
+   - Si aparece pendiente, tocá **Abrir ajustes de permisos** y desactivá **Quitar permisos y liberar espacio** (Android 11–12) o **Pausar la actividad de la app si no se usa** (Android 13+). Si el celular no tiene esa función, el paso figura directo como **Listo ✓**.
+5. **Bancas** *(muestra cuántas están marcadas)*
+   - Tocá **Elegir bancas** y revisá que estén marcadas las apps de tus bancos o billeteras (las bolivianas conocidas ya vienen pre-marcadas).
+   - Solo sobre esas apps Gastos saca captura del comprobante y lee su texto; sobre cualquier otra app guarda únicamente tu audio.
+6. **Batería en Samsung** *(aparece solo en celulares Samsung; los pasos de Tecno/HiOS se suman en F3)*
+   - En **Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano**: sacá Gastos de **Apps en suspensión** (y suspensión profunda) y agregala en **Apps que nunca se suspenden**.
+   - En **Info de la app → Batería**: elegí **Sin restricciones** (también podés tocar **Abrir optimización de batería** desde el paso).
+
+Cuando termines, volvé a **Inicio**: tiene que decir **Todo listo ✓**.
+
+---
+
+## 3. Usar el botón flotante (todos los días)
+
+Cuando salís de Gastos, aparece un botoncito redondo verde y translúcido pegado a un borde de la pantalla.
+
+- **Moverlo:** arrastralo con el dedo a cualquier altura o al otro borde; recuerda dónde lo dejaste. Arrastrarlo no dispara una captura.
+- **Pago con QR o transferencia (en una banca marcada):**
+  1. Cuando veas el comprobante en pantalla, tocá el botón flotante **una vez**.
+  2. El botón se oculta un instante para sacar la captura y leer el texto del comprobante, y enseguida se abre la pantallita del micrófono.
+  3. Decí en qué gastaste (por ejemplo, *"almuerzo en el mercado"* o *"carne y verduras"*) y tocá **Listo**.
+  4. El celular vibra, muestra **Anotado ✓** y volvés a tu banca.
+- **Pago en efectivo (en cualquier otra app o en la pantalla de inicio):**
+  1. Tocá el botón flotante **una vez** (sin necesidad de abrir ninguna banca).
+  2. Como no estás sobre una banca, no saca captura ni lee la pantalla: solo abre el micrófono.
+  3. Decí el monto y qué compraste (por ejemplo, *"veinte bolivianos de pan"*) y tocá **Listo**.
+- **Si tocás Listo sin hablar, o se corta:**
+  - La grabación tiene un tope de **30 segundos** y se guarda sola al llegar al límite.
+  - Si apretás **Atrás**, **Home**, bloqueás el celular o entra una llamada mientras hablás, **lo grabado hasta ese momento se guarda igual**.
+  - **Solo el botón chico "Cancelar"** descarta el gasto (no guarda ni audio ni imagen).
+- **No necesita internet en el momento:** todo queda guardado en el celular.
+- **Privacidad:** el botón se oculta solo cuando abrís Gastos o cuando el celular está bloqueado.
+
+---
+
+## 4. Revisar o borrar capturas (Ajustes → Capturas)
+
+Para ver lo que se fue guardando:
+
+1. Abrí **Gastos** y tocá el ícono de engranaje (arriba a la derecha) → **Capturas**.
+2. En cada captura vas a ver:
+   - la **fecha y hora** (hora de Bolivia),
+   - el **nombre de la banca** (con la miniatura del comprobante) o **Efectivo**,
+   - el **estado** (en F2 figura *Sin procesar*; el procesamiento con IA llega en F4),
+   - **Escuchar** para reproducir el audio grabado y **Detener** para frenarlo,
+   - **Borrar** (pide confirmación) para eliminar la captura junto con su imagen y su audio del celular.
+
+Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas** y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
+
+---
+
+## 5. ¿Qué hacer si el botón desaparece?
+
+1. **Verificá si estás dentro de Gastos o en la pantalla de bloqueo:** ahí el botón se oculta a propósito. Salí a la pantalla principal del celular para ver si vuelve.
+2. **Abrí Gastos:** si la pantalla de inicio muestra **"El botón todavía no está listo"**, tocá **Activar botón** (o abrí **Ajustes → Asistente de instalación**) y activá de nuevo **Gastos** en Accesibilidad.
+   - *Nota:* si se usó **Forzar detención** sobre Gastos, Android apaga el servicio de accesibilidad y hay que reactivarlo desde ese paso.
+3. **Si desaparece seguido después de unas horas en Samsung:** revisá **Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano** (sacar Gastos de *Apps en suspensión* y agregarla en *Apps que nunca se suspenden*) y **Info de la app → Batería → Sin restricciones**.
+4. **Si en Accesibilidad figura activado pero el botón no se ve:** apagá el interruptor de Gastos en Accesibilidad, esperá un segundo y volvé a prenderlo (o reiniciá el celular).
+
+---
 
 ## Ver en qué se fue la plata
 
-Llega en F5.
+*(Llega en F4 y F5: procesamiento con IA, lista de gastos editables y pantalla de inicio con "Esta semana: Bs X" y gráficos.)*

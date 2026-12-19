@@ -51,7 +51,7 @@
 |---|---|---|---|---|
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | 🔄 en curso |
+| F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
@@ -704,12 +704,14 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Accesos directos a cada pantalla de ajustes.
    - Borrador de `docs/USO.md`.
    - `🔎 Neon` (por qué: lo extiende `feat/f3-ajustes-hios`, también de Neon).
+   - ✅ Hecho en #20 (2026-12-19).
 
 **Checklist: Agente**
 - [x] Tests de `Capture`, cascada, el repositorio y el detector en verde. *(#13, #15)*
-- [x] Mapa del código actualizado con el flujo de captura. *(#18)*
-- [x] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`. *(#17, #18)*
-- [x] `docs/privacidad/` con el inventario: qué se guarda y dónde. *(#13, #15, #17, #18)*
+- [x] Mapa del código actualizado con el flujo de captura. *(#18, #19, #20)*
+- [x] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`. *(#17, #18, #19, #20)*
+- [x] `docs/privacidad/` con el inventario: qué se guarda y dónde. *(#13, #15, #17, #18, #20)*
+- [x] Borrador de `docs/USO.md`. *(#20)*
 
 **Checklist: Vos**
 - [ ] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Aplicada la propuesta (no) por defecto el 2026-12-19 (#13) hasta tu OK; se revisa con E3.*
