@@ -688,6 +688,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - El botón se oculta en Gastos y durante la grabación, y recuerda su posición.
    - El diagnóstico de F1 pasa a Ajustes → Diagnóstico avanzado, solo con bancas configuradas.
    - `🧠 Opus 5.5 high` (por qué: coordina servicio, actividad, archivos y errores; un bug acá pierde gastos).
+   - ✅ Hecho en #18 (2026-12-19).
 5. **Rama `feat/f2-inicio-y-capturas`.**
    - Inicio con el estado del botón ("Todo listo ✓" o qué falta) y el engranaje a Ajustes.
    - Ajustes → Capturas: hora, banca o "efectivo", miniatura, reproducción del audio y borrado.
@@ -705,9 +706,9 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 **Checklist: Agente**
 - [x] Tests de `Capture`, cascada, el repositorio y el detector en verde. *(#13, #15)*
-- [ ] Mapa del código actualizado con el flujo de captura.
-- [ ] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`.
-- [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.
+- [x] Mapa del código actualizado con el flujo de captura. *(#18)*
+- [x] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`. *(#17, #18)*
+- [x] `docs/privacidad/` con el inventario: qué se guarda y dónde. *(#13, #15, #17, #18)*
 
 **Checklist: Vos**
 - [ ] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Aplicada la propuesta (no) por defecto el 2026-12-19 (#13) hasta tu OK; se revisa con E3.*
