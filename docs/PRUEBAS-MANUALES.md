@@ -117,6 +117,37 @@ Instalarlas aunque no tengas cuenta y abrirlas hasta el login con el servicio ac
 
 Con estos resultados se escribe el ADR 0005 (rama `docs/f1-adr-captura`).
 
+## F2 · Bancas configurables
+
+> Las pruebas de F1–F5 se postergaron hasta la beta de `v1.0.0`. Estos pasos sirven para confirmar los paquetes reales en el A32 y en el Tecno cuando se pruebe el MVP.
+
+### 1. Confirmar los paquetes de las bancas conocidas
+
+Los paquetes pre-marcados en `KnownBankApps` salieron de Google Play y hay que confirmarlos contra las apps instaladas en el A32 (Unión, Altoke, Mercantil, Ganadero) y en el Tecno (Unión, Económico, Altoke, Yape):
+
+1. Abrir **Gastos** → ícono de engranaje (**Ajustes**) → **Bancas**.
+2. Verificar que las bancas instaladas en el celular aparezcan arriba de todo y ya marcadas, y comparar el nombre de paquete (en letra chica debajo del nombre) con esta tabla:
+
+| Banca | Paquete pre-marcado (Google Play) | ¿Coincide en el celular? | Paquete real (si difiere) |
+|---|---|---|---|
+| Banco Unión (UNImóvil Plus) | `com.bancounion.unimovilplus` | | |
+| Altoke (BancoSol) | `com.bancosol.altoke` | | |
+| Banco Mercantil Santa Cruz (BMSC Móvil) | `bo.com.bmsc.bancamovil` | | |
+| Banco Ganadero (GanaMóvil) | `com.bg.ganamovil` | | |
+| Banco Económico | `com.baneco.application` | | |
+| Yape Bolivia | `com.bcp.bo.wallet` | | |
+
+3. Si alguna banca usa un paquete distinto al pre-marcado, anotarlo en la tabla y marcarla a mano en la lista.
+
+### 2. Persistencia y búsqueda en Ajustes → Bancas
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| C1 | Escribir el nombre de una app (por ejemplo, "WhatsApp" o una banca) en el buscador | La lista filtra por nombre o por paquete sin cambiar el contador total de bancas marcadas | |
+| C2 | Marcar una app cualquiera (por ejemplo, una billetera nueva) y desmarcar una banca conocida | Los switches cambian y la lista actualiza el contador | |
+| C3 | Cerrar Gastos por completo (forzar detención o cerrar de Recientes) y volver a abrir *Ajustes → Bancas* | La app nueva sigue marcada y la banca conocida desmarcada sigue apagada | |
+| C4 | Tocar **Restablecer** | Vuelven a quedar marcadas solo las bancas conocidas instaladas | |
+
 ## Próximas fases
 
-Los pasos de F2 (flujo completo) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
+Los pasos restantes de F2 (grabación, flujo completo y casos borde) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.

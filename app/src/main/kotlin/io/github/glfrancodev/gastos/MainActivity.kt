@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.glfrancodev.gastos.ui.diagnostics.DiagnosticsRoute
 import io.github.glfrancodev.gastos.ui.home.HomeScreen
+import io.github.glfrancodev.gastos.ui.settings.BankAppsRoute
+import io.github.glfrancodev.gastos.ui.settings.SettingsScreen
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 /** Única actividad de la app: aloja la UI en Compose. */
@@ -27,14 +29,43 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Navegación mínima: Inicio y el diagnóstico de captura. Se reemplaza cuando haya más pantallas. */
+private enum class Destination {
+    HOME,
+    DIAGNOSTICS,
+    SETTINGS,
+    BANK_APPS
+}
+
+/**
+ * Navegación mínima: Inicio, Ajustes (con Bancas) y el diagnóstico de captura. Se reemplaza con la
+ * navegación completa en F2 tarea 5.
+ */
 @Composable
 private fun GastosNavigation() {
-    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
-    if (showDiagnostics) {
-        BackHandler { showDiagnostics = false }
-        DiagnosticsRoute(onBack = { showDiagnostics = false })
-    } else {
-        HomeScreen(onOpenDiagnostics = { showDiagnostics = true })
+    var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
+    when (destination) {
+        Destination.HOME ->
+            HomeScreen(
+                onOpenDiagnostics = { destination = Destination.DIAGNOSTICS },
+                onOpenSettings = { destination = Destination.SETTINGS }
+            )
+
+        Destination.DIAGNOSTICS -> {
+            BackHandler { destination = Destination.HOME }
+            DiagnosticsRoute(onBack = { destination = Destination.HOME })
+        }
+
+        Destination.SETTINGS -> {
+            BackHandler { destination = Destination.HOME }
+            SettingsScreen(
+                onOpenBankApps = { destination = Destination.BANK_APPS },
+                onBack = { destination = Destination.HOME }
+            )
+        }
+
+        Destination.BANK_APPS -> {
+            BackHandler { destination = Destination.SETTINGS }
+            BankAppsRoute(onBack = { destination = Destination.SETTINGS })
+        }
     }
 }

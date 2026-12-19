@@ -19,6 +19,9 @@
 | Cambiar cómo se ve o se mueve el botón flotante | `capture/FloatingButtonController.kt`, `capture/FloatingButtonGeometry.kt`, `res/drawable/floating_button.xml`, `res/values/dimens.xml` |
 | Cambiar qué eventos recibe o qué puede hacer el servicio | `res/xml/capture_accessibility_service.xml` |
 | Cambiar cómo se elige la app en pantalla | `capture/ForegroundAppDetector.kt` (y su test) |
+| Cambiar cómo se decide si la app en pantalla es una banca | `capture/BankAppDetector.kt` (y su test) |
+| Cambiar la lista de bancas conocidas o cómo se guardan | `settings/BankApp.kt`, `settings/BankAppsRepository.kt`, `settings/InstalledAppsProvider.kt` |
+| Cambiar la pantalla de Ajustes o el selector de bancas | `ui/settings/SettingsScreen.kt`, `ui/settings/BankAppsScreen.kt`, `ui/settings/BankAppsViewModel.kt` |
 | Cambiar cómo se lee el texto de la pantalla | `capture/ScreenTextReader.kt` (y su test) |
 | Cambiar la captura de pantalla, el antirrebote o el espaciado entre capturas | `capture/ScreenshotCapturer.kt`, `capture/TapDebouncer.kt`, `capture/ScreenshotPacer.kt` |
 | Cambiar el diagnóstico de captura | `capture/CaptureDiagnostics.kt` (registro en memoria), `ui/diagnostics/DiagnosticsScreen.kt` |
@@ -31,7 +34,7 @@
 
 ## Flujo principal
 
-- **App:** `MainActivity` → `GastosTheme` → navegación mínima entre `HomeScreen` y `DiagnosticsRoute` (diagnóstico de captura).
+- **App:** `MainActivity` → `GastosTheme` → navegación mínima entre `HomeScreen`, `DiagnosticsRoute` (diagnóstico de captura) y `SettingsScreen` → `BankAppsRoute` (selector de bancas).
 - **Captura (spike de F1):** el sistema conecta `CaptureAccessibilityService`, que agrega el botón (`FloatingButtonController`). Los cambios de ventana solo deciden si el botón se oculta (Gastos en primer plano, pantalla bloqueada). Al tocarlo: `TapDebouncer` → `findForegroundApp()` (`getWindows()`) → `ScreenTextReader` → se oculta el botón y se espera (`ScreenshotPacer`) → `ScreenshotCapturer` (`takeScreenshot`) → `CaptureDiagnostics.record` (en memoria) → la pantalla de diagnóstico lo muestra.
 - En F2 el toque pasa a filtrar por banca configurada, abrir la grabación y guardar; ver el [plan, sección 3](planificacion/PLAN-IMPLEMENTACION.md#3-arquitectura).
 
@@ -56,10 +59,11 @@
 - `debug.keystore`: keystore de debug **compartida a propósito** (no es secreta) para que los APK de debug del CI se instalen uno encima del otro.
 - `proguard-rules.pro`: reglas propias de R8 (vacío por ahora).
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
-- `src/main/AndroidManifest.xml`: actividad principal, servicio de accesibilidad; respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
+- `src/main/AndroidManifest.xml`: actividad principal, servicio de accesibilidad, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
-  - `MainActivity.kt`: única actividad; aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico).
+  - `MainActivity.kt`: única actividad; aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico / Ajustes → Bancas).
   - `capture/`: servicio de accesibilidad y botón flotante (ADR 0002). Se reutiliza en F2.
+    - `BankAppDetector.kt`: regla pura que decide si el paquete en primer plano es una banca configurada (devuelve `bankAppId` o `null`).
     - `CaptureAccessibilityService.kt`: arma el botón, oculta/muestra según la pantalla y orquesta el toque.
     - `FloatingButtonController.kt`: la superposición (`TYPE_ACCESSIBILITY_OVERLAY`): toque o arrastre, borde, opacidad, motivos para ocultarse.
     - `FloatingButtonGeometry.kt`: cuentas puras del botón (touch slop, pegarse al borde).
@@ -75,18 +79,27 @@
     - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado).
     - `CaptureRepository.kt`: crear, pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
     - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
-  - `ui/home/HomeScreen.kt`: pantalla de inicio (con el acceso al diagnóstico).
+  - `settings/`: preferencias locales en DataStore Preferences (F2).
+    - `BankApp.kt`: modelo `BankApp`, lista de bancas bolivianas conocidas (`KnownBankApps`, por confirmar en pruebas del MVP) y `buildBankAppList` (combinar, filtrar y ordenar).
+    - `BankAppsRepository.kt`: persistencia en DataStore (`gastos_settings`) guardando diferencias respecto a `KnownBankApps` (`added`/`removed`), más `resetToDefaults`.
+    - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`) y normalización/deduplicación pura (`normalizeInstalledApps`).
+  - `ui/home/HomeScreen.kt`: pantalla de inicio (con el engranaje a Ajustes y el acceso al diagnóstico).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.
+  - `ui/settings/SettingsScreen.kt`: pantalla mínima de Ajustes (acceso a Bancas; se amplía en F2).
+  - `ui/settings/BankAppsViewModel.kt`: combina apps instaladas, `BankAppsRepository` y filtro de búsqueda en `BankAppsUiState`.
+  - `ui/settings/BankAppsScreen.kt`: `BankAppsRoute` y pantalla sin estado `BankAppsScreen` para marcar/desmarcar cualquier app como banca.
   - `ui/theme/Theme.kt`: `GastosTheme` (Material 3, claro/oscuro).
 - `src/main/res/`: textos, colores, tema de la ventana, ícono adaptativo, reglas de respaldo (`xml/backup_rules.xml`, `xml/data_extraction_rules.xml`).
   - `xml/capture_accessibility_service.xml`: configuración del servicio (eventos, `getWindows()`, captura, `isAccessibilityTool=false`).
-  - `drawable/floating_button.xml`, `drawable/ic_floating_button_glyph.xml`, `values/dimens.xml`: el botón flotante.
+  - `drawable/floating_button.xml`, `drawable/ic_floating_button_glyph.xml`, `drawable/ic_settings.xml`, `values/dimens.xml`: el botón flotante e ícono de Ajustes.
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
-  - `MainActivityTest.kt`: prueba de humo de la pantalla de inicio y de la navegación al diagnóstico.
-  - `capture/`: tests JVM de la lógica pura (app en pantalla, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
+  - `MainActivityTest.kt`: prueba de humo de Inicio, diagnóstico y navegación a Ajustes → Bancas.
+  - `capture/`: tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
   - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos), `DiskFileStoreTest`, `FakeFileStore`.
+  - `settings/`: `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` (Robolectric).
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
+  - `ui/settings/`: `BankAppsViewModelTest` (carga, toggle, búsqueda y restablecimiento) y `BankAppsScreenTest` (Compose UI con Robolectric).
 
 ### `.github/`
 

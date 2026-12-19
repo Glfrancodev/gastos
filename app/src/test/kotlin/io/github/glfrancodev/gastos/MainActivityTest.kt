@@ -2,6 +2,7 @@ package io.github.glfrancodev.gastos
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,5 +35,24 @@ class MainActivityTest {
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(open).assertIsDisplayed()
+    }
+
+    @Test
+    fun opensSettingsAndBankAppsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val bankAppsTitle = composeRule.activity.getString(R.string.settings_bank_apps_title)
+        val bankAppsReset = composeRule.activity.getString(R.string.bank_apps_reset)
+        val back = composeRule.activity.getString(R.string.settings_back)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(bankAppsTitle).performClick()
+        composeRule.onNodeWithText(bankAppsReset).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
     }
 }

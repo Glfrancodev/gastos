@@ -19,6 +19,9 @@
 | Captura (`captures` en la base `gastos.db`): fecha y hora, app de origen y banca, texto leído de la pantalla (`screenText`), texto del OCR y transcripción (los llena el procesamiento de F4), estado, intentos y código del último error (solo un código, sin datos personales) | Base de datos de Room en la carpeta privada de la app | Solo el texto del comprobante y el audio, hacia OpenAI, desde F4 | Hasta que se borra la captura | F2 |
 | Imagen del comprobante (`filesDir/captures/<id>.png`) | Carpeta privada de la app; solo si la app en pantalla es una banca configurada | No (nunca; el OCR es local) | Hasta que se borra la captura | F2 |
 | Audio (`filesDir/audio/<id>.m4a`) | Carpeta privada de la app | Sí, a OpenAI para transcribirlo, desde F4 | Hasta que se borra la captura | F2 |
+| Bancas configuradas (`filesDir/datastore/gastos_settings.preferences_pb`): paquetes marcados o desmarcados respecto a las bancas conocidas (solo identificadores de paquete) | DataStore Preferences en la carpeta privada de la app | No | Hasta que se cambia en Ajustes o se desinstala la app | F2 |
+
+**Listado de apps instaladas:** la app declara `<queries>` solo para apps con ícono en el launcher (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, sin `QUERY_ALL_PACKAGES`), únicamente para mostrar el selector en *Ajustes → Bancas*. La lista de apps instaladas nunca se guarda completa ni sale del celular.
 
 **Borrado:** borrar una captura borra en cascada su fila y sus archivos (imagen y audio).
 

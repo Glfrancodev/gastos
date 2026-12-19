@@ -2,6 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
+        Permite listar las apps con ícono en el launcher para marcar bancas en Ajustes (D15),
+        sin pedir QUERY_ALL_PACKAGES.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!--
         Respaldo automático de Android apagado: todo vive solo en el celular (ADR 0004).
         La base de datos y los archivos tampoco entran (decidido por defecto el 2026-12-19; se
         revisa con E3). Las exclusiones están en backup_rules.xml (API 30) y
