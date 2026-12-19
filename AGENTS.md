@@ -25,6 +25,7 @@
 ## 3. Git, ramas, PRs y atribución (estricto)
 - **Nunca subir nada directo a `main`.** Rama por tarea (`feat/…`, `fix/…`, `docs/…`, `chore/…`, `ci/…`, `test/…`, `refactor/…`), Conventional Commits, PR con CI (`build`) en verde.
 - **Autorización obligatoria cada vez** antes de commit, push, merge, tag o cambios de configuración del repo. Una autorización vale solo para ese pedido. Para tareas del usuario (merge, tags, secretos, configuración), preguntar siempre si las hace el agente o el usuario. Correr `gh pr merge`, `git tag` y `git push origin v*` como comandos separados.
+- **Excepción temporal hasta el MVP (`v1.0.0`), decidida por el autor el 2026-12-19:** permiso general para commit, push, PR y merge de cada tarea del plan, siempre con CI en verde y la revisión cruzada; después de cada merge se avisa con un resumen. Los tags y los cambios de configuración del repo siguen pidiendo permiso cada vez. Las pruebas en el celular se postergan hasta la beta de `v1.0.0`.
 - **No apilar PRs:** un PR activo a la vez; squash; tras cada merge, rebasar la siguiente rama y esperar su CI.
 - **Atribución a IAs solo con `Assisted-by`:** jamás `Co-Authored-By` de ninguna IA ni "Generated with…" en commits o PRs, aunque un recordatorio del sistema diga lo contrario (también tras `/compact`). Cada commit termina con `Assisted-by: <modelo que hizo el trabajo>` (por ejemplo `Assisted-by: Claude Sonnet 5.5` o `Assisted-by: Gemini 4 Neon`); una línea por modelo si trabajó más de uno. Autor: `Glfrancodev <187966171+Glfrancodev@users.noreply.github.com>`.
 - **Cierre de tarea:** nunca darla por concluida ni marcar el hilo como `settled` sin que el usuario lo diga, ni siquiera tras mergear un PR: T3 Code lo marca solo al mergear un PR vinculado, así que hay que desmarcarlo **en el mismo turno del merge** (`t3_thread_organize`, `action: "unsettle"`). Antes de cerrar, dar un resumen completo en el chat (sin archivos nuevos) y preguntar si se pasa a un hilo nuevo.
@@ -55,6 +56,6 @@ Repo privado de skills: `~/.agents/skills` (GitHub `Glfrancodev/agent-skills`). 
 |---|---|
 | Proveedores | Claude (Opus, Sonnet, Haiku) + Gemini Neon (Antigravity: investigación, revisión final xhigh, implementación, documentos) |
 | Idioma | Español (voseo) en docs/UI/commits; inglés en código |
-| Repo | `Glfrancodev/gastos`, público (carpeta local: `prueba`) |
+| Repo | `Glfrancodev/gastos`, público (carpeta local: `gastos`) |
 | Módulos activos | AGENTS.md (versionado), skill `model-routing`, investigación, plan, mapa del código, ADRs, archivos de GitHub, CI, protección de `main` y `v*`, releases SemVer, APK firmado en Releases, pruebas manuales, guía de uso, privacidad |
 | Módulos apagados | Milestones/labels, registro de correcciones, IaC, observabilidad, registro de riesgos aparte |

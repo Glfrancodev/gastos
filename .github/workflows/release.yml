@@ -1,6 +1,8 @@
 name: Release
 
-# Con un tag `vX.Y.Z`: compila el APK firmado y lo publica en GitHub Releases.
+# Con un tag `vX.Y.Z-beta.N`: compila el APK firmado y lo publica como pre-release (beta para las
+# pruebas completas; "última versión" y Obtainium la ignoran).
+# Con un tag `vX.Y.Z`: lo publica como última versión (solo después de que su beta pasó las pruebas).
 # A mano (`workflow_dispatch`): compila y firma con versión 0.0.0, sin publicar. Sirve para
 # probar la firma y los secrets antes de crear un tag.
 on:
@@ -30,13 +32,21 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             # SemVer: números sin ceros a la izquierda (v0.01.0 chocaría con el versionCode de v0.1.0).
-            if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "::error::El tag '$GITHUB_REF_NAME' no tiene el formato vX.Y.Z (por ejemplo v1.2.3)."
+            # Beta opcional: -beta.N con N de 1 a 98 (99 es la etapa de la versión estable en el versionCode).
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.([1-9]|[1-8][0-9]|9[0-8]))?$ ]]; then
+              echo "::error::El tag '$GITHUB_REF_NAME' no tiene el formato vX.Y.Z ni vX.Y.Z-beta.N (por ejemplo v1.2.3 o v1.2.3-beta.1, con N de 1 a 98)."
               exit 1
             fi
-            # 0.0.0 es la versión de workflow_dispatch y tiene el mismo versionCode (1) que 0.0.1.
-            if [ "$GITHUB_REF_NAME" = "v0.0.0" ]; then
-              echo "::error::v0.0.0 está reservado para las pruebas con workflow_dispatch."
+            # Una beta de una versión ya publicada tendría un versionCode menor y no se podría instalar encima.
+            STABLE_TAG="${GITHUB_REF_NAME%%-*}"
+            if [ "$STABLE_TAG" != "$GITHUB_REF_NAME" ] && git rev-parse -q --verify "refs/tags/$STABLE_TAG" > /dev/null; then
+              echo "::error::$STABLE_TAG ya está publicada: la beta tiene que ser de una versión nueva."
+              exit 1
+            fi
+            # 0.0.0 es la versión de workflow_dispatch: un tag v0.0.0 (o una beta suya) daría un APK
+            # con la misma versión que esas pruebas.
+            if [ "$STABLE_TAG" = "v0.0.0" ]; then
+              echo "::error::v0.0.0 y sus betas están reservados para las pruebas con workflow_dispatch."
               exit 1
             fi
             if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -157,10 +167,27 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           APK="gastos-$TAG.apk"
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          # Beta: pre-release. Estable: última versión (lo que ve la usuaria principal); sus notas
+          # cuentan desde la estable anterior, no desde la última beta.
+          NOTES=(--generate-notes)
+          case "$TAG" in
+            *-beta.*) CHANNEL=(--prerelease --latest=false) ;;
+            *)
+              CHANNEL=(--prerelease=false --latest)
+              # Si todavía no hay última versión (404), gh api falla y las notas cuentan desde el inicio.
+              if PREVIOUS=$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name // empty' 2> /dev/null) \
+                && [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$TAG" ]; then
+                NOTES+=(--notes-start-tag "$PREVIOUS")
+              fi
+              ;;
+          esac
+          if IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null); then
             gh release upload "$TAG" "$APK" --clobber
-            # Si un intento anterior quedó a medias, la release puede haber quedado como borrador.
-            gh release edit "$TAG" --draft=false
+            # Solo si un intento anterior la dejó como borrador: re-ejecutar una estable vieja no
+            # tiene que volver a marcarla como última versión.
+            if [ "$IS_DRAFT" = "true" ]; then
+              gh release edit "$TAG" --draft=false "${CHANNEL[@]}"
+            fi
           else
-            gh release create "$TAG" "$APK" --verify-tag --title "gastos $TAG" --generate-notes
+            gh release create "$TAG" "$APK" --verify-tag --title "gastos $TAG" "${NOTES[@]}" "${CHANNEL[@]}"
           fi

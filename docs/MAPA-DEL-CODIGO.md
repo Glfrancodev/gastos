@@ -41,7 +41,7 @@
 - `build.gradle.kts`: plugins compartidos, Spotless + ktlint (con reglas de Compose) y detekt.
 - `buildSrc/`: código que usan los scripts de Gradle, con sus propios tests (`./gradlew -p buildSrc test`; el CI y el release los corren).
   - `settings.gradle.kts`: le declara el catálogo de versiones, porque buildSrc no hereda el de la raíz.
-  - `src/main/kotlin/io/github/glfrancodev/gastos/buildlogic/AppVersion.kt`: `versionCode` a partir de la versión (`MAJOR·10000 + MINOR·100 + PATCH`).
+  - `src/main/kotlin/io/github/glfrancodev/gastos/buildlogic/AppVersion.kt`: `versionCode` a partir de la versión (`(MAJOR·10000 + MINOR·100 + PATCH)·100 + etapa`: `N` en `-beta.N`, 99 en la estable, 0 en `-dev`).
   - `src/test/kotlin/io/github/glfrancodev/gastos/buildlogic/AppVersionTest.kt`: tests de `AppVersion`.
 - `gradle.properties`: memoria de Gradle, caché, configuration cache.
 - `gradle/libs.versions.toml`: catálogo de versiones (misma combinación de toolchain que micparty).
@@ -80,7 +80,7 @@
 ### `.github/`
 
 - `workflows/ci.yml`: job `build` en cada PR y push a `main`.
-- `workflows/release.yml`: en tags `v*` valida el tag, compila el APK firmado y lo publica en Releases (`mapping.txt` queda como artefacto). A mano (`workflow_dispatch`) firma con versión `0.0.0` y no publica.
+- `workflows/release.yml`: en tags `v*` valida el tag, compila el APK firmado y lo publica en Releases: `vX.Y.Z-beta.N` como pre-release y `vX.Y.Z` como última versión (`mapping.txt` queda como artefacto). A mano (`workflow_dispatch`) firma con versión `0.0.0` y no publica.
 - `dependabot.yml`, `release.yml` (categorías de las notas de versión; no confundir con el workflow), plantillas de PR e issues.
 
 ### `docs/`
