@@ -66,7 +66,7 @@ class RecordingScreenTest {
         show(RecordingScreenState.MicPermissionMissing)
 
         composeRule.onNodeWithText("Falta permiso de micrófono").assertIsDisplayed()
-        composeRule.onNodeWithText("Cerrar").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("Cerrar").assertHeightIsAtLeast(64.dp).performClick()
         assertThat(calls).isEqualTo(listOf("close"))
     }
 
@@ -82,11 +82,13 @@ class RecordingScreenTest {
         val cancelled = RecordingState.Finished(RecordingOutcome.Cancelled("a"))
         val noMic = RecordingState.Finished(RecordingOutcome.Failed("a", FailureReason.MIC_PERMISSION_DENIED))
         val broken = RecordingState.Finished(RecordingOutcome.Failed("a", FailureReason.RECORDER_ERROR))
+        val interrupted = RecordingState.Finished(RecordingOutcome.Failed("a", FailureReason.INTERRUPTED))
 
         assertThat(screenState(RecordingState.Idle, 5, 30)).isEqualTo(RecordingScreenState.Recording(5, 30))
         assertThat(screenState(saved, 0, 30)).isEqualTo(RecordingScreenState.Saved)
         assertThat(screenState(cancelled, 0, 30)).isEqualTo(RecordingScreenState.Closed)
         assertThat(screenState(noMic, 0, 30)).isEqualTo(RecordingScreenState.MicPermissionMissing)
         assertThat(screenState(broken, 0, 30)).isEqualTo(RecordingScreenState.RecorderFailed)
+        assertThat(screenState(interrupted, 0, 30)).isEqualTo(RecordingScreenState.RecorderFailed)
     }
 }

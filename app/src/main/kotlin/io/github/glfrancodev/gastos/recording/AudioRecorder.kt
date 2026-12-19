@@ -9,11 +9,13 @@ import java.io.IOException
 /** El grabador no pudo arrancar. */
 class RecorderStartException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-/** Grabador de audio detrás de una interfaz para poder probar la lógica sin `MediaRecorder`. */
+/**
+ * Grabador de audio detrás de una interfaz para poder probar la lógica sin `MediaRecorder`.
+ * `RecordingController` llama a todos estos métodos desde un único hilo de IO (nunca el principal).
+ */
 interface AudioRecorder {
     /**
-     * Empieza a grabar en [output]. [onError] se llama (en el hilo principal) si el grabador falla
-     * después de arrancar.
+     * Empieza a grabar en [output]. [onError] se llama si el grabador falla después de arrancar.
      * @throws RecorderStartException si no pudo arrancar; el grabador queda liberado.
      */
     fun start(output: File, onError: () -> Unit)
@@ -28,10 +30,13 @@ interface AudioRecorder {
 /** [AudioRecorder] sobre `MediaRecorder`: AAC en `.m4a`, 44,1 kHz, 64 kbps, mono. */
 class MediaRecorderAudioRecorder(private val context: Context) : AudioRecorder {
     private var recorder: MediaRecorder? = null
+    private var output: File? = null
 
     override fun start(output: File, onError: () -> Unit) {
+        release() // por si quedó uno anterior
         val mediaRecorder = createMediaRecorder()
         recorder = mediaRecorder
+        this.output = output
         try {
             mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
             mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -57,7 +62,8 @@ class MediaRecorderAudioRecorder(private val context: Context) : AudioRecorder {
 
     override fun stop(): Boolean {
         val mediaRecorder = recorder ?: return false
-        return try {
+        val file = output
+        val stopped = try {
             mediaRecorder.stop()
             true
         } catch (
@@ -68,6 +74,7 @@ class MediaRecorderAudioRecorder(private val context: Context) : AudioRecorder {
         } finally {
             release()
         }
+        return stopped && file != null && file.length() > 0L
     }
 
     override fun cancel() {
@@ -75,8 +82,9 @@ class MediaRecorderAudioRecorder(private val context: Context) : AudioRecorder {
     }
 
     private fun release() {
-        recorder?.release()
+        val current = recorder
         recorder = null
+        current?.release()
     }
 
     @Suppress("DEPRECATION") // El constructor sin Context es la única opción en Android 11 (minSdk 30).

@@ -66,7 +66,7 @@
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
 - `src/main/AndroidManifest.xml`: actividad principal, `RecordingActivity`, servicio de accesibilidad, permisos `RECORD_AUDIO` y `VIBRATE`, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
-  - `MainActivity.kt`: única actividad; aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico / Ajustes → Bancas).
+  - `MainActivity.kt`: actividad principal (la grabación vive en `RecordingActivity`); aloja la UI de Compose y la navegación mínima (Inicio ↔ diagnóstico / Ajustes → Bancas).
   - `capture/`: servicio de accesibilidad y botón flotante (ADR 0002). Se reutiliza en F2.
     - `BankAppDetector.kt`: regla pura que decide si el paquete en primer plano es una banca configurada (devuelve `bankAppId` o `null`).
     - `CaptureAccessibilityService.kt`: arma el botón, oculta/muestra según la pantalla y orquesta el toque.
@@ -90,11 +90,11 @@
     - `InstalledAppsProvider.kt`: consulta apps con ícono en el launcher (`PackageManagerInstalledAppsProvider`) y normalización/deduplicación pura (`normalizeInstalledApps`).
   - `recording/`: grabación del audio (F2).
     - `RecordingOutcome.kt`: resultado (`Saved`/`Cancelled`/`Failed`), `EndReason`, `FailureReason`, `RecordingEvent`, `RecordingPolicy` (qué evento guarda y cuál descarta) y `RecordingFiles` (nombre del audio).
-    - `RecordingController.kt`: máquina de estados pura (`RecordingState`, `RecordingRequest`): arranque, tope de 30 s, eventos y un único resultado.
+    - `RecordingController.kt`: máquina de estados pura (`RecordingState`, `RecordingRequest`, `RecordingEnvironment`): arranque, tope de 30 s, eventos y un único resultado, con el grabador en un hilo de IO propio y el corte sin cancelación.
     - `AudioRecorder.kt`: interfaz y `MediaRecorderAudioRecorder` (AAC `.m4a`, 44,1 kHz, 64 kbps, mono; `MediaRecorder(context)` desde Android 12).
-    - `AudioFocusMonitor.kt`: avisa si otra app toma el audio (llamada), de mejor esfuerzo.
-    - `RecordingResultHub.kt`: canal en memoria por el que la Activity entrega el resultado al flujo de captura.
-    - `RecordingActivity.kt`: la actividad translúcida (`excludeFromRecents`, `noHistory`, `taskAffinity` propia); no pide el permiso de micrófono.
+    - `AudioFocusMonitor.kt`: avisa en el hilo principal si otra app toma el audio (llamada), de mejor esfuerzo.
+    - `RecordingResultHub.kt`: canal en memoria por el que la Activity entrega el resultado al flujo de captura (`setListener`, `clearListener`; el servicio quita su oyente en `onDestroy`).
+    - `RecordingActivity.kt`: la actividad translúcida (`excludeFromRecents`, `noHistory`, `taskAffinity` propia); no pide el permiso de micrófono, se cierra al irse de pantalla, ignora la recreación y responde `RECORDER_BUSY` a una segunda captura.
     - `RecordingScreen.kt`, `RecordingScreenState.kt`: UI sin estado (micrófono, tiempo, "Listo", "Cancelar", "Anotado ✓", avisos).
   - `ui/home/HomeScreen.kt`: pantalla de inicio (con el engranaje a Ajustes y el acceso al diagnóstico).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.

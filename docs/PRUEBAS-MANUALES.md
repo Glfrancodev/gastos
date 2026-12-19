@@ -170,6 +170,9 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | G12 | Después de grabar sobre una banca, volver a la banca | La banca sigue en la misma pantalla (la grabación no tocó su sesión) | |
 | G13 | Grabar con la pantalla de la banca en modo oscuro y claro | La pantallita se lee bien en los dos | |
 | G14 | Probar en el A32 **y** en el Tecno (HiOS): ¿la pantalla se abre desde el servicio sin que el sistema la bloquee? | Se abre siempre, también con la app de fondo | |
+| G15 | Poner la letra del sistema al máximo y girar el celular a horizontal | La pantallita se puede desplazar y "Listo" sigue accesible | |
+| G16 | En el A32 y el Tecno, bloquear la pantalla durante la grabación (varias veces) | Se guarda; al desbloquear no queda ninguna pantalla de grabación abierta ni el audio de otras apps en pausa | |
+| G17 | Con la grabación abierta, abrir Recientes | Gastos no aparece en Recientes y la banca conserva su tarea | |
 
 ## Próximas fases
 

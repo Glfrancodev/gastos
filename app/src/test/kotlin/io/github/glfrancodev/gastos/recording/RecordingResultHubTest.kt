@@ -48,4 +48,33 @@ class RecordingResultHubTest {
         hub.setListener { received += it }
         assertThat(received).containsExactly(first)
     }
+
+    @Test
+    fun clearListenerOnlyRemovesTheExpectedOne() {
+        val hub = RecordingResultHub()
+        val old: (RecordingOutcome) -> Unit = { }
+        val received = mutableListOf<RecordingOutcome>()
+        val current: (RecordingOutcome) -> Unit = { received += it }
+        hub.setListener(old)
+        hub.setListener(current)
+
+        hub.clearListener(old)
+        hub.publish(first)
+        assertThat(received).containsExactly(first)
+
+        hub.clearListener(current)
+        hub.publish(second)
+        assertThat(received).containsExactly(first)
+    }
+
+    @Test
+    fun clearPendingDropsWaitingOutcomes() {
+        val hub = RecordingResultHub()
+        hub.publish(first)
+        hub.clearPending()
+
+        val received = mutableListOf<RecordingOutcome>()
+        hub.setListener { received += it }
+        assertThat(received).isEmpty()
+    }
 }

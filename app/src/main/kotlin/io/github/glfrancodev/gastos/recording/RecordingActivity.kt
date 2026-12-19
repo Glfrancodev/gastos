@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -17,9 +19,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.lifecycleScope
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileNames
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
@@ -36,12 +36,19 @@ import kotlinx.coroutines.launch
  * **Cómo la abre el flujo de captura (F2 tarea 4):** desde el servicio, con
  * `startActivity(RecordingActivity.createIntent(context, captureId))`. `captureId` es el id de la
  * `Capture` (un nombre simple, sin separadores): el audio queda en `FileStore` como
- * [RecordingFiles.audioFileName]. Antes de abrirla hay que ocultar el botón flotante, y no se debe
- * abrir otra mientras haya una grabando (un segundo intent con la actividad ya abierta se ignora).
+ * [RecordingFiles.audioFileName]. Antes de abrirla hay que ocultar el botón flotante.
  *
  * **Cómo recibe el resultado:** registrando un oyente en [RecordingResultHub.shared] **antes** de
- * abrirla; recibe un único [RecordingOutcome] por `captureId` (ver su KDoc para qué guardar en cada
+ * abrirla y quitándolo en el `onDestroy()` del servicio (ver el hub). Recibe un único
+ * [RecordingOutcome] por `captureId`, en el hilo principal (ver su KDoc para qué guardar en cada
  * caso).
+ *
+ * **Una sola grabación a la vez:** si llega otro `captureId` con la Activity todavía abierta (grabando
+ * o mostrando "Anotado ✓"), no se graba y se publica `Failed(RECORDER_BUSY)` para ese id. El mismo id
+ * de nuevo se ignora.
+ *
+ * **Recreación:** si el sistema recrea la Activity (restauración tras matar el proceso) se cierra sin
+ * grabar ni publicar nada; la grabación original ya terminó con su resultado al irse de pantalla.
  *
  * No pide el permiso de micrófono: sin él termina con `Failed(MIC_PERMISSION_DENIED)` y avisa. Lo
  * pide el asistente de instalación (F2 tarea 6).
@@ -51,54 +58,69 @@ import kotlinx.coroutines.launch
  * `taskAffinity` propia en el manifiesto.
  */
 class RecordingActivity : ComponentActivity() {
+    private var captureId: String? = null
     private var controller: RecordingController? = null
     private var focusMonitor: AudioFocusMonitor? = null
     private var scope: CoroutineScope? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val captureId = intent.getStringExtra(EXTRA_CAPTURE_ID)?.takeIf { isValidCaptureId(it) }
-        if (captureId == null) {
+        val requestedId = intent.getStringExtra(EXTRA_CAPTURE_ID)?.takeIf { isValidCaptureId(it) }
+        if (savedInstanceState != null || requestedId == null) {
+            // Recreada por el sistema o sin id: nada que grabar (y nada que publicar).
             finish()
             return
         }
+        captureId = requestedId
 
-        // Scope propio (no `lifecycleScope`) para que el borrado de un audio descartado y el tope
-        // de duración no se corten si la actividad se destruye; se cancela en onDestroy.
+        // Un solo alcance para arrancar, el tope de duración y el corte. Se cancela en onDestroy; el
+        // corte del grabador y la entrega del resultado corren sin cancelación (ver el controlador).
         val recordingScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = recordingScope
         val recordingController =
             RecordingController(
-                request = RecordingRequest(captureId),
+                request = RecordingRequest(requestedId),
                 recorder = MediaRecorderAudioRecorder(applicationContext),
                 fileStore = DiskFileStore(filesDir),
-                scope = recordingScope,
-                clock = SystemClock::elapsedRealtime,
-                onOutcome = RecordingResultHub.shared::publish
+                environment = RecordingEnvironment(recordingScope, SystemClock::elapsedRealtime),
+                onOutcome = ::deliverOutcome
             )
         controller = recordingController
         focusMonitor = AudioFocusMonitor(this) { recordingController.onEvent(RecordingEvent.AUDIO_FOCUS_LOST) }
 
         setContent {
             GastosTheme {
-                RecordingRoute(
-                    controller = recordingController,
-                    onFinish = ::onRecordingFinished
-                )
+                RecordingRoute(controller = recordingController)
             }
         }
 
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        lifecycleScope.launch {
+        recordingScope.launch {
             if (granted) focusMonitor?.start()
             recordingController.start(granted)
         }
     }
 
-    /** Home, bloqueo de pantalla, llamada u otra app encima: se guarda lo grabado. */
+    /** Otra captura mientras ésta sigue abierta: no se graba; se avisa con `Failed(RECORDER_BUSY)`. */
+    public override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val newId = intent.getStringExtra(EXTRA_CAPTURE_ID)?.takeIf { isValidCaptureId(it) }
+        if (newId != null && newId != captureId) {
+            RecordingResultHub.shared.publish(RecordingOutcome.Failed(newId, FailureReason.RECORDER_BUSY))
+        }
+    }
+
+    /**
+     * Home, bloqueo de pantalla, llamada u otra app encima: se guarda lo grabado y se cierra. En
+     * algunos celulares (Samsung, HiOS) el bloqueo llega a `onStop` sin `onDestroy`, así que acá se
+     * libera todo.
+     */
     override fun onStop() {
         super.onStop()
         controller?.onEvent(RecordingEvent.LEFT_SCREEN)
+        focusMonitor?.stop()
+        if (!isFinishing) finish()
     }
 
     override fun onDestroy() {
@@ -109,14 +131,21 @@ class RecordingActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    /** Vibración de confirmación solo cuando la usuaria terminó (Listo o tope), no al salir. */
-    private fun onRecordingFinished(outcome: RecordingOutcome) {
-        focusMonitor?.stop()
-        if (outcome is RecordingOutcome.Saved &&
-            (outcome.reason == EndReason.DONE || outcome.reason == EndReason.TIME_LIMIT)
-        ) {
-            vibrate()
+    /**
+     * Llamado por el controlador desde un hilo de fondo: pasa al hilo principal, suelta el foco,
+     * vibra solo si terminó la usuaria ("Listo" o tope) y entrega el resultado.
+     */
+    private fun deliverOutcome(outcome: RecordingOutcome) {
+        val action = {
+            focusMonitor?.stop()
+            if (outcome is RecordingOutcome.Saved &&
+                (outcome.reason == EndReason.DONE || outcome.reason == EndReason.TIME_LIMIT)
+            ) {
+                vibrate()
+            }
+            RecordingResultHub.shared.publish(outcome)
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
     }
 
     private fun vibrate() {
@@ -127,12 +156,13 @@ class RecordingActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun RecordingRoute(controller: RecordingController, onFinish: (RecordingOutcome) -> Unit) {
+    private fun RecordingRoute(controller: RecordingController) {
         val state by controller.state.collectAsState()
-        val currentOnFinished by rememberUpdatedState(onFinish)
         var elapsedMs by remember { mutableLongStateOf(0L) }
 
-        BackHandler { controller.onEvent(RecordingEvent.BACK) }
+        // Con la grabación en curso, Atrás guarda; con un aviso ya terminado, Atrás lo cierra (el
+        // comportamiento por defecto de la Activity).
+        BackHandler(enabled = state !is RecordingState.Finished) { controller.onEvent(RecordingEvent.BACK) }
         LaunchedEffect(Unit) {
             while (true) {
                 elapsedMs = controller.elapsedMs()
@@ -141,22 +171,21 @@ class RecordingActivity : ComponentActivity() {
         }
         val finished = state as? RecordingState.Finished
         LaunchedEffect(finished) {
-            if (finished != null) {
-                currentOnFinished(finished.outcome)
-                // Se muestra "Anotado ✓" un instante; el aviso de error queda hasta que se cierre.
-                when (val outcome = finished.outcome) {
-                    is RecordingOutcome.Saved -> {
-                        if (outcome.reason != EndReason.LEFT_SCREEN) delay(SAVED_FLASH_MS)
-                        finish()
-                    }
-
-                    is RecordingOutcome.Cancelled -> finish()
-
-                    is RecordingOutcome.Failed -> {
-                        delay(ERROR_VISIBLE_MS)
-                        finish()
-                    }
+            // Se muestra "Anotado ✓" un instante; el aviso de error queda unos segundos.
+            when (val outcome = finished?.outcome) {
+                is RecordingOutcome.Saved -> {
+                    if (outcome.reason != EndReason.LEFT_SCREEN) delay(SAVED_FLASH_MS)
+                    finish()
                 }
+
+                is RecordingOutcome.Cancelled -> finish()
+
+                is RecordingOutcome.Failed -> {
+                    delay(ERROR_VISIBLE_MS)
+                    finish()
+                }
+
+                null -> Unit
             }
         }
         RecordingScreen(
@@ -200,7 +229,10 @@ internal fun screenState(state: RecordingState, elapsedMs: Long, maxMs: Long): R
             is RecordingOutcome.Failed ->
                 when (outcome.reason) {
                     FailureReason.MIC_PERMISSION_DENIED -> RecordingScreenState.MicPermissionMissing
-                    FailureReason.RECORDER_ERROR -> RecordingScreenState.RecorderFailed
+
+                    FailureReason.RECORDER_ERROR,
+                    FailureReason.INTERRUPTED,
+                    FailureReason.RECORDER_BUSY -> RecordingScreenState.RecorderFailed
                 }
         }
 }

@@ -27,7 +27,16 @@ enum class FailureReason {
     MIC_PERMISSION_DENIED,
 
     /** El grabador no pudo arrancar o no dejó un archivo válido. */
-    RECORDER_ERROR
+    RECORDER_ERROR,
+
+    /**
+     * La pantalla se cerró (Home, bloqueo, llamada, destrucción de la Activity) **antes** de que
+     * empezara a grabar: no hay audio. Con "Cancelar" antes de empezar el resultado es `Cancelled`.
+     */
+    INTERRUPTED,
+
+    /** Llegó un pedido de grabación mientras otra seguía abierta: este `captureId` no se grabó. */
+    RECORDER_BUSY
 }
 
 /**
@@ -38,8 +47,10 @@ enum class FailureReason {
  *   es su duración; hay que guardar la `Capture` con `audioFile` y `audioDurationMs`.
  * - [Cancelled]: la usuaria apretó "Cancelar". No queda audio y **no hay que guardar nada** (ni
  *   siquiera la imagen de una banca).
- * - [Failed]: no hay audio. En una banca hay que guardar igual la captura sin audio; en efectivo no
- *   hay nada que guardar (plan, sección 3). La pantalla ya mostró el aviso.
+ * - [Failed]: no hay audio (ver [FailureReason]). En una banca hay que guardar igual la captura sin
+ *   audio; en efectivo no hay nada que guardar (plan, sección 3). Si la pantalla alcanzó a abrirse,
+ *   ya mostró el aviso. Un evento de salida (Home, bloqueo, llamada) antes de empezar a grabar da
+ *   `Failed(INTERRUPTED)`, no `Cancelled`: solo "Cancelar" descarta.
  */
 sealed interface RecordingOutcome {
     val captureId: String
