@@ -19,6 +19,7 @@
 | Cambiar la lista de capturas (Ajustes → Capturas), miniaturas o reproducción de audio | `ui/captures/CapturesScreen.kt`, `ui/captures/CapturesViewModel.kt`, `ui/captures/CaptureThumbnailLoader.kt`, `ui/captures/CaptureAudioPlayer.kt` |
 | Cambiar qué hace el toque del botón flotante (pasos del gesto) | `capture/CaptureFlow.kt` (y su test); el servicio solo conecta Android (`CaptureAccessibilityService.kt`, `ServiceCaptureHost`) |
 | Cambiar qué se guarda según banca/efectivo y el resultado de la grabación | `capture/CapturePolicy.kt` (y su test) |
+| Cambiar cómo se habla con OpenAI (pedidos, timeouts, errores) | `processing/openai/HttpOpenAiClient.kt`, `processing/openai/OpenAiException.kt` (y su test) |
 | Cambiar cómo se arman las dependencias (base, archivos, DataStore) | `AppContainer.kt` (`AppContainer`, `GastosApp`) |
 | Cambiar cómo se ve o se mueve el botón flotante | `capture/FloatingButtonController.kt`, `capture/FloatingButtonGeometry.kt`, `res/drawable/floating_button.xml`, `res/values/dimens.xml` |
 | Cambiar cómo se recuerda la posición del botón | `settings/ButtonPositionStore.kt` |
@@ -119,6 +120,10 @@
     - `RecordingResultHub.kt`: canal en memoria por el que la Activity entrega el resultado al flujo de captura (`setListener`, `clearListener`; el servicio quita su oyente en `onDestroy`).
     - `RecordingActivity.kt`: la actividad translúcida (`excludeFromRecents`, `noHistory`, `taskAffinity` propia); no pide el permiso de micrófono, se cierra al irse de pantalla, ignora la recreación y responde `RECORDER_BUSY` a una segunda captura.
     - `RecordingScreen.kt`, `RecordingScreenState.kt`: UI sin estado (micrófono, tiempo, "Listo", "Cancelar", "Anotado ✓", avisos).
+  - `processing/openai/`: cliente de OpenAI (F4). Sin APIs de Android, para que lo reuse el arnés JVM.
+    - `OpenAiClient.kt`: interfaz con `transcribe` (`/v1/audio/transcriptions`) y `extract` (`/v1/responses`, `json_schema` estricto), y sus pedidos `TranscriptionRequest` y `ExtractionRequest` (el esquema lo pone quien lo usa).
+    - `HttpOpenAiClient.kt`: implementación con OkHttp y kotlinx.serialization; la API key llega por `() -> String?` y solo va en `Authorization`; timeouts en `OpenAiTimeouts`; no reintenta ni loguea.
+    - `OpenAiException.kt`: errores tipados con `retryable` y `code` (key inválida, cuota, límite con `Retry-After`, 5xx, timeout, red, JSON inválido, rechazo, incompleta…) para que decida el worker.
   - `export/`: exportar capturas (F3, para el autor).
     - `CaptureExporter.kt`: arma en streaming (`ZipOutputStream` sobre `FileOutputStream`, copia por buffer, cancelable, en IO) el zip `cacheDir/exports/gastos-capturas-<fecha>.zip` con `captures.json` (`formatVersion`, `exportedAt`, todas las columnas de `Capture` y `missingFiles`, con `org.json` del SDK), `screenshots/` y `audio/`; omite y anota los archivos que faltan, borra el zip parcial si falla o se cancela y `clearTemporaries(olderThan)` limpia la carpeta (todo o solo lo más viejo que un plazo), `delete(zip)` borra uno y las tres operaciones van bajo un `Mutex`. `ExportResult`.
     - `ExportSharing.kt`: `FileProvider` (`uriFor`) y el chooser de `ACTION_SEND` (`application/zip`, `FLAG_GRANT_READ_URI_PERMISSION`).
@@ -159,6 +164,7 @@
   - `recording/`: `RecordingControllerTest` (con `FakeAudioRecorder` y `FakeFileStore`, tiempo virtual), `RecordingPolicyTest`, `RecordingResultHubTest`, `RecordingScreenTest` y `RecordingActivityTest` (Robolectric).
   - `ui/captures/`: `CapturesViewModelTest` (formato `America/La_Paz`, origen banca/efectivo, Room en memoria, reproducción y borrado en cascada), `CapturesScreenTest` (Compose UI con Robolectric), `CaptureThumbnailLoaderTest` (`calculateInSampleSize` y decodificación reducida de PNG) y `MediaPlayerCaptureAudioPlayerTest`.
   - `export/`: `CaptureExporterTest` (contenido del zip y JSON con todos los campos, archivo faltante, nombres inválidos, borrado del parcial por falla y por cancelación, limpieza de la carpeta) y `ExportSharingTest` (el `FileProvider` resuelve la URI y rechaza lo que está fuera de `exports/`, y el intent del chooser).
+  - `processing/openai/`: `HttpOpenAiClientTest` (MockWebServer: pedido y encabezados, multipart, `json_schema` estricto, parseo, 401/403, 429 con y sin `Retry-After`, `insufficient_quota`, 5xx, timeout, red, JSON inválido, rechazo, incompleta) y `FakeOpenAiClient` (respuestas programables y registro de llamadas, para el worker).
   - `ui/export/`: `ExportViewModelTest` (Room en memoria: conteo, ciclo exportar → compartir → borrar, falla y reintento, archivos omitidos) y `ExportScreenTest` (Compose UI).
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
   - `ui/home/`: `HomeReadinessTest` (regla pura: listo, nunca configurado, servicio apagado y gracia vencida), `HomeViewModelTest` (`Loading` inicial, refresco, `serviceConnected`, período de gracia con tiempo virtual y aviso de servicio apagado) y `HomeScreenTest` (Compose UI, estado `Loading`, aviso de servicio apagado con botón ≥ 64 dp y respaldos de intents en Robolectric).

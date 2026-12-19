@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tarea 1 hecha en #26) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -810,6 +810,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Manejo de 429, 5xx, timeouts y JSON inválido.
    - Tests con MockWebServer y `FakeOpenAiClient`.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #26 (2026-12-19). OkHttp + kotlinx.serialization (solo el runtime JSON, sin plugin); errores tipados en `OpenAiException` con `retryable`; el cliente no reintenta. Todavía no usa la red de la app: el permiso `INTERNET` se agrega con el worker (tarea 7).
 2. **Rama `feat/f4-ajustes-ia`.**
    - Ajustes → IA: API key cifrada con Android Keystore (AES-GCM), modelos, esfuerzo de razonamiento y "Probar conexión" (usa el cliente).
    - `⚙️ Sonnet 5.5`.

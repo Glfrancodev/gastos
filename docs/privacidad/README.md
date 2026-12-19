@@ -45,7 +45,7 @@ Se completa en F4 (gastos, categorías, API key, envíos a OpenAI) y F5 (retenci
 
 | Servicio | Qué recibe | Política | Desde |
 |---|---|---|---|
-| — | — | — | F4: OpenAI ([uso de datos de la API](https://developers.openai.com/api/docs/guides/your-data)) |
+| OpenAI (`api.openai.com`) | **Audio** del gasto (`POST /v1/audio/transcriptions`) y **texto** del comprobante más la transcripción (`POST /v1/responses`, con `store: false`). **Nunca la imagen.** La API key va solo en el encabezado `Authorization`; ni la key ni el contenido de los pedidos se escriben en logs. *El cliente existe desde F4 (tarea 1), pero todavía nada lo llama: hoy no sale ningún dato.* | F4: OpenAI ([uso de datos de la API](https://developers.openai.com/api/docs/guides/your-data)) |
 
 ## Marco legal
 
