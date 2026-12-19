@@ -148,6 +148,32 @@ Los paquetes pre-marcados en `KnownBankApps` salieron de Google Play y hay que c
 | C3 | Cerrar Gastos por completo (forzar detención o cerrar de Recientes) y volver a abrir *Ajustes → Bancas* | La app nueva sigue marcada y la banca conocida desmarcada sigue apagada | |
 | C4 | Tocar **Restablecer** | Vuelven a quedar marcadas solo las bancas conocidas instaladas | |
 
+## F2 · Grabación
+
+> Las pruebas de F1–F5 se postergaron hasta la beta de `v1.0.0`. La pantalla de grabación todavía no se abre desde el botón flotante (eso llega con el flujo de captura, F2 tarea 4), así que estos pasos se corren cuando el flujo esté armado. Antes: conceder el micrófono a Gastos (*Ajustes de Android → Apps → Gastos → Permisos → Micrófono*) y excluir la app de la revocación automática de permisos.
+
+Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que aparezca la pantallita con el micrófono. Luego revisar en *Ajustes → Capturas* (F2 tarea 5) o con `adb shell run-as io.github.glfrancodev.gastos.debug ls files/audio` que el audio quedó (`<id>.m4a`).
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| G1 | Abrir la grabación, decir una frase y tocar **Listo** | Vibra, aparece "Anotado ✓" un instante y se cierra; el audio queda guardado con la duración aproximada de lo hablado | |
+| G2 | Abrir y tocar **Listo** sin decir nada | Se guarda igual (audio de silencio) | |
+| G3 | Hablar sin tocar nada durante 30 s | A los 30 s se corta sola, vibra y muestra "Anotado ✓"; el contador nunca pasa de "30 s de 30 s" | |
+| G4 | Abrir y tocar **Cancelar** (el botón chico) | La pantalla se cierra sin vibrar y no queda ningún audio ni captura | |
+| G5 | Grabar 5 s y apretar **Atrás** (botón o gesto) | Se guarda lo grabado (5 s aprox.) | |
+| G6 | Grabar 5 s y apretar **Home** | Se corta y se guarda lo grabado; la banca sigue como estaba, sin que aparezca "Gastos" en Recientes | |
+| G7 | Grabar 5 s y bloquear la pantalla con el botón de encendido | Se guarda lo grabado; al desbloquear no queda la grabación abierta | |
+| G8 | Grabar y recibir una llamada (llamar desde otro celular) | Se corta y se guarda lo grabado hasta la llamada | |
+| G9 | Revocar el permiso de micrófono y tocar el botón | Aparece "Falta permiso de micrófono" y se cierra solo a los 4 s o con **Cerrar**; sobre una banca la captura se guarda sin audio, sobre otra app no se guarda nada | |
+| G10 | Rotar el celular mientras graba | La grabación sigue sin cortarse | |
+| G11 | Tocar el botón dos veces seguidas muy rápido | Hay una sola grabación abierta | |
+| G12 | Después de grabar sobre una banca, volver a la banca | La banca sigue en la misma pantalla (la grabación no tocó su sesión) | |
+| G13 | Grabar con la pantalla de la banca en modo oscuro y claro | La pantallita se lee bien en los dos | |
+| G14 | Probar en el A32 **y** en el Tecno (HiOS): ¿la pantalla se abre desde el servicio sin que el sistema la bloquee? | Se abre siempre, también con la app de fondo | |
+| G15 | Poner la letra del sistema al máximo y girar el celular a horizontal | La pantallita se puede desplazar y "Listo" sigue accesible | |
+| G16 | En el A32 y el Tecno, bloquear la pantalla durante la grabación (varias veces) | Se guarda; al desbloquear no queda ninguna pantalla de grabación abierta ni el audio de otras apps en pausa | |
+| G17 | Con la grabación abierta, abrir Recientes | Gastos no aparece en Recientes y la banca conserva su tarea | |
+
 ## Próximas fases
 
-Los pasos restantes de F2 (grabación, flujo completo y casos borde) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.
+Los pasos restantes de F2 (flujo completo de captura y sus casos borde) y F3 (prueba con la usuaria principal) se agregan acá en los PRs de cada fase.

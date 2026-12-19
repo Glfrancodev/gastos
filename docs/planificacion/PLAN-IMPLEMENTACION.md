@@ -680,6 +680,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Casos borde de la sección 3: Back, Home, bloqueo y llamada guardan; sin permiso de micrófono.
    - `AudioRecorder` con `MediaRecorder(context)` a 44,1 kHz y 64 kbps.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #17 (2026-12-19).
 4. **Rama `feat/f2-flujo-captura`.**
    - Une el botón con la detección de banca, la captura y el texto, la grabación y el guardado en `Capture`.
    - Si no es banca, no guarda ni imagen ni texto. Si falla la captura, sigue con el audio.

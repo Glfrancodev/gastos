@@ -30,6 +30,17 @@
         <item quantity="other">%1$d bancas marcadas</item>
     </plurals>
 
+    <!-- Grabación del gasto -->
+    <string name="recording_mic_description">Micrófono</string>
+    <string name="recording_listening">Contame el gasto</string>
+    <string name="recording_elapsed">%1$d s de %2$d s</string>
+    <string name="recording_done">Listo</string>
+    <string name="recording_cancel">Cancelar</string>
+    <string name="recording_saved">Anotado ✓</string>
+    <string name="recording_mic_permission_missing">Falta permiso de micrófono</string>
+    <string name="recording_failed">No se pudo grabar el audio</string>
+    <string name="recording_close">Cerrar</string>
+
     <!-- Servicio de accesibilidad y botón flotante -->
     <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás, detecta la app en pantalla, lee su texto y saca una captura. En esta versión de prueba (F1) el resultado queda solo en memoria, en el diagnóstico de captura, y se borra al cerrarse la app. No envía nada por internet.</string>
     <string name="floating_button_description">Anotar gasto</string>

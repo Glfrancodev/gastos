@@ -9,4 +9,12 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/window_background</item>
     </style>
+
+    <!-- Pantalla de grabación: translúcida, para ver la app de abajo atenuada. -->
+    <style name="Theme.Gastos.Recording" parent="Theme.Gastos">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
