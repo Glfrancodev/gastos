@@ -27,6 +27,8 @@
 | Cambiar cómo se decide si la app en pantalla es una banca | `capture/BankAppDetector.kt` (y su test) |
 | Cambiar la lista de bancas conocidas o cómo se guardan | `settings/BankApp.kt`, `settings/BankAppsRepository.kt`, `settings/InstalledAppsProvider.kt` |
 | Cambiar el asistente de instalación, los pasos o el chequeo de revocación automática | `ui/setup/SetupStep.kt`, `ui/setup/SetupWizardViewModel.kt`, `ui/setup/SetupWizardScreen.kt`, `ui/setup/UnusedAppRestrictionsChecker.kt`, `settings/SetupPreferencesStore.kt` |
+| Cambiar qué entra en el zip de exportación, su JSON o cómo se comparte | `export/CaptureExporter.kt`, `export/ExportSharing.kt`, `res/xml/file_paths.xml`, `<provider>` en `AndroidManifest.xml` |
+| Cambiar la pantalla *Ajustes → Exportar capturas* | `ui/export/ExportScreen.kt`, `ui/export/ExportViewModel.kt` |
 | Cambiar la pantalla de Ajustes o el selector de bancas | `ui/settings/SettingsScreen.kt`, `ui/settings/BankAppsScreen.kt`, `ui/settings/BankAppsViewModel.kt` |
 | Cambiar cómo se lee el texto de la pantalla | `capture/ScreenTextReader.kt` (y su test) |
 | Cambiar la captura de pantalla, el antirrebote o el espaciado entre capturas | `capture/ScreenshotCapturer.kt`, `capture/TapDebouncer.kt`, `capture/ScreenshotPacer.kt` |
@@ -76,9 +78,9 @@
 - `debug.keystore`: keystore de debug **compartida a propósito** (no es secreta) para que los APK de debug del CI se instalen uno encima del otro.
 - `proguard-rules.pro`: reglas propias de R8 (vacío por ahora).
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.
-- `src/main/AndroidManifest.xml`: actividad principal, `RecordingActivity`, servicio de accesibilidad, permisos `RECORD_AUDIO` y `VIBRATE`, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`).
+- `src/main/AndroidManifest.xml`: actividad principal, `RecordingActivity`, servicio de accesibilidad, permisos `RECORD_AUDIO` y `VIBRATE`, `<queries>` de apps con ícono (`MAIN`/`LAUNCHER`, sin `QUERY_ALL_PACKAGES`); respaldo de Android apagado, con exclusiones (`backup_rules.xml`); `FileProvider` no exportado para compartir el zip.
 - `src/main/kotlin/io/github/glfrancodev/gastos/`
-  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, repositorios, DataStore, `SetupPreferencesStore`, `InstalledAppsProvider`, `AppLabelResolver`, `CaptureReadinessChecker` y `UnusedAppRestrictionsChecker`, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja) y `Context.appContainer`.
+  - `AppContainer.kt`: `AppContainer` (base, `FileStore`, `CaptureExporter`, repositorios, DataStore, `SetupPreferencesStore`, `InstalledAppsProvider`, `AppLabelResolver`, `CaptureReadinessChecker` y `UnusedAppRestrictionsChecker`, creados al primer uso, uno por proceso), `GastosApp` (la `Application` que lo aloja) y `Context.appContainer`.
   - `MainActivity.kt`: actividad principal (la grabación vive en `RecordingActivity`); aloja `GastosTheme` y `GastosNavigation`.
   - `capture/`: servicio de accesibilidad, botón flotante y el gesto de captura (ADR 0002).
     - `BankAppDetector.kt`: regla pura que decide si el paquete en primer plano es una banca configurada (devuelve `bankAppId` o `null`).
@@ -116,18 +118,24 @@
     - `RecordingResultHub.kt`: canal en memoria por el que la Activity entrega el resultado al flujo de captura (`setListener`, `clearListener`; el servicio quita su oyente en `onDestroy`).
     - `RecordingActivity.kt`: la actividad translúcida (`excludeFromRecents`, `noHistory`, `taskAffinity` propia); no pide el permiso de micrófono, se cierra al irse de pantalla, ignora la recreación y responde `RECORDER_BUSY` a una segunda captura.
     - `RecordingScreen.kt`, `RecordingScreenState.kt`: UI sin estado (micrófono, tiempo, "Listo", "Cancelar", "Anotado ✓", avisos).
+  - `export/`: exportar capturas (F3, para el autor).
+    - `CaptureExporter.kt`: arma en streaming (`ZipOutputStream` sobre `FileOutputStream`, copia por buffer, cancelable, en IO) el zip `cacheDir/exports/gastos-capturas-<fecha>.zip` con `captures.json` (`formatVersion`, `exportedAt`, todas las columnas de `Capture` y `missingFiles`, con `org.json` del SDK), `screenshots/` y `audio/`; omite y anota los archivos que faltan, borra el zip parcial si falla o se cancela y `clearTemporaries()` vacía la carpeta. `ExportResult`.
+    - `ExportSharing.kt`: `FileProvider` (`uriFor`) y el chooser de `ACTION_SEND` (`application/zip`, `FLAG_GRANT_READ_URI_PERMISSION`).
   - `ui/captures/`: pantalla *Ajustes → Capturas*.
     - `CapturesScreen.kt`: `CapturesRoute` (detiene el audio al salir y en `ON_STOP`) y pantalla sin estado `CapturesScreen` (hora en `America/La_Paz`, banca o "Efectivo", miniatura, reproducción de audio, estado, borrado con confirmación y estado vacío).
     - `CapturesViewModel.kt`: observa `CaptureRepository.observeAll()`, resuelve una sola vez por paquete los nombres de bancas con `AppLabelResolver`, maneja la reproducción de un solo audio y el borrado en cascada, más funciones puras de formato y origen.
     - `CaptureThumbnailLoader.kt`: decodifica miniaturas en `Dispatchers.IO` en dos pasadas (`inJustDecodeBounds` + `inSampleSize` + `RGB_565`) sin cargar la imagen completa en RAM, con `LruCache` acotado por bytes (4 MiB), `peekThumbnail` síncrono y manejo seguro de `OutOfMemoryError`.
     - `CaptureAudioPlayer.kt`: interfaz `CaptureAudioPlayer` y `MediaPlayerCaptureAudioPlayer` (se libera al terminar, al cambiar de audio o al salir).
+  - `ui/export/`: pantalla *Ajustes → Exportar capturas*.
+    - `ExportScreen.kt`: `ExportRoute` (launcher del selector de "Compartir" y borrado del zip en `ON_RESUME`) y pantalla sin estado `ExportScreen` (cantidad, aviso de datos personales sin cifrar, botón ≥ 48 dp, progreso, error y lista vacía).
+    - `ExportViewModel.kt`: `ExportPhase` (`Idle`, `Exporting`, `ReadyToShare`, `Sharing`, `Failed`) y `ExportUiState`; arma el zip con `CaptureExporter` y lo borra al volver de compartir.
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico avanzado: estado del servicio y lista de intentos sobre bancas.
   - `ui/home/`: pantalla de Inicio.
     - `HomeReadiness.kt`: regla pura que traduce el estado de accesibilidad, conexión en vivo del servicio (`serviceConnected`), período de gracia, micrófono y si el servicio estuvo activo alguna vez a `Loading`, "Todo listo ✓", aviso de servicio apagado (`ServiceTurnedOff`) o qué falta configurar (`NeedsAttention`) con su acción principal única.
     - `HomeViewModel.kt`: arranca en `Loading` hasta leer `SetupPreferencesStore.accessibilityWasEverEnabled` (sin parpadeo), combina `CaptureReadinessChecker` (refrescado en `ON_RESUME`) y `CaptureDiagnostics.serviceConnected`, y dispara `ServiceTurnedOff` si el servicio figura habilitado sin conectar tras 3 s de gracia.
     - `HomeScreen.kt`: `HomeRoute` (abre Ajustes de Android con respaldo seguro según lo que falte) y pantalla sin estado `HomeScreen` (sin avisos en `Loading`, engranaje a Ajustes y aviso "El botón se apagó").
-  - `ui/navigation/GastosNavigation.kt`: navegación completa Inicio / Ajustes (Asistente de instalación, Bancas, Capturas, Diagnóstico avanzado) con pila guardada en `rememberSaveable` y `BackHandler`.
-  - `ui/settings/SettingsScreen.kt`: pantalla de Ajustes con accesos directos a Asistente de instalación, Bancas, Capturas y Diagnóstico avanzado.
+  - `ui/navigation/GastosNavigation.kt`: navegación completa Inicio / Ajustes (Asistente de instalación, Bancas, Capturas, Exportar capturas, Diagnóstico avanzado) con pila guardada en `rememberSaveable` y `BackHandler`.
+  - `ui/settings/SettingsScreen.kt`: pantalla de Ajustes con accesos directos a Asistente de instalación, Bancas, Capturas, Exportar capturas y Diagnóstico avanzado.
   - `ui/settings/BankAppsViewModel.kt`: combina apps instaladas, `BankAppsRepository` y filtro de búsqueda en `BankAppsUiState`, con recarga y estado de error.
   - `ui/settings/BankAppsScreen.kt`: `BankAppsRoute` (refresca al volver y limpia búsqueda al salir) y pantalla sin estado `BankAppsScreen` con confirmación para restablecer.
   - `ui/setup/`: asistente de instalación paso a paso (con pasos por fabricante para Samsung y Tecno/Infinix/itel con HiOS/XOS).
@@ -138,7 +146,7 @@
     - `SetupWizardViewModel.kt`: combina accesibilidad, micrófono, `SetupPreferencesStore`, revocación automática y cantidad de bancas instaladas marcadas, refrescando en `ON_RESUME`.
     - `SetupWizardScreen.kt`: `SetupWizardRoute` (launchers `RequestPermission` y `StartActivityForResult` y refresco en `ON_RESUME`) y pantalla sin estado `SetupWizardScreen` con previews.
   - `ui/theme/Theme.kt`: `GastosTheme` (Material 3, claro/oscuro).
-- `src/main/res/`: textos, colores, tema de la ventana, ícono adaptativo, reglas de respaldo (`xml/backup_rules.xml`, `xml/data_extraction_rules.xml`).
+- `src/main/res/`: textos, colores, tema de la ventana, ícono adaptativo, reglas de respaldo (`xml/backup_rules.xml`, `xml/data_extraction_rules.xml`) y rutas del `FileProvider` (`xml/file_paths.xml`, solo `cacheDir/exports/`).
   - `xml/capture_accessibility_service.xml`: configuración del servicio (eventos, `getWindows()`, captura, `isAccessibilityTool=false`).
   - `drawable/floating_button.xml`, `drawable/ic_floating_button_glyph.xml`, `drawable/ic_settings.xml`, `drawable/ic_mic.xml`, `values/dimens.xml`: el botón flotante y los íconos de Ajustes y micrófono.
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
@@ -149,6 +157,8 @@
   - `settings/`: `ButtonPositionStoreTest`, `SetupPreferencesStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` y `PackageManagerAppLabelResolverTest` (Robolectric).
   - `recording/`: `RecordingControllerTest` (con `FakeAudioRecorder` y `FakeFileStore`, tiempo virtual), `RecordingPolicyTest`, `RecordingResultHubTest`, `RecordingScreenTest` y `RecordingActivityTest` (Robolectric).
   - `ui/captures/`: `CapturesViewModelTest` (formato `America/La_Paz`, origen banca/efectivo, Room en memoria, reproducción y borrado en cascada), `CapturesScreenTest` (Compose UI con Robolectric), `CaptureThumbnailLoaderTest` (`calculateInSampleSize` y decodificación reducida de PNG) y `MediaPlayerCaptureAudioPlayerTest`.
+  - `export/`: `CaptureExporterTest` (contenido del zip y JSON con todos los campos, archivo faltante, nombres inválidos, borrado del parcial por falla y por cancelación, limpieza de la carpeta) y `ExportSharingTest` (el `FileProvider` resuelve la URI y rechaza lo que está fuera de `exports/`, y el intent del chooser).
+  - `ui/export/`: `ExportViewModelTest` (Room en memoria: conteo, ciclo exportar → compartir → borrar, falla y reintento, archivos omitidos) y `ExportScreenTest` (Compose UI).
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.
   - `ui/home/`: `HomeReadinessTest` (regla pura: listo, nunca configurado, servicio apagado y gracia vencida), `HomeViewModelTest` (`Loading` inicial, refresco, `serviceConnected`, período de gracia con tiempo virtual y aviso de servicio apagado) y `HomeScreenTest` (Compose UI, estado `Loading`, aviso de servicio apagado con botón ≥ 64 dp y respaldos de intents en Robolectric).
   - `ui/settings/`: `BankAppsViewModelTest` (carga, toggle, búsqueda y restablecimiento) y `BankAppsScreenTest` (Compose UI con Robolectric).

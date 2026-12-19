@@ -113,6 +113,21 @@ class MainActivityTest {
     }
 
     @Test
+    fun opensExportFromSettingsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val exportTitle = composeRule.activity.getString(R.string.settings_export_title)
+        val warning = composeRule.activity.getString(R.string.export_privacy_warning_title)
+        val back = composeRule.activity.getString(R.string.settings_back)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(exportTitle).performClick()
+        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+    }
+
+    @Test
     fun opensAdvancedDiagnosticsFromSettingsAndComesBack() {
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val open = composeRule.activity.getString(R.string.settings_diagnostics_title)

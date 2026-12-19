@@ -76,6 +76,21 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/capture_accessibility_service" />
         </service>
+
+        <!--
+            Compartir el zip de "Exportar capturas" (F3). No exportado; el permiso de lectura se da
+            por URI y solo para el zip (FLAG_GRANT_READ_URI_PERMISSION). file_paths.xml limita la
+            carpeta a cacheDir/exports/.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

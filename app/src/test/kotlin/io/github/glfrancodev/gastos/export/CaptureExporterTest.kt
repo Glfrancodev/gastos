@@ -1,0 +1,272 @@
+package io.github.glfrancodev.gastos.export
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import assertk.assertThat
+import assertk.assertions.containsExactlyInAnyOrder
+import assertk.assertions.hasSize
+import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
+import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotNull
+import assertk.assertions.isTrue
+import io.github.glfrancodev.gastos.data.Capture
+import io.github.glfrancodev.gastos.data.CaptureStatus
+import io.github.glfrancodev.gastos.data.DiskFileStore
+import io.github.glfrancodev.gastos.data.FileKind
+import io.github.glfrancodev.gastos.data.FileStore
+import java.io.File
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.zip.ZipFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+/** [FileStore] que delega en disco y deja inyectar una acción en cada `resolve` (para cortar a mitad). */
+private class HookedFileStore(private val delegate: FileStore, private val onResolve: (FileKind, String) -> Unit) :
+    FileStore by delegate {
+    override fun resolve(kind: FileKind, name: String): File {
+        onResolve(kind, name)
+        return delegate.resolve(kind, name)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class CaptureExporterTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val clock = Clock.fixed(Instant.parse("2026-12-19T19:30:05Z"), ZoneOffset.UTC)
+
+    private val fullCapture =
+        Capture(
+            id = "c1",
+            createdAt = Instant.parse("2026-12-19T19:00:00Z").toEpochMilli(),
+            sourcePackage = "com.bank.example",
+            bankAppId = "com.bank.example",
+            screenshotFile = "c1.png",
+            screenText = "Monto 10,00",
+            audioFile = "c1.m4a",
+            audioDurationMs = 4_200,
+            ocrText = "ocr de prueba",
+            transcriptText = "transcripción de prueba",
+            status = CaptureStatus.FAILED,
+            attempts = 2,
+            lastError = "E_TEST",
+            processingStartedAt = 123L
+        )
+
+    private val filesRoot: File by lazy { tmp.newFolder("files") }
+
+    private fun exportDir(): File = File(tmp.root, "cache/exports")
+
+    private fun store(root: File, vararg entries: Pair<FileKind, String>): DiskFileStore {
+        val store = DiskFileStore(root)
+        for ((kind, name) in entries) {
+            val file = store.resolve(kind, name)
+            file.parentFile!!.mkdirs()
+            file.writeBytes("bytes-$name".toByteArray())
+        }
+        return store
+    }
+
+    private fun exporter(store: FileStore, dispatcher: kotlinx.coroutines.CoroutineDispatcher? = null) =
+        if (dispatcher == null) {
+            CaptureExporter(store, exportDir(), clock)
+        } else {
+            CaptureExporter(store, exportDir(), clock, dispatcher)
+        }
+
+    private fun readJson(zip: File): JSONObject = ZipFile(zip).use {
+        JSONObject(it.getInputStream(it.getEntry("captures.json")).readBytes().toString(Charsets.UTF_8))
+    }
+
+    @Test
+    fun zipHasValidJsonWithAllFieldsAndTheReferencedFiles() = runTest {
+        val store = store(filesRoot, FileKind.SCREENSHOT to "c1.png", FileKind.AUDIO to "c1.m4a")
+        val result = exporter(store).export(listOf(fullCapture))
+
+        assertThat(result.captureCount).isEqualTo(1)
+        assertThat(result.missingFileCount).isEqualTo(0)
+        assertThat(result.file.name).isEqualTo("gastos-capturas-20261219-153005.zip")
+        assertThat(result.file.parentFile).isEqualTo(exportDir())
+
+        ZipFile(result.file).use { zip ->
+            val names = zip.entries().toList().map { it.name }
+            assertThat(names).containsExactlyInAnyOrder("captures.json", "screenshots/c1.png", "audio/c1.m4a")
+            assertThat(zip.getInputStream(zip.getEntry("screenshots/c1.png")).readBytes().toString(Charsets.UTF_8))
+                .isEqualTo("bytes-c1.png")
+            assertThat(zip.getInputStream(zip.getEntry("audio/c1.m4a")).readBytes().toString(Charsets.UTF_8))
+                .isEqualTo("bytes-c1.m4a")
+        }
+
+        val json = readJson(result.file)
+        assertThat(json.getInt("formatVersion")).isEqualTo(CaptureExporter.FORMAT_VERSION)
+        assertThat(json.getLong("exportedAt")).isEqualTo(clock.millis())
+        assertThat(json.getString("exportedAtLocal")).isEqualTo("2026-12-19T15:30:05-04:00")
+        assertThat(json.getInt("captureCount")).isEqualTo(1)
+        val row = json.getJSONArray("captures").getJSONObject(0)
+        assertThat(row.getString("id")).isEqualTo("c1")
+        assertThat(row.getLong("createdAt")).isEqualTo(fullCapture.createdAt)
+        assertThat(row.getString("createdAtLocal")).isEqualTo("2026-12-19T15:00:00-04:00")
+        assertThat(row.getString("sourcePackage")).isEqualTo("com.bank.example")
+        assertThat(row.getString("bankAppId")).isEqualTo("com.bank.example")
+        assertThat(row.getString("screenshotFile")).isEqualTo("c1.png")
+        assertThat(row.getString("screenText")).isEqualTo("Monto 10,00")
+        assertThat(row.getString("audioFile")).isEqualTo("c1.m4a")
+        assertThat(row.getLong("audioDurationMs")).isEqualTo(4_200L)
+        assertThat(row.getString("ocrText")).isEqualTo("ocr de prueba")
+        assertThat(row.getString("transcriptText")).isEqualTo("transcripción de prueba")
+        assertThat(row.getString("status")).isEqualTo("FAILED")
+        assertThat(row.getInt("attempts")).isEqualTo(2)
+        assertThat(row.getString("lastError")).isEqualTo("E_TEST")
+        assertThat(row.getLong("processingStartedAt")).isEqualTo(123L)
+        assertThat(row.getJSONArray("missingFiles").length()).isEqualTo(0)
+    }
+
+    @Test
+    fun cashCaptureWritesNullsAndNoFiles() = runTest {
+        val cash = Capture(id = "cash", createdAt = 1_000L, audioFile = "cash.m4a")
+        val store = store(filesRoot, FileKind.AUDIO to "cash.m4a")
+        val result = exporter(store).export(listOf(cash))
+
+        val row = readJson(result.file).getJSONArray("captures").getJSONObject(0)
+        assertThat(row.isNull("screenshotFile")).isTrue()
+        assertThat(row.isNull("screenText")).isTrue()
+        assertThat(row.isNull("processingStartedAt")).isTrue()
+        assertThat(row.getString("status")).isEqualTo("PENDING")
+        ZipFile(result.file).use { zip ->
+            assertThat(zip.entries().toList().map { it.name })
+                .containsExactlyInAnyOrder("captures.json", "audio/cash.m4a")
+        }
+    }
+
+    @Test
+    fun missingFilesAreSkippedAndNotedInJson() = runTest {
+        // La imagen falta; el audio existe.
+        val store = store(filesRoot, FileKind.AUDIO to "c1.m4a")
+        val result = exporter(store).export(listOf(fullCapture))
+
+        assertThat(result.missingFileCount).isEqualTo(1)
+        ZipFile(result.file).use { zip ->
+            assertThat(zip.entries().toList().map { it.name })
+                .containsExactlyInAnyOrder("captures.json", "audio/c1.m4a")
+        }
+        val missing = readJson(result.file).getJSONArray("captures").getJSONObject(0).getJSONArray("missingFiles")
+        assertThat(missing.length()).isEqualTo(1)
+        assertThat(missing.getString(0)).isEqualTo("screenshot")
+    }
+
+    @Test
+    fun invalidFileNamesAreTreatedAsMissing() = runTest {
+        val sneaky = fullCapture.copy(screenshotFile = "../secret.png", audioFile = "a/b.m4a")
+        val result = exporter(store(filesRoot)).export(listOf(sneaky))
+
+        assertThat(result.missingFileCount).isEqualTo(2)
+        ZipFile(result.file).use { zip ->
+            assertThat(zip.entries().toList().map { it.name }).containsExactlyInAnyOrder("captures.json")
+        }
+    }
+
+    @Test
+    fun emptyListExportsAJsonWithNoCaptures() = runTest {
+        val result = exporter(store(filesRoot)).export(emptyList())
+
+        assertThat(result.captureCount).isEqualTo(0)
+        assertThat(readJson(result.file).getJSONArray("captures").length()).isEqualTo(0)
+    }
+
+    @Test
+    fun aNewExportReplacesThePreviousZip() = runTest {
+        val exporter = exporter(store(filesRoot))
+        exporter.export(emptyList())
+        val stale = File(exportDir(), "old.zip").apply { writeText("x") }
+        val second =
+            CaptureExporter(store(filesRoot), exportDir(), Clock.offset(clock, java.time.Duration.ofSeconds(10)))
+                .export(emptyList())
+
+        assertThat(stale.exists()).isFalse()
+        assertThat(exportDir().listFiles()!!.toList()).isEqualTo(listOf(second.file))
+    }
+
+    @Test
+    fun failureMidwayDeletesThePartialZip() = runTest {
+        var resolves = 0
+        val store =
+            HookedFileStore(store(filesRoot, FileKind.SCREENSHOT to "c1.png", FileKind.AUDIO to "c1.m4a")) { _, _ ->
+                resolves += 1
+                if (resolves == 2) throw IOException("boom")
+            }
+
+        val failure = runCatching { exporter(store).export(listOf(fullCapture)) }.exceptionOrNull()
+
+        assertThat(failure).isNotNull().isInstanceOf(IOException::class)
+        assertThat(exportDir().listFiles()!!.toList()).isEmpty()
+    }
+
+    @Test
+    fun cancellationDeletesThePartialZip() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val second = fullCapture.copy(id = "c2", screenshotFile = "c2.png", audioFile = "c2.m4a")
+        lateinit var job: Job
+        val store =
+            HookedFileStore(
+                store(
+                    filesRoot,
+                    FileKind.SCREENSHOT to "c1.png",
+                    FileKind.AUDIO to "c1.m4a",
+                    FileKind.SCREENSHOT to "c2.png",
+                    FileKind.AUDIO to "c2.m4a"
+                )
+            ) { _, name ->
+                if (name == "c2.png") job.cancel()
+            }
+        var cancelled = false
+        job =
+            launch(dispatcher, start = CoroutineStart.LAZY) {
+                try {
+                    exporter(store, dispatcher).export(listOf(fullCapture, second))
+                } catch (e: CancellationException) {
+                    cancelled = true
+                    throw e
+                }
+            }
+        job.start()
+        job.join()
+
+        assertThat(cancelled).isTrue()
+        assertThat(exportDir().listFiles()!!.toList()).isEmpty()
+    }
+
+    @Test
+    fun clearTemporariesEmptiesTheDirectoryAndToleratesAMissingOne() = runTest {
+        val exporter = exporter(store(filesRoot))
+        exporter.clearTemporaries() // la carpeta todavía no existe
+        exportDir().mkdirs()
+        File(exportDir(), "a.zip").writeText("a")
+        File(exportDir(), "sub").mkdirs()
+        File(exportDir(), "sub/b.zip").writeText("b")
+
+        exporter.clearTemporaries()
+
+        assertThat(exportDir().listFiles()!!.toList()).hasSize(0)
+    }
+
+    @Test
+    fun exportDirectoryMatchesTheFileProviderPath() {
+        assertThat(CaptureExporter.directoryIn(File("/cache"))).isEqualTo(File("/cache/exports"))
+    }
+}

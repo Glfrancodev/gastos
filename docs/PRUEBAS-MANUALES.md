@@ -223,7 +223,7 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | A5 | En el paso **4. Revocación automática de permisos**, verificar el estado inicial y tocar **Abrir ajustes de permisos** | Si el celular informa que está activa, muestra **Falta ✗** y abre el ajuste (*Quitar permisos y liberar espacio* en Android 11–12 o *Pausar la actividad de la app si no se usa* en Android 13+) vía `StartActivityForResult`; al desactivarlo y volver, pasa a **Listo ✓**. Si el celular no tiene esa función (`FEATURE_NOT_AVAILABLE`), muestra **Listo ✓** sin botón; si falla la consulta (`ERROR`), muestra la instrucción manual sin ✓/✗ | |
 | A6 | En el paso **5. Bancas**, verificar el contador de bancas marcadas, tocar **Elegir bancas**, marcar o desmarcar una app y tocar **Volver** | Vuelve al asistente (no a Ajustes) y el contador del paso 5 se actualiza al instante | |
 | A7 | En el A32 (Samsung), revisar el paso **6. Batería en Samsung** y tocar **Abrir optimización de batería**; verificar en otro fabricante (p. ej. el Tecno) que este paso no aparece | En Samsung abre optimización de batería (o Info de la app como respaldo) sin pedir `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, y la ruta *Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano* coincide con One UI 5+. En otro fabricante el paso no se muestra | |
-| A8 | Abrir el ícono de engranaje (**Ajustes**) desde Inicio | Aparecen los 4 accesos directos: **Asistente de instalación**, **Bancas**, **Capturas** y **Diagnóstico avanzado**, y cada uno abre su pantalla y vuelve a Ajustes con **Volver** | |
+| A8 | Abrir el ícono de engranaje (**Ajustes**) desde Inicio | Aparecen los 5 accesos directos: **Asistente de instalación**, **Bancas**, **Capturas**, **Exportar capturas** y **Diagnóstico avanzado**, y cada uno abre su pantalla y vuelve a Ajustes con **Volver** | |
 
 ## F3 · Ajustes de HiOS y aviso de servicio apagado
 
@@ -250,6 +250,23 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | H10 | En *Ajustes de Android → Apps → Gastos → Almacenamiento*, elegir **Borrar datos** (o reinstalar) y abrir Gastos | La marca se pierde e Inicio vuelve al estado inicial **"El botón todavía no está listo"** / **Activar botón** | |
 | H11 | En el Tecno Spark 20 Pro, dejar el servicio activo con los 4 pasos de HiOS aplicados y verificar día a día durante la prueba de uso | El botón flotante sigue activo sin que HiOS lo apague; si alguna vez lo apaga, al abrir Gastos la usuaria ve **"El botón se apagó"** y puede reactivarlo en un toque | |
 
+## F3 · Exportar capturas
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32** (tené algunas capturas de banca y de efectivo guardadas) y, al final de la semana de uso, en el **Tecno de la usuaria principal** para sacar su set de evaluación (queda **fuera del repo**).
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| X1 | **Ajustes** debe mostrar **Exportar capturas** y abrirla | Muestra "Capturas guardadas: N" con el N de *Ajustes → Capturas*, el aviso **"Ojo: datos personales sin cifrar"** y el botón **Exportar y compartir** (grande) | |
+| X2 | Sin capturas (o tras borrarlas todas), abrir la pantalla | Dice "Todavía no hay capturas para exportar." y el botón está apagado | |
+| X3 | Tocar **Exportar y compartir** | Se ve "Armando el zip…" un instante y se abre el selector de Android para compartir | |
+| X4 | Compartir a **Drive** (o "Guardar en Drive") y, en otra prueba, por **WhatsApp** a vos mismo | El archivo `gastos-capturas-AAAAMMDD-HHMMSS.zip` llega completo (el tamaño tiene sentido) | |
+| X5 | Abrir el zip en la compu | Trae `captures.json`, la carpeta `screenshots/` y la carpeta `audio/`; el JSON abre bien, tiene `formatVersion`, `exportedAt` y una fila por captura con todos los campos; las imágenes se ven y los audios `.m4a` se reproducen | |
+| X6 | Volver a Gastos después de compartir (o cerrar el selector sin elegir nada) | El zip temporal se borró del celular: con `adb shell run-as io.github.glfrancodev.gastos.debug ls cache/exports` (o el Administrador de archivos en la caché) la carpeta queda vacía | |
+| X7 | Exportar, compartir, **matar la app desde Recientes** antes de volver, y abrir Gastos de nuevo | Al arrancar se borra el zip que quedó (la carpeta `cache/exports` queda vacía) | |
+| X8 | Borrar a mano con `adb` una imagen de `files/captures/` y exportar | Sale igual; la pantalla avisa "1 archivo(s) ya no estaban…" y esa captura trae `"missingFiles": ["screenshot"]` en `captures.json` | |
+| X9 | Con el celular casi sin espacio (o con modo avión, da igual) exportar | Si no se puede armar el zip aparece "No se pudo armar el zip…" en rojo y no queda ningún zip a medias; al liberar espacio, el botón sirve de nuevo | |
+| X10 | Tocar **Volver** mientras dice "Armando el zip…" (con muchas capturas) | No se cuelga ni deja un zip a medias en la caché | |
+
 ## Próximas fases
 
-Los pasos del resto de F3 (exportar capturas) y de F4–F5 se agregan acá en sus PRs.
+Los pasos de F4–F5 se agregan acá en sus PRs.

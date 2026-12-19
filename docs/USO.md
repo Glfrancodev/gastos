@@ -89,7 +89,17 @@ Para ver lo que se fue guardando:
    - **Escuchar** para reproducir el audio grabado y **Detener** para frenarlo,
    - **Borrar** (pide confirmación) para eliminar la captura junto con su imagen y su audio del celular.
 
-Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas** y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
+Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas**, **Exportar capturas** (ver abajo) y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
+
+### Exportar las capturas (para vos, no para la usuaria principal)
+
+Sirve para pasar todo a la compu (respaldo o set de evaluación):
+
+1. **Ajustes → Exportar capturas**: ves cuántas capturas hay y un aviso de que el zip lleva **datos personales sin cifrar** (comprobantes, texto leído y audios).
+2. Tocá **Exportar y compartir**, esperá a que arme el zip y elegí a dónde mandarlo (Drive, WhatsApp, etc.). Compartilo solo con vos o con alguien de confianza y borralo de ahí cuando ya no lo necesites.
+3. En la compu, el zip trae `captures.json` (una fila por captura), la carpeta `screenshots/` y la carpeta `audio/`.
+
+El zip temporal se borra del celular al volver a la app y cada vez que se abre.
 
 ---
 

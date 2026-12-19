@@ -757,6 +757,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Se comparte con `FileProvider` y se borra el temporal al volver y al arrancar.
    - En la pantalla, un aviso de que el zip tiene datos personales y va sin cifrar.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #24 (2026-12-19).
 4. **Ramas `fix/f3-…`.**
    - Un PR por problema encontrado en la prueba de campo.
    - Alternando `⚙️ Sonnet 5.5` y `🔎 Neon` (escalar a `🧠 Opus 5.5 xhigh` o `🔥 Neon high` si dos intentos no lo arreglan).
