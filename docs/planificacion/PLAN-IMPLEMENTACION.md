@@ -186,7 +186,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
   - Nunca se borra, solo se deshabilita. Los gastos históricos conservan su categoría.
 - **`BankApp`** (en DataStore): `packageName`, `displayName`, `enabled`.
   - Se lista con `<queries>` de apps con ícono (`ACTION_MAIN` + `CATEGORY_LAUNCHER`), sin `QUERY_ALL_PACKAGES`.
-  - Las bancas bolivianas conocidas (paquetes juntados en F1) vienen pre-marcadas, y se puede marcar cualquier otra app (D15).
+  - En DataStore se guardan solo los sets de diferencias `added`/`removed` respecto a la lista de bancas bolivianas conocidas (`KnownBankApps`), cuyos paquetes salieron de Google Play (por confirmar en las pruebas del MVP). Las conocidas vienen pre-marcadas y se puede marcar o desmarcar cualquier app (D15).
 
 ### Datos y estado
 
@@ -673,6 +673,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Pantalla en Ajustes para marcar cualquier app como banca (D15).
    - Detector con tests.
    - `🔎 Neon`.
+   - ✅ Hecho en #15 (2026-12-19).
 3. **Rama `feat/f2-grabacion`.**
    - `RecordingActivity` (`excludeFromRecents`, `taskAffinity` propia, `noHistory`) que graba al abrirse.
    - "Listo", tope de 30 s, "Cancelar" chico, vibración y "Anotado ✓" (D11).
@@ -701,7 +702,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `🔎 Neon` (por qué: lo extiende `feat/f3-ajustes-hios`, también de Neon).
 
 **Checklist: Agente**
-- [ ] Tests de `Capture`, cascada, el repositorio y el detector en verde.
+- [x] Tests de `Capture`, cascada, el repositorio y el detector en verde. *(#13, #15)*
 - [ ] Mapa del código actualizado con el flujo de captura.
 - [ ] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`.
 - [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.

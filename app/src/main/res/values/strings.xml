@@ -4,6 +4,31 @@
     <string name="home_title">Gastos</string>
     <string name="home_subtitle">Pronto vas a poder anotar tus gastos con un toque y tu voz.</string>
     <string name="home_open_diagnostics">Diagnóstico de captura</string>
+    <string name="home_open_settings">Ajustes</string>
+
+    <!-- Ajustes y bancas configurables -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_back">Volver</string>
+    <string name="settings_bank_apps_title">Bancas</string>
+    <string name="settings_bank_apps_subtitle">Elegí qué apps son tus bancas para sacar captura del comprobante.</string>
+    <string name="bank_apps_title">Bancas</string>
+    <string name="bank_apps_subtitle">Marcá las apps de tus bancas. Solo cuando tocás el botón flotante sobre una de estas apps se saca captura y se lee el texto; sobre las demás solo se guarda tu audio.</string>
+    <string name="bank_apps_search_placeholder">Buscar app o paquete</string>
+    <string name="bank_apps_clear_search">Limpiar</string>
+    <string name="bank_apps_reset">Restablecer</string>
+    <string name="bank_apps_reset_dialog_title">¿Restablecer las bancas?</string>
+    <string name="bank_apps_reset_dialog_message">Se van a desmarcar las apps agregadas a mano y volverán a quedar marcadas solo las bancas bolivianas conocidas.</string>
+    <string name="bank_apps_reset_cancel">Cancelar</string>
+    <string name="bank_apps_loading">Cargando apps instaladas…</string>
+    <string name="bank_apps_load_error">No se pudieron cargar las apps instaladas.</string>
+    <string name="bank_apps_retry">Reintentar</string>
+    <string name="bank_apps_empty">No se encontraron apps instaladas.</string>
+    <string name="bank_apps_no_matches">Ninguna app coincide con la búsqueda.</string>
+    <plurals name="bank_apps_selected_count">
+        <item quantity="one">%1$d banca marcada</item>
+        <item quantity="many">%1$d bancas marcadas</item>
+        <item quantity="other">%1$d bancas marcadas</item>
+    </plurals>
 
     <!-- Servicio de accesibilidad y botón flotante -->
     <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás, detecta la app en pantalla, lee su texto y saca una captura. En esta versión de prueba (F1) el resultado queda solo en memoria, en el diagnóstico de captura, y se borra al cerrarse la app. No envía nada por internet.</string>
