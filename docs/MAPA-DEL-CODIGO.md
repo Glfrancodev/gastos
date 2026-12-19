@@ -38,7 +38,8 @@
 | Cambiar qué corta una grabación y si guarda o descarta, o el tope de 30 s | `recording/RecordingPolicy` (en `RecordingOutcome.kt`), `recording/RecordingController.kt` |
 | Cambiar la pantallita de grabación (textos, tamaños) | `recording/RecordingScreen.kt`, `res/values/strings.xml` (`recording_*`), `res/values/themes.xml` (`Theme.Gastos.Recording`) |
 | Cambiar cómo abrir la grabación o recibir su resultado | `recording/RecordingActivity.kt` (`createIntent`), `recording/RecordingResultHub.kt`, `recording/RecordingOutcome.kt` |
-| Cambiar campos o estados de una captura | `data/Capture.kt`, `data/CaptureStatus.kt` (y una migración + test, ver `app/schemas/`) |
+| Cambiar campos o estados de una captura | `data/Capture.kt`, `data/CaptureStatus.kt` (y una migración + test, ver `data/GastosMigrations.kt` y `app/schemas/`) |
+| Agregar una migración de base de datos | `data/GastosDatabase.kt`, `data/GastosMigrations.kt`, `app/schemas/` (y tests `GastosDatabase*Migration*Test`) |
 | Cambiar dónde o cómo se guardan imágenes y audios | `data/FileStore.kt` |
 | Cambiar cómo se crean, procesan o borran las capturas | `data/CaptureRepository.kt`, `data/CaptureDao.kt` |
 
@@ -96,7 +97,8 @@
   - `data/`: base de datos y archivos de las capturas (F2).
     - `Capture.kt`: entidad de Room con todos los campos (incluidos `ocrText`, `transcriptText` y `processingStartedAt`) y los cambios de estado puros (`startProcessing`, `complete`, `fail`, `requeue` para el reproceso manual y `releaseToPending` para worker y recuperación).
     - `CaptureStatus.kt`: estados `PENDING`/`PROCESSING`/`DONE`/`FAILED`, transiciones permitidas y `InvalidCaptureTransitionException`.
-    - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado).
+    - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado; registra `GastosMigrations.ALL` y rechaza configuraciones destructivas en `init`).
+    - `GastosMigrations.kt`: lista ordenada `ALL` de migraciones manuales (vacía en v1), pasos para subir de versión y criterio entre `@AutoMigration` y `Migration` manual.
     - `CaptureRepository.kt`: crear (con el momento del toque), guardar el gesto y el audio tardío de forma atómica (`createOrMerge`, `attachAudioOrCreate`), pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
     - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
   - `settings/`: preferencias locales en DataStore Preferences (F2).
@@ -143,7 +145,7 @@
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
   - `MainActivityTest.kt`: prueba de humo de Inicio (con estado en vivo) y navegación a Ajustes → Asistente / Bancas / Capturas / Diagnóstico avanzado (incluida recreación de Activity en el asistente).
   - `capture/`: `CaptureFlowTest` (el gesto con un `CaptureHost` falso, Room en memoria y tiempo virtual: banca, efectivo, cancelar, sin micrófono, captura fallida o lenta, errores al leer la pantalla o al guardar, tope de espera, resultados tardíos y cierre del servicio), `CapturePolicyTest`, `CaptureReadinessTest` (matching puro de `ComponentName` y `AndroidCaptureReadinessChecker` con Robolectric), tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
-  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque, `createOrMerge` y `attachAudioOrCreate` en los dos órdenes), `DiskFileStoreTest`, `FakeFileStore`.
+  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque, `createOrMerge` y `attachAudioOrCreate` en los dos órdenes), `GastosDatabaseMigrationTest` (`MigrationTestHelper` en Robolectric con esquema v1 y datos ficticios, rechazo de migraciones destructivas en `init` y `IllegalStateException` sin pérdida de filas ante versión sin migración), `GastosDatabaseAllMigrationsTest` (parametrizado de `1..VERSION`), `DiskFileStoreTest`, `FakeFileStore`.
   - `settings/`: `ButtonPositionStoreTest`, `SetupPreferencesStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` y `PackageManagerAppLabelResolverTest` (Robolectric).
   - `recording/`: `RecordingControllerTest` (con `FakeAudioRecorder` y `FakeFileStore`, tiempo virtual), `RecordingPolicyTest`, `RecordingResultHubTest`, `RecordingScreenTest` y `RecordingActivityTest` (Robolectric).
   - `ui/captures/`: `CapturesViewModelTest` (formato `America/La_Paz`, origen banca/efectivo, Room en memoria, reproducción y borrado en cascada), `CapturesScreenTest` (Compose UI con Robolectric), `CaptureThumbnailLoaderTest` (`calculateInSampleSize` y decodificación reducida de PNG) y `MediaPlayerCaptureAudioPlayerTest`.

@@ -76,6 +76,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets {
+        // En AGP 9 + Robolectric, `testDebugUnitTest` lee los assets desde `mergeDebugAssets` (no
+        // desde `test`). Se expone `app/schemas/` solo en `debug` para que `MigrationTestHelper`
+        // valide todas las versiones sin empaquetar esquemas en el APK de `release`.
+        getByName("debug") {
+            assets.directories.add("$projectDir/schemas")
+        }
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -114,6 +123,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.androidx.room.testing)
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
