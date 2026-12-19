@@ -44,42 +44,44 @@ class HomeScreenTest {
     }
 
     @Test
+    fun loadingStateShowsNoStatusNoticeOrActionButton() {
+        composeRule.setContent {
+            HomeScreen(
+                state = HomeUiState(readiness = HomeReadiness.Loading),
+                onPrimaryAction = {},
+                onOpenSettings = {}
+            )
+        }
+
+        composeRule.onNodeWithText("Gastos").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Todo listo", substring = true)
+            .fetchSemanticsNodes()
+            .let { assertThat(it.isEmpty()).isTrue() }
+        composeRule.onAllNodesWithText("El botón todavía no está listo", substring = true)
+            .fetchSemanticsNodes()
+            .let { assertThat(it.isEmpty()).isTrue() }
+        composeRule.onAllNodesWithText("El botón se apagó", substring = true)
+            .fetchSemanticsNodes()
+            .let { assertThat(it.isEmpty()).isTrue() }
+    }
+
+    @Test
     fun serviceTurnedOffShowsClearNoticeWithLargeAccessibilityAction() {
         var clickedAction: HomePrimaryAction? = null
         composeRule.setContent {
             HomeScreen(
-                state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = false)),
+                state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff),
                 onPrimaryAction = { clickedAction = it },
                 onOpenSettings = {}
             )
         }
 
         composeRule.onNodeWithText("El botón se apagó").assertIsDisplayed()
-        composeRule.onNodeWithText("para prenderlo de nuevo", substring = true).assertIsDisplayed()
-        composeRule.onAllNodesWithText("Permití el micrófono", substring = true)
-            .fetchSemanticsNodes()
-            .let { assertThat(it.isEmpty()).isTrue() }
+        composeRule.onNodeWithText("apagalo y prendelo de nuevo", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Prender botón de nuevo")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(64.dp)
             .performClick()
-        assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS)
-    }
-
-    @Test
-    fun serviceTurnedOffAlsoShowsMicrophoneNoteWhenMissing() {
-        var clickedAction: HomePrimaryAction? = null
-        composeRule.setContent {
-            HomeScreen(
-                state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = true)),
-                onPrimaryAction = { clickedAction = it },
-                onOpenSettings = {}
-            )
-        }
-
-        composeRule.onNodeWithText("El botón se apagó").assertIsDisplayed()
-        composeRule.onNodeWithText("Permití el micrófono", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Prender botón de nuevo").performClick()
         assertThat(clickedAction).isEqualTo(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS)
     }
 

@@ -20,13 +20,16 @@ enum class HomePrimaryAction {
  * Estado de alto nivel del botón flotante en la pantalla de Inicio.
  */
 sealed interface HomeReadiness {
+    /** Todavía se está leyendo el estado guardado en DataStore; Inicio no muestra avisos. */
+    data object Loading : HomeReadiness
+
     data object Ready : HomeReadiness
 
     /**
-     * El servicio de accesibilidad estuvo activo alguna vez pero ahora está apagado (por ejemplo,
-     * porque HiOS o el ahorro de energía lo cerraron).
+     * El servicio de accesibilidad estuvo activo alguna vez y ahora está apagado, o figura
+     * habilitado en Ajustes pero no se conectó tras el período de gracia (caso típico de HiOS).
      */
-    data class ServiceTurnedOff(val microphoneAlsoMissing: Boolean = false) : HomeReadiness
+    data object ServiceTurnedOff : HomeReadiness
 
     /**
      * Todavía falta terminar la configuración inicial (nunca estuvo activo o falta micrófono).
@@ -36,32 +39,43 @@ sealed interface HomeReadiness {
 }
 
 /**
- * Regla pura que traduce los chequeos en vivo y la marca de uso previo al estado de Inicio.
+ * Regla pura que traduce los chequeos en vivo, la conexión real del servicio y la marca de uso
+ * previo al estado de Inicio.
  *
- * - Si el servicio de accesibilidad estuvo activo alguna vez y ahora está apagado, prioriza el
- *   aviso de recuperación [HomeReadiness.ServiceTurnedOff].
+ * - Si el servicio figura habilitado en Ajustes pero sigue desconectado después del período de
+ *   gracia, o si estuvo activo alguna vez y ahora está apagado, devuelve
+ *   [HomeReadiness.ServiceTurnedOff].
  * - Si nunca se configuró y faltan los dos requisitos, prioriza accesibilidad porque sin ella el
  *   botón flotante no puede aparecer.
  */
 fun evaluateHomeReadiness(
     accessibilityEnabled: Boolean,
+    serviceConnected: Boolean,
     microphoneGranted: Boolean,
-    accessibilityWasEverEnabled: Boolean = false
+    accessibilityWasEverEnabled: Boolean = false,
+    serviceConnectionGraceExpired: Boolean = false
 ): HomeReadiness {
-    if (accessibilityEnabled && microphoneGranted) return HomeReadiness.Ready
-    if (!accessibilityEnabled && accessibilityWasEverEnabled) {
-        return HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = !microphoneGranted)
+    val effectivelyEnabled = accessibilityEnabled || serviceConnected
+    val hungAfterGrace = accessibilityEnabled && !serviceConnected && serviceConnectionGraceExpired
+    return when {
+        hungAfterGrace || (!effectivelyEnabled && accessibilityWasEverEnabled) ->
+            HomeReadiness.ServiceTurnedOff
+
+        effectivelyEnabled && microphoneGranted -> HomeReadiness.Ready
+
+        else -> {
+            val missing =
+                buildList {
+                    if (!effectivelyEnabled) add(MissingRequirement.ACCESSIBILITY_SERVICE)
+                    if (!microphoneGranted) add(MissingRequirement.MICROPHONE_PERMISSION)
+                }
+            val primaryAction =
+                if (!effectivelyEnabled) {
+                    HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
+                } else {
+                    HomePrimaryAction.OPEN_APP_SETTINGS
+                }
+            HomeReadiness.NeedsAttention(missing = missing, primaryAction = primaryAction)
+        }
     }
-    val missing =
-        buildList {
-            if (!accessibilityEnabled) add(MissingRequirement.ACCESSIBILITY_SERVICE)
-            if (!microphoneGranted) add(MissingRequirement.MICROPHONE_PERMISSION)
-        }
-    val primaryAction =
-        if (!accessibilityEnabled) {
-            HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
-        } else {
-            HomePrimaryAction.OPEN_APP_SETTINGS
-        }
-    return HomeReadiness.NeedsAttention(missing = missing, primaryAction = primaryAction)
 }

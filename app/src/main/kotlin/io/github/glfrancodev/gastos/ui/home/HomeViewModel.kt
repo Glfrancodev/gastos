@@ -7,33 +7,44 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.glfrancodev.gastos.capture.CaptureDiagnostics
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
+import io.github.glfrancodev.gastos.capture.DeviceReadinessSnapshot
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
-import java.io.IOException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /** Estado de UI de la pantalla de Inicio. */
 data class HomeUiState(val readiness: HomeReadiness)
 
+private data class ReadinessInputs(
+    val snapshot: DeviceReadinessSnapshot,
+    val serviceConnected: Boolean,
+    val accessibilityWasEverEnabled: Boolean
+)
+
 /**
- * Expone el estado en vivo del botón flotante para [HomeScreen], refrescando al volver a la
- * pantalla, reaccionando a los cambios de conexión del servicio en el proceso y guardando en
- * [SetupPreferencesStore] cuando el servicio se ve activo para avisar si después se apaga.
+ * Expone el estado en vivo del botón flotante para [HomeScreen]:
+ * - arranca en [HomeReadiness.Loading] hasta leer la marca de [SetupPreferencesStore] (sin parpadeo);
+ * - refresca al volver a la pantalla (`ON_RESUME`) y reacciona a [CaptureDiagnostics.serviceConnected];
+ * - si el servicio figura habilitado en Ajustes pero no conecta dentro de [serviceConnectionGraceMs],
+ *   muestra [HomeReadiness.ServiceTurnedOff] (caso típico cuando HiOS mata el proceso sin apagar el
+ *   interruptor).
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val readinessChecker: CaptureReadinessChecker,
     private val setupPreferencesStore: SetupPreferencesStore,
     serviceConnected: Flow<Boolean> = CaptureDiagnostics.serviceConnected,
-    initialServiceConnected: Boolean = CaptureDiagnostics.serviceConnected.value
+    private val serviceConnectionGraceMs: Long = DEFAULT_SERVICE_CONNECTION_GRACE_MS
 ) : ViewModel() {
     private val refreshCounter = MutableStateFlow(0)
-    private var markEnabledJob: Job? = null
 
     val uiState: StateFlow<HomeUiState> =
         combine(
@@ -41,20 +52,23 @@ class HomeViewModel(
             serviceConnected,
             setupPreferencesStore.accessibilityWasEverEnabled
         ) { _, connected, wasEverEnabled ->
-            computeState(
+            ReadinessInputs(
+                snapshot = readinessChecker.check(),
                 serviceConnected = connected,
-                accessibilityWasEverEnabled = wasEverEnabled,
-                persistIfEnabled = true
+                accessibilityWasEverEnabled = wasEverEnabled
             )
+        }.flatMapLatest { inputs ->
+            flow {
+                emit(buildState(inputs, serviceConnectionGraceExpired = false))
+                if (inputs.snapshot.accessibilityEnabled && !inputs.serviceConnected) {
+                    delay(serviceConnectionGraceMs)
+                    emit(buildState(inputs, serviceConnectionGraceExpired = true))
+                }
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue =
-                computeState(
-                    serviceConnected = initialServiceConnected,
-                    accessibilityWasEverEnabled = false,
-                    persistIfEnabled = false
-                )
+            initialValue = HomeUiState(readiness = HomeReadiness.Loading)
         )
 
     /** Vuelve a consultar los permisos y el servicio de accesibilidad (típico en `ON_RESUME`). */
@@ -62,53 +76,35 @@ class HomeViewModel(
         refreshCounter.value += 1
     }
 
-    private fun computeState(
-        serviceConnected: Boolean,
-        accessibilityWasEverEnabled: Boolean,
-        persistIfEnabled: Boolean
-    ): HomeUiState {
-        val snapshot = readinessChecker.check()
-        val accessibilityEnabled = snapshot.accessibilityEnabled || serviceConnected
-        if (persistIfEnabled && accessibilityEnabled && !accessibilityWasEverEnabled) {
-            recordAccessibilityEnabled()
-        }
-        return HomeUiState(
-            readiness =
-                evaluateHomeReadiness(
-                    accessibilityEnabled = accessibilityEnabled,
-                    microphoneGranted = snapshot.microphoneGranted,
-                    accessibilityWasEverEnabled = accessibilityWasEverEnabled
-                )
-        )
-    }
-
-    private fun recordAccessibilityEnabled() {
-        if (markEnabledJob?.isActive == true) return
-        markEnabledJob =
-            viewModelScope.launch {
-                try {
-                    setupPreferencesStore.markAccessibilityEnabled()
-                } catch (_: IOException) {
-                    // Se reintenta en el próximo refresco si falló la escritura en disco.
-                }
-            }
-    }
+    private fun buildState(inputs: ReadinessInputs, serviceConnectionGraceExpired: Boolean): HomeUiState = HomeUiState(
+        readiness =
+            evaluateHomeReadiness(
+                accessibilityEnabled = inputs.snapshot.accessibilityEnabled,
+                serviceConnected = inputs.serviceConnected,
+                microphoneGranted = inputs.snapshot.microphoneGranted,
+                accessibilityWasEverEnabled = inputs.accessibilityWasEverEnabled,
+                serviceConnectionGraceExpired = serviceConnectionGraceExpired
+            )
+    )
 
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
+
+        /** Tiempo de gracia para que Android reconecte el servicio al volver a primer plano. */
+        const val DEFAULT_SERVICE_CONNECTION_GRACE_MS = 3_000L
 
         fun factory(
             readinessChecker: CaptureReadinessChecker,
             setupPreferencesStore: SetupPreferencesStore,
             serviceConnected: Flow<Boolean> = CaptureDiagnostics.serviceConnected,
-            initialServiceConnected: Boolean = CaptureDiagnostics.serviceConnected.value
+            serviceConnectionGraceMs: Long = DEFAULT_SERVICE_CONNECTION_GRACE_MS
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
                     readinessChecker = readinessChecker,
                     setupPreferencesStore = setupPreferencesStore,
                     serviceConnected = serviceConnected,
-                    initialServiceConnected = initialServiceConnected
+                    serviceConnectionGraceMs = serviceConnectionGraceMs
                 )
             }
         }

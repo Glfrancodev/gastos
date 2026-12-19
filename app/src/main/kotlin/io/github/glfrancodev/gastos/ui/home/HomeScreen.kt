@@ -127,11 +127,12 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             when (val readiness = state.readiness) {
+                HomeReadiness.Loading -> Unit
+
                 HomeReadiness.Ready -> ReadyContent()
 
-                is HomeReadiness.ServiceTurnedOff ->
+                HomeReadiness.ServiceTurnedOff ->
                     ServiceTurnedOffContent(
-                        microphoneAlsoMissing = readiness.microphoneAlsoMissing,
                         onPrimaryAction = { onPrimaryAction(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS) }
                     )
 
@@ -168,11 +169,7 @@ private fun ReadyContent(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ServiceTurnedOffContent(
-    microphoneAlsoMissing: Boolean,
-    onPrimaryAction: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun ServiceTurnedOffContent(onPrimaryAction: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,13 +187,6 @@ private fun ServiceTurnedOffContent(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center
         )
-        if (microphoneAlsoMissing) {
-            Text(
-                text = stringResource(R.string.home_missing_microphone),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center
-            )
-        }
         Spacer(modifier = Modifier.height(12.dp))
         Button(
             onClick = onPrimaryAction,
@@ -293,7 +283,7 @@ private fun HomeScreenReadyPreview() {
 private fun HomeScreenServiceTurnedOffPreview() {
     GastosTheme {
         HomeScreen(
-            state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff()),
+            state = HomeUiState(readiness = HomeReadiness.ServiceTurnedOff),
             onPrimaryAction = {},
             onOpenSettings = {}
         )

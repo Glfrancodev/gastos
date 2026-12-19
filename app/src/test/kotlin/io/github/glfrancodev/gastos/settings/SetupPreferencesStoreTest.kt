@@ -5,16 +5,17 @@ import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.job
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SetupPreferencesStoreTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -45,19 +46,19 @@ class SetupPreferencesStoreTest {
     fun accessibilityMarkerPersistsAcrossStoreReopenAndResetsWhenFileIsCleared() = runTest {
         val file = File(tempFolder.root, "accessibility_marker.preferences_pb")
 
-        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val firstScope = CoroutineScope(backgroundScope.coroutineContext + Job())
         val firstStore = SetupPreferencesStore(createSettingsDataStore(firstScope) { file })
         firstStore.markAccessibilityEnabled()
         assertThat(firstStore.accessibilityWasEverEnabled.first()).isTrue()
         firstScope.cancel()
-        firstScope.coroutineContext.job.join()
+        advanceUntilIdle()
 
         // Reabrir el mismo archivo simula un reinicio de proceso: la marca sigue presente.
-        val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val secondScope = CoroutineScope(backgroundScope.coroutineContext + Job())
         val secondStore = SetupPreferencesStore(createSettingsDataStore(secondScope) { file })
         assertThat(secondStore.accessibilityWasEverEnabled.first()).isTrue()
         secondScope.cancel()
-        secondScope.coroutineContext.job.join()
+        advanceUntilIdle()
 
         // Borrar el archivo simula borrar datos o reinstalar: vuelve a false.
         assertThat(file.delete()).isTrue()

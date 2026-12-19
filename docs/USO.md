@@ -44,11 +44,11 @@ Seguí los pasos en orden:
 6. **Batería en Samsung** *(aparece solo en celulares Samsung)*
    - En **Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano**: sacá Gastos de **Apps en suspensión** (y suspensión profunda) y agregala en **Apps que nunca se suspenden**.
    - En **Info de la app → Batería**: elegí **Sin restricciones** (también podés tocar **Abrir optimización de batería** desde el paso).
-7. **Ajustes en Tecno / HiOS (y Infinix / XOS, itel)** *(aparecen automáticamente en esos celulares)*
-   - **Ahorro de energía (HiOS / XOS):** en **Ajustes → Battery Lab → ajustes de ahorro de energía** (*Power Saving Management*), desactivá la gestión de ahorro para Gastos o dejala sin restricciones. También podés tocar **Abrir optimización de batería** desde el paso para revisar que Gastos quede sin restricciones.
-   - **Inicio automático en Phone Master:** abrí **Phone Master → Caja de herramientas (Toolbox) → Inicio automático (Auto-start management)** y permití que Gastos funcione en segundo plano (si en tu versión de HiOS/XOS figura con otro nombre, buscá la opción de inicio automático dentro de Phone Master).
-   - **Bloquear Gastos en Recientes:** abrí la lista de apps recientes (con la barra de navegación o gestos), tocá la flecha o el menú arriba de Gastos y tocá el **candado (🔒)** para evitar que se cierre al limpiar la memoria.
-   - **Power Boost y limpieza:** buscá en **Phone Master** (o en la sección **Power Marathon**) la opción **Power Boost** y desactivala, o excluí a Gastos de la limpieza automática y del ahorro al apagar la pantalla. Si aparece **App Booster**, también podés agregar Gastos ahí.
+7. **Ajustes en Tecno / HiOS (y equipos Infinix / itel / Transsion)** *(aparecen automáticamente; los pasos se basan en Tecno y los nombres pueden variar, estar traducidos o cambiar en Infinix e itel)*
+   - **Ahorro de energía (Tecno / HiOS):** en **Ajustes → Laboratorio de batería (Battery Lab) → Ajustes de ahorro de energía (Battery Saving Settings)**, apagá el interruptor global **Power Saving Management For Apps**. También podés tocar **Abrir optimización de batería** desde el paso para revisar que Gastos quede sin restricciones.
+   - **Inicio automático en Phone Master:** abrí **Phone Master → Caja de herramientas (Toolbox) → Gestión de inicio automático (Auto-start management)** y dejá **Gastos** activado para que pueda funcionar en segundo plano.
+   - **Bloquear Gastos en Recientes:** abrí la lista de apps recientes (con la barra de navegación o gestos) y tocá el **candado (🔒)** en Gastos para evitar que se cierre al limpiar la memoria.
+   - **Power Marathon y ajustes avanzados:** buscá en **Phone Master** la sección **Power Marathon** y apagá **Power Boost**. En **Ajustes avanzados (Advanced Settings)**, dejá apagados **Screen off push block**, **Screen off sleep**, **Screen off scheduled push** y el ahorrador de batería (**Battery Saver**).
 
 Cuando termines, volvé a **Inicio**: tiene que decir **Todo listo ✓**.
 
@@ -97,10 +97,10 @@ Desde **Ajustes** también tenés accesos directos al **Asistente de instalació
 
 1. **Verificá si estás dentro de Gastos o en la pantalla de bloqueo:** ahí el botón se oculta a propósito. Salí a la pantalla principal del celular para ver si vuelve.
 2. **Abrí Gastos:**
-   - Si el botón ya había estado funcionando y el celular lo cerró (muy común en Tecno/HiOS cuando se activa el ahorro de energía), Inicio te va a mostrar el aviso **"El botón se apagó"** con un botón grande **Prender botón de nuevo**. Tocalo, buscá **Gastos** en Accesibilidad y volvé a activar el interruptor.
+   - Si el botón ya había estado funcionando y el celular lo cerró (a veces pasa en Tecno/HiOS por el ahorro de energía), Inicio te va a mostrar el aviso **"El botón se apagó"** con un botón grande **Prender botón de nuevo**. Tocalo, buscá **Gastos** en Accesibilidad y activalo (si ya figura activo, apagalo y prendelo de nuevo).
    - Si todavía nunca se había configurado (o después de reinstalar o borrar datos), Inicio muestra **"El botón todavía no está listo"** con **Activar botón** (o podés seguir **Ajustes → Asistente de instalación**).
    - *Nota:* si se usó **Forzar detención** sobre Gastos, Android apaga el servicio de accesibilidad y hay que reactivarlo desde ese botón.
-3. **Si se apaga seguido en Tecno / HiOS (o Infinix / itel):** volvé a **Ajustes → Asistente de instalación** y repasá los 4 pasos de HiOS/XOS: desactivar *Power Saving Management* en Battery Lab, activar el inicio automático en Phone Master, dejar el candado (🔒) puesto en Recientes y desactivar *Power Boost* / excluir Gastos de la limpieza.
+3. **Si se apaga seguido en Tecno / HiOS (o Infinix / itel):** volvé a **Ajustes → Asistente de instalación** y repasá los 4 pasos de Tecno/HiOS: apagar el interruptor global *Power Saving Management For Apps* en Battery Lab, dejar Gastos activado en *Auto-start management* de Phone Master, dejar el candado (🔒) puesto en Recientes, y apagar *Power Boost*, *Screen off push block / sleep / scheduled push* y *Battery Saver* en Power Marathon / *Advanced Settings*.
 4. **Si desaparece seguido después de unas horas en Samsung:** revisá **Ajustes → Batería y cuidado del dispositivo → Batería → Límites de uso en segundo plano** (sacar Gastos de *Apps en suspensión* y agregarla en *Apps que nunca se suspenden*) y **Info de la app → Batería → Sin restricciones**.
 5. **Si en Accesibilidad figura activado pero el botón no se ve:** apagá el interruptor de Gastos en Accesibilidad, esperá un segundo y volvé a prenderlo (o reiniciá el celular).
 

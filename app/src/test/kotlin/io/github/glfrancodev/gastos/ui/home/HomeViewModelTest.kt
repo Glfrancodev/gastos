@@ -2,7 +2,7 @@ package io.github.glfrancodev.gastos.ui.home
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
-import assertk.assertions.isTrue
+import assertk.assertions.isFalse
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.capture.DeviceReadinessSnapshot
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -41,77 +43,70 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun refreshesStatusOnResumePersistsMarkerAndDetectsServiceTurnedOff() = runTest(testDispatcher) {
-        val store =
-            SetupPreferencesStore(
-                createSettingsDataStore(backgroundScope) { File(tempFolder.root, "home.preferences_pb") }
-            )
-        var snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = false)
-        val checker = CaptureReadinessChecker { snapshot }
-        val serviceConnected = MutableStateFlow(false)
-
-        val viewModel =
-            HomeViewModel(
-                readinessChecker = checker,
-                setupPreferencesStore = store,
-                serviceConnected = serviceConnected,
-                initialServiceConnected = false
-            )
-        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
-
-        // Nunca configurado: muestra NeedsAttention.
-        assertThat(viewModel.uiState.value.readiness)
-            .isEqualTo(
-                HomeReadiness.NeedsAttention(
-                    missing =
-                        listOf(
-                            MissingRequirement.ACCESSIBILITY_SERVICE,
-                            MissingRequirement.MICROPHONE_PERMISSION
-                        ),
-                    primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
+    fun startsInLoadingThenShowsNeedsAttentionAndReactsToServiceConnectionWithoutWritingStore() =
+        runTest(testDispatcher) {
+            val store =
+                SetupPreferencesStore(
+                    createSettingsDataStore(backgroundScope) { File(tempFolder.root, "home.preferences_pb") }
                 )
-            )
+            var snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = false)
+            val serviceConnected = MutableStateFlow(false)
 
-        // Al conectarse el servicio actualiza al instante y persiste la marca en DataStore.
-        serviceConnected.value = true
-        val needsMic =
-            viewModel.uiState.first { state ->
-                state.readiness ==
+            val viewModel =
+                HomeViewModel(
+                    readinessChecker = CaptureReadinessChecker { snapshot },
+                    setupPreferencesStore = store,
+                    serviceConnected = serviceConnected
+                )
+            // Antes de leer DataStore arranca en Loading (sin parpadeo).
+            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
+
+            val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+            val needsBoth =
+                viewModel.uiState.first { it.readiness != HomeReadiness.Loading }
+            assertThat(needsBoth.readiness)
+                .isEqualTo(
+                    HomeReadiness.NeedsAttention(
+                        missing =
+                            listOf(
+                                MissingRequirement.ACCESSIBILITY_SERVICE,
+                                MissingRequirement.MICROPHONE_PERMISSION
+                            ),
+                        primaryAction = HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS
+                    )
+                )
+
+            // Al conectarse el servicio actualiza al instante y no escribe la marca desde el ViewModel.
+            serviceConnected.value = true
+            val needsMic =
+                viewModel.uiState.first { state ->
+                    state.readiness ==
+                        HomeReadiness.NeedsAttention(
+                            missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
+                            primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
+                        )
+                }
+            assertThat(needsMic.readiness)
+                .isEqualTo(
                     HomeReadiness.NeedsAttention(
                         missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
                         primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
                     )
-            }
-        assertThat(needsMic.readiness)
-            .isEqualTo(
-                HomeReadiness.NeedsAttention(
-                    missing = listOf(MissingRequirement.MICROPHONE_PERMISSION),
-                    primaryAction = HomePrimaryAction.OPEN_APP_SETTINGS
                 )
-            )
-        assertThat(store.accessibilityWasEverEnabled.first { it }).isTrue()
+            assertThat(store.accessibilityWasEverEnabled.first()).isFalse()
 
-        // Al conceder el micrófono y volver (ON_RESUME) pasa a Ready.
-        snapshot = DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = true)
-        serviceConnected.value = false
-        viewModel.refresh()
-        val ready = viewModel.uiState.first { it.readiness == HomeReadiness.Ready }
-        assertThat(ready.readiness).isEqualTo(HomeReadiness.Ready)
+            // Al conceder el micrófono y volver (ON_RESUME) pasa a Ready.
+            snapshot = DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = true)
+            viewModel.refresh()
+            val ready = viewModel.uiState.first { it.readiness == HomeReadiness.Ready }
+            assertThat(ready.readiness).isEqualTo(HomeReadiness.Ready)
 
-        // Si después el sistema apaga el servicio, muestra ServiceTurnedOff en lugar de "nunca configurado".
-        snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = true)
-        viewModel.refresh()
-        val turnedOff =
-            viewModel.uiState.first {
-                it.readiness == HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = false)
-            }
-        assertThat(turnedOff.readiness).isEqualTo(HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = false))
-
-        collector.cancel()
-    }
+            collector.cancel()
+        }
 
     @Test
-    fun showsServiceTurnedOffImmediatelyWhenMarkerWasPersistedBeforeProcessRestart() = runTest(testDispatcher) {
+    fun showsServiceTurnedOffImmediatelyWhenMarkerWasPersistedAndToggleIsOff() = runTest(testDispatcher) {
         val store =
             SetupPreferencesStore(
                 createSettingsDataStore(backgroundScope) { File(tempFolder.root, "persisted.preferences_pb") }
@@ -125,17 +120,94 @@ class HomeViewModelTest {
                         DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = true)
                     },
                 setupPreferencesStore = store,
-                serviceConnected = MutableStateFlow(false),
-                initialServiceConnected = false
+                serviceConnected = MutableStateFlow(false)
             )
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
+
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
-        val state =
-            viewModel.uiState.first {
-                it.readiness == HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = false)
-            }
-        assertThat(state.readiness).isEqualTo(HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = false))
+        val state = viewModel.uiState.first { it.readiness != HomeReadiness.Loading }
+        assertThat(state.readiness).isEqualTo(HomeReadiness.ServiceTurnedOff)
 
         collector.cancel()
     }
+
+    @Test
+    fun gracePeriodStaysReadyWhenServiceConnectsInTime() = runTest(testDispatcher) {
+        val store =
+            SetupPreferencesStore(
+                createSettingsDataStore(backgroundScope) { File(tempFolder.root, "grace_ok.preferences_pb") }
+            )
+        val serviceConnected = MutableStateFlow(false)
+        val viewModel =
+            HomeViewModel(
+                readinessChecker =
+                    CaptureReadinessChecker {
+                        DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = true)
+                    },
+                setupPreferencesStore = store,
+                serviceConnected = serviceConnected,
+                serviceConnectionGraceMs = 3_000L
+            )
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        val initial = viewModel.uiState.first { it.readiness != HomeReadiness.Loading }
+        assertThat(initial.readiness).isEqualTo(HomeReadiness.Ready)
+
+        // El servicio reconecta a los 1,5 s (antes de los 3 s de gracia).
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
+
+        serviceConnected.value = true
+        runCurrent()
+
+        // Pasados los 3 s sigue Ready porque el servicio ya conectó.
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun gracePeriodShowsServiceTurnedOffWhenEnabledInSettingsButNeverConnectsAndRecoversOnConnect() =
+        runTest(testDispatcher) {
+            val store =
+                SetupPreferencesStore(
+                    createSettingsDataStore(backgroundScope) { File(tempFolder.root, "grace_expired.preferences_pb") }
+                )
+            val serviceConnected = MutableStateFlow(false)
+            val viewModel =
+                HomeViewModel(
+                    readinessChecker =
+                        CaptureReadinessChecker {
+                            DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = true)
+                        },
+                    setupPreferencesStore = store,
+                    serviceConnected = serviceConnected,
+                    serviceConnectionGraceMs = 3_000L
+                )
+            val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+            // Durante la gracia no muestra el aviso todavía.
+            val initial = viewModel.uiState.first { it.readiness != HomeReadiness.Loading }
+            assertThat(initial.readiness).isEqualTo(HomeReadiness.Ready)
+
+            advanceTimeBy(2_999L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
+
+            // Al cumplirse los 3 s sin conexión, muestra el aviso de servicio apagado.
+            advanceTimeBy(1L)
+            runCurrent()
+            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.ServiceTurnedOff)
+
+            // Si el servicio se conecta después del aviso, vuelve al instante a Ready.
+            serviceConnected.value = true
+            runCurrent()
+            assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Ready)
+
+            collector.cancel()
+        }
 }

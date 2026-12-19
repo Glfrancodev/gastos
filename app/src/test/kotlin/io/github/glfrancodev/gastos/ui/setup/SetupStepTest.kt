@@ -118,7 +118,9 @@ class SetupStepTest {
                 "INFINIX MOBILITY LIMITED",
                 "itel",
                 "ITEL",
-                "itel mobile limited"
+                "itel mobile limited",
+                "Transsion",
+                "TRANSSION HOLDINGS"
             )
 
         transsionManufacturers.forEach { manufacturer ->

@@ -4,11 +4,11 @@ import android.os.Build
 import java.util.Locale
 
 private const val SAMSUNG_MANUFACTURER = "samsung"
-private val TRANSSION_MANUFACTURERS = listOf("tecno", "infinix", "itel")
+private val TRANSSION_MANUFACTURERS = listOf("tecno", "infinix", "itel", "transsion")
 
 /**
- * Indica si el fabricante corresponde a un equipo Transsion (Tecno, Infinix o itel) con HiOS/XOS,
- * aceptando tanto el nombre corto (`TECNO`) como el completo (`TECNO MOBILE LIMITED`).
+ * Indica si el fabricante corresponde a un equipo Transsion (Tecno, Infinix, itel o Transsion) con
+ * HiOS/XOS, aceptando tanto el nombre corto (`TECNO`) como el completo (`TECNO MOBILE LIMITED`).
  */
 internal fun isTranssionManufacturer(manufacturer: String): Boolean {
     val normalized = manufacturer.trim().lowercase(Locale.ROOT)

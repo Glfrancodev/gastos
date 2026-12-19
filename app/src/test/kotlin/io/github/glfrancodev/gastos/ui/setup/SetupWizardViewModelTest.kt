@@ -228,7 +228,7 @@ class SetupWizardViewModelTest {
                     SetupWizardDependencies(
                         readinessChecker =
                             CaptureReadinessChecker {
-                                DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = false)
+                                DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = false)
                             },
                         unusedAppRestrictionsChecker =
                             UnusedAppRestrictionsChecker { throw IOException("unavailable") },
@@ -250,7 +250,7 @@ class SetupWizardViewModelTest {
         assertThat(state.steps.any { it.id == SetupStepId.HIOS_AUTO_START }).isTrue()
         assertThat(state.steps.any { it.id == SetupStepId.HIOS_LOCK_RECENTS }).isTrue()
         assertThat(state.steps.any { it.id == SetupStepId.HIOS_POWER_BOOST }).isTrue()
-        assertThat(setupStore.accessibilityWasEverEnabled.first()).isTrue()
+        assertThat(setupStore.accessibilityWasEverEnabled.first()).isFalse()
         assertThat(state.step(SetupStepId.UNUSED_APP_RESTRICTIONS).status).isEqualTo(SetupStepStatus.Instruction)
         assertThat(state.step(SetupStepId.BANK_APPS).status).isEqualTo(SetupStepStatus.Instruction)
         assertThat(state.step(SetupStepId.BANK_APPS).detail)

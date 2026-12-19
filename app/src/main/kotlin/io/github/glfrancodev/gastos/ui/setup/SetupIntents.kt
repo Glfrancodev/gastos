@@ -7,8 +7,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.ActivityResult
+
+private const val TAG = "SetupIntents"
 
 internal fun dispatchSetupStepAction(
     action: SetupStepAction,
@@ -81,9 +84,9 @@ internal fun startActivitySafely(context: Context, intent: Intent, start: (Inten
 private fun startFallbackSettings(start: (Intent) -> Unit) {
     try {
         start(Intent(Settings.ACTION_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        // El celular no expone una actividad de Ajustes.
-    } catch (_: SecurityException) {
-        // El sistema bloquea el acceso a Ajustes.
+    } catch (e: ActivityNotFoundException) {
+        Log.w(TAG, "No settings activity available for fallback", e)
+    } catch (e: SecurityException) {
+        Log.w(TAG, "Blocked opening fallback settings activity", e)
     }
 }

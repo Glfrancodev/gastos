@@ -131,9 +131,10 @@ class SetupWizardScreenTest {
         composeRule.onAllNodesWithText("Batería en Samsung", substring = true).assertCountEquals(0)
 
         // HiOS / XOS steps (6..9) appear in order with Spanish copy and safe battery intent.
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("6. Ahorro de energía (HiOS / XOS)"))
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Battery Lab", substring = true))
-        composeRule.onNodeWithText("Battery Lab", substring = true).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("6. Ahorro de energía (Tecno / HiOS)"))
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasText("Power Saving Management For Apps", substring = true))
+        composeRule.onNodeWithText("Power Saving Management For Apps", substring = true).assertIsDisplayed()
         scrollToAndClick("Abrir optimización de batería")
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("7. Inicio automático en Phone Master"))
@@ -144,9 +145,9 @@ class SetupWizardScreenTest {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("candado", substring = true))
         composeRule.onNodeWithText("candado", substring = true).assertIsDisplayed()
 
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("9. Power Boost y limpieza"))
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Power Marathon", substring = true))
-        composeRule.onNodeWithText("Power Marathon", substring = true).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("9. Power Marathon y ajustes avanzados"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Screen off push block", substring = true))
+        composeRule.onNodeWithText("Screen off push block", substring = true).assertIsDisplayed()
 
         assertThat(clickedActions)
             .containsExactly(
@@ -179,7 +180,7 @@ class SetupWizardScreenTest {
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("5. Bancas"))
         composeRule.onAllNodesWithText("Batería en Samsung", substring = true).assertCountEquals(0)
-        composeRule.onAllNodesWithText("Ahorro de energía (HiOS / XOS)", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Ahorro de energía (Tecno / HiOS)", substring = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("Phone Master", substring = true).assertCountEquals(0)
     }
 

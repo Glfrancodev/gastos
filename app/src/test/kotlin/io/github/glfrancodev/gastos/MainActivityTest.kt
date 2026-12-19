@@ -31,6 +31,9 @@ class MainActivityTest {
         val primaryAction = composeRule.activity.getString(R.string.home_action_open_accessibility)
 
         composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(missingTitle).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText(missingTitle).assertIsDisplayed()
         composeRule.onNodeWithText(primaryAction).assertIsDisplayed()
     }

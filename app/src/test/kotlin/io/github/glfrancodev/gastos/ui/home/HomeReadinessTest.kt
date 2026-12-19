@@ -6,20 +6,34 @@ import org.junit.Test
 
 class HomeReadinessTest {
     @Test
-    fun readyWhenAccessibilityAndMicrophoneAreAvailable() {
+    fun readyWhenServiceIsConnectedOrWithinGraceAndMicrophoneIsGranted() {
         assertThat(
             evaluateHomeReadiness(
                 accessibilityEnabled = true,
+                serviceConnected = true,
+                microphoneGranted = true,
+                accessibilityWasEverEnabled = true
+            )
+        ).isEqualTo(HomeReadiness.Ready)
+
+        // Si el servicio acaba de conectarse antes de que se refleje en Settings, ya está listo.
+        assertThat(
+            evaluateHomeReadiness(
+                accessibilityEnabled = false,
+                serviceConnected = true,
                 microphoneGranted = true,
                 accessibilityWasEverEnabled = false
             )
         ).isEqualTo(HomeReadiness.Ready)
 
+        // Mientras dura el período de gracia de reconexión, no dispara aviso falso.
         assertThat(
             evaluateHomeReadiness(
                 accessibilityEnabled = true,
+                serviceConnected = false,
                 microphoneGranted = true,
-                accessibilityWasEverEnabled = true
+                accessibilityWasEverEnabled = true,
+                serviceConnectionGraceExpired = false
             )
         ).isEqualTo(HomeReadiness.Ready)
     }
@@ -29,6 +43,7 @@ class HomeReadinessTest {
         val readiness =
             evaluateHomeReadiness(
                 accessibilityEnabled = false,
+                serviceConnected = false,
                 microphoneGranted = true,
                 accessibilityWasEverEnabled = false
             )
@@ -42,10 +57,11 @@ class HomeReadinessTest {
     }
 
     @Test
-    fun missingOnlyMicrophonePrioritizesAppSettingsEvenIfAccessibilityWasEverEnabled() {
+    fun missingOnlyMicrophonePrioritizesAppSettingsWhenServiceIsConnected() {
         val readiness =
             evaluateHomeReadiness(
                 accessibilityEnabled = true,
+                serviceConnected = true,
                 microphoneGranted = false,
                 accessibilityWasEverEnabled = true
             )
@@ -63,6 +79,7 @@ class HomeReadinessTest {
         val readiness =
             evaluateHomeReadiness(
                 accessibilityEnabled = false,
+                serviceConnected = false,
                 microphoneGranted = false,
                 accessibilityWasEverEnabled = false
             )
@@ -81,23 +98,47 @@ class HomeReadinessTest {
 
     @Test
     fun serviceTurnedOffWhenPreviouslyEnabledAndNowDisabled() {
-        val readiness =
+        assertThat(
             evaluateHomeReadiness(
                 accessibilityEnabled = false,
+                serviceConnected = false,
                 microphoneGranted = true,
                 accessibilityWasEverEnabled = true
             )
-        assertThat(readiness).isEqualTo(HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = false))
-    }
+        ).isEqualTo(HomeReadiness.ServiceTurnedOff)
 
-    @Test
-    fun serviceTurnedOffNotesMissingMicrophoneWhenBothAreOffAfterSetup() {
-        val readiness =
+        assertThat(
             evaluateHomeReadiness(
                 accessibilityEnabled = false,
+                serviceConnected = false,
                 microphoneGranted = false,
                 accessibilityWasEverEnabled = true
             )
-        assertThat(readiness).isEqualTo(HomeReadiness.ServiceTurnedOff(microphoneAlsoMissing = true))
+        ).isEqualTo(HomeReadiness.ServiceTurnedOff)
+    }
+
+    @Test
+    fun serviceTurnedOffWhenEnabledInSettingsButNotConnectedAfterGracePeriod() {
+        assertThat(
+            evaluateHomeReadiness(
+                accessibilityEnabled = true,
+                serviceConnected = false,
+                microphoneGranted = true,
+                accessibilityWasEverEnabled = true,
+                serviceConnectionGraceExpired = true
+            )
+        ).isEqualTo(HomeReadiness.ServiceTurnedOff)
+
+        // Incluso sin marca previa (ej. actualización desde versión anterior), si no conecta tras
+        // la gracia muestra el aviso.
+        assertThat(
+            evaluateHomeReadiness(
+                accessibilityEnabled = true,
+                serviceConnected = false,
+                microphoneGranted = false,
+                accessibilityWasEverEnabled = false,
+                serviceConnectionGraceExpired = true
+            )
+        ).isEqualTo(HomeReadiness.ServiceTurnedOff)
     }
 }
