@@ -21,6 +21,11 @@
 | Audio (`filesDir/audio/<id>.m4a`): lo que la usuaria dice al tocar el botón, AAC mono de 44,1 kHz y 64 kbps, hasta 30 s. Se graba al abrir la pantalla de grabación y se corta con "Listo", el tope o al salir de la pantalla; "Cancelar" lo borra al instante | Carpeta privada de la app | **No sale del celular todavía** (el envío a OpenAI para transcribirlo llega en F4: el audio, nunca la imagen) | Hasta que se borra la captura | F2 |
 | Zip de exportación (`cacheDir/exports/gastos-capturas-<fecha>.zip`): `captures.json` + imágenes + audios (ver "Exportar capturas" abajo) | Caché privada de la app, como máximo 1 hora | **Sí, solo si vos lo compartís** (sin cifrar), a la app y la persona que elijas | Se reemplaza en la próxima exportación y se borra solo pasada 1 hora (al arrancar la app o al abrir *Exportar capturas*) | F3 |
 | Bancas configuradas, posición del botón flotante y marcas de configuración (`filesDir/datastore/gastos_settings.preferences_pb`): paquetes marcados o desmarcados respecto a las bancas conocidas (solo identificadores de paquete), coordenadas del botón en pantalla, un booleano (`setup_microphone_denied`) para saber si el permiso de micrófono fue rechazado en el asistente y un booleano (`accessibility_was_ever_enabled`) para saber si el servicio de accesibilidad estuvo activo alguna vez y avisar en Inicio si el sistema lo apagó | DataStore Preferences en la carpeta privada de la app (si el archivo se corrompe, se reinicia y vuelven a quedar marcadas las bancas conocidas por defecto) | No | Hasta que se cambia en Ajustes, se borran los datos o se desinstala la app | F2 (marca de accesibilidad desde F3) |
+| API key de OpenAI (`openai_api_key_encrypted` en el mismo DataStore) y modelos de IA (`ai_extraction_model`, `ai_transcription_model`, `ai_reasoning_effort`) | La key, **cifrada con AES-256-GCM**: la clave vive en `AndroidKeyStore` (alias `gastos_openai_api_key`, sin autenticación de usuario) y en el DataStore queda `v1:` + Base64 de IV + texto cifrado. Los modelos, en texto plano. Carpeta privada de la app, excluida del respaldo | **La key solo sale hacia `api.openai.com`, en el encabezado `Authorization`.** Los nombres de modelo van en los pedidos | Hasta que la borrás en *Ajustes → Inteligencia artificial*, se borran los datos o se desinstala la app | F4 |
+
+**API key (D5, Ajustes → Inteligencia artificial; es para el autor):** la pantalla nunca muestra la key completa, solo "Key cargada: …abcd" (los últimos 4 caracteres). El campo de pegado es de tipo contraseña y se vacía al guardar; la key tipeada no entra en el estado restaurable de la pantalla. La key no se escribe en logs ni en mensajes de error. Si la clave del Keystore se pierde (reinstalación, datos restaurados), la key guardada no se puede descifrar: la app la trata como "sin key" y pide cargarla de nuevo, sin fallar. Como el respaldo está apagado, la key no viaja a la nube de Google ni a otro celular. Esta forma de guardarla es provisoria: se quita antes de publicar para terceros (E4).
+
+**"Probar conexión":** hace una única llamada a `POST /v1/responses` con un **texto fijo** (`"ping"` y una instrucción de prueba), el modelo de extracción y el esfuerzo guardados, `store: false` y un tope de 256 tokens de salida. No envía capturas, comprobantes, audios ni gastos.
 
 **Listado de apps instaladas:** la app declara `<queries>` solo para apps con ícono en el launcher (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, sin `QUERY_ALL_PACKAGES`), únicamente para mostrar el selector en *Ajustes → Bancas* y resolver el nombre de la banca en *Ajustes → Capturas*. La lista de apps instaladas nunca se guarda completa ni sale del celular.
 
@@ -39,13 +44,13 @@
 
 En el spike de F1 (`v0.2.0`), para medir, el botón capturaba cualquier app y solo lo guardaba en memoria; desde F2 la captura y el texto se limitan a las bancas configuradas ([ADR 0002](../adr/0002-captura-con-servicio-de-accesibilidad.md)).
 
-Se completa en F4 (gastos, categorías, API key, envíos a OpenAI) y F5 (retención).
+Se completa en F4 (gastos, categorías, envíos de capturas a OpenAI) y F5 (retención).
 
 ## Terceros
 
 | Servicio | Qué recibe | Política | Desde |
 |---|---|---|---|
-| OpenAI (`api.openai.com`) | **Audio** del gasto (`POST /v1/audio/transcriptions`) y **texto** del comprobante más la transcripción (`POST /v1/responses`, con `store: false`). **Nunca la imagen.** La API key va solo en el encabezado `Authorization`; ni la key ni el contenido de los pedidos se escriben en logs. *El cliente existe desde F4 (tarea 1), pero todavía nada lo llama: hoy no sale ningún dato.* | [Uso de datos de la API de OpenAI](https://developers.openai.com/api/docs/guides/your-data) | F4 |
+| OpenAI (`api.openai.com`) | **Audio** del gasto (`POST /v1/audio/transcriptions`) y **texto** del comprobante más la transcripción (`POST /v1/responses`, con `store: false`). **Nunca la imagen.** La API key va solo en el encabezado `Authorization`; ni la key ni el contenido de los pedidos se escriben en logs. *Hoy solo sale la llamada de "Probar conexión" (texto fijo); el procesamiento de capturas llega con el worker de F4.* | [Uso de datos de la API de OpenAI](https://developers.openai.com/api/docs/guides/your-data) | F4 |
 
 ## Marco legal
 

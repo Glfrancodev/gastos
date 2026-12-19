@@ -12,6 +12,7 @@ import io.github.glfrancodev.gastos.ui.captures.CapturesRoute
 import io.github.glfrancodev.gastos.ui.diagnostics.DiagnosticsRoute
 import io.github.glfrancodev.gastos.ui.export.ExportRoute
 import io.github.glfrancodev.gastos.ui.home.HomeRoute
+import io.github.glfrancodev.gastos.ui.settings.AiSettingsRoute
 import io.github.glfrancodev.gastos.ui.settings.BankAppsRoute
 import io.github.glfrancodev.gastos.ui.settings.SettingsScreen
 import io.github.glfrancodev.gastos.ui.setup.SetupWizardRoute
@@ -27,6 +28,7 @@ private enum class GastosDestination {
     SETUP_WIZARD,
     BANK_APPS,
     CAPTURES,
+    AI_SETTINGS,
     EXPORT,
     DIAGNOSTICS
 }
@@ -43,7 +45,7 @@ private val BackStackSaver =
 
 /**
  * Root navigation graph for Inicio and Ajustes (Asistente de instalación, Bancas, Capturas,
- * Exportar capturas, Diagnóstico avanzado).
+ * Inteligencia artificial, Exportar capturas, Diagnóstico avanzado).
  */
 @Composable
 fun GastosNavigation(modifier: Modifier = Modifier) {
@@ -67,7 +69,8 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
         BackHandler(onBack = ::navigateBack)
     }
 
-    when (backStack.lastOrNull() ?: GastosDestination.HOME) {
+    val destination = backStack.lastOrNull() ?: GastosDestination.HOME
+    when (destination) {
         GastosDestination.HOME ->
             HomeRoute(
                 onOpenSettings = { navigateTo(GastosDestination.SETTINGS) },
@@ -79,41 +82,45 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
                 onOpenSetupWizard = { navigateTo(GastosDestination.SETUP_WIZARD) },
                 onOpenBankApps = { navigateTo(GastosDestination.BANK_APPS) },
                 onOpenCaptures = { navigateTo(GastosDestination.CAPTURES) },
+                onOpenAiSettings = { navigateTo(GastosDestination.AI_SETTINGS) },
                 onOpenExport = { navigateTo(GastosDestination.EXPORT) },
                 onOpenDiagnostics = { navigateTo(GastosDestination.DIAGNOSTICS) },
                 onBack = ::navigateBack,
                 modifier = modifier
             )
 
-        GastosDestination.SETUP_WIZARD ->
-            SetupWizardRoute(
+        else ->
+            SubScreen(
+                destination = destination,
+                onBack = ::navigateBack,
                 onOpenBankApps = { navigateTo(GastosDestination.BANK_APPS) },
-                onBack = ::navigateBack,
                 modifier = modifier
             )
+    }
+}
 
-        GastosDestination.BANK_APPS ->
-            BankAppsRoute(
-                onBack = ::navigateBack,
-                modifier = modifier
-            )
+/** Pantallas hijas de Ajustes que solo necesitan volver (la del asistente además abre Bancas). */
+@Composable
+private fun SubScreen(
+    destination: GastosDestination,
+    onBack: () -> Unit,
+    onOpenBankApps: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (destination) {
+        GastosDestination.SETUP_WIZARD ->
+            SetupWizardRoute(onOpenBankApps = onOpenBankApps, onBack = onBack, modifier = modifier)
 
-        GastosDestination.CAPTURES ->
-            CapturesRoute(
-                onBack = ::navigateBack,
-                modifier = modifier
-            )
+        GastosDestination.BANK_APPS -> BankAppsRoute(onBack = onBack, modifier = modifier)
 
-        GastosDestination.EXPORT ->
-            ExportRoute(
-                onBack = ::navigateBack,
-                modifier = modifier
-            )
+        GastosDestination.CAPTURES -> CapturesRoute(onBack = onBack, modifier = modifier)
 
-        GastosDestination.DIAGNOSTICS ->
-            DiagnosticsRoute(
-                onBack = ::navigateBack,
-                modifier = modifier
-            )
+        GastosDestination.AI_SETTINGS -> AiSettingsRoute(onBack = onBack, modifier = modifier)
+
+        GastosDestination.EXPORT -> ExportRoute(onBack = onBack, modifier = modifier)
+
+        GastosDestination.DIAGNOSTICS -> DiagnosticsRoute(onBack = onBack, modifier = modifier)
+
+        GastosDestination.HOME, GastosDestination.SETTINGS -> Unit
     }
 }

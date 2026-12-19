@@ -1,5 +1,6 @@
 package io.github.glfrancodev.gastos.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ fun SettingsScreen(
     onOpenSetupWizard: () -> Unit,
     onOpenBankApps: () -> Unit,
     onOpenCaptures: () -> Unit,
+    onOpenAiSettings: () -> Unit,
     onOpenExport: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onBack: () -> Unit,
@@ -66,39 +68,32 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Top
         ) {
-            SettingsShortcutItem(
-                title = stringResource(R.string.settings_setup_title),
-                subtitle = stringResource(R.string.settings_setup_subtitle),
-                onClick = onOpenSetupWizard
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            SettingsShortcutItem(
-                title = stringResource(R.string.settings_bank_apps_title),
-                subtitle = stringResource(R.string.settings_bank_apps_subtitle),
-                onClick = onOpenBankApps
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            SettingsShortcutItem(
-                title = stringResource(R.string.settings_captures_title),
-                subtitle = stringResource(R.string.settings_captures_subtitle),
-                onClick = onOpenCaptures
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            SettingsShortcutItem(
-                title = stringResource(R.string.settings_export_title),
-                subtitle = stringResource(R.string.settings_export_subtitle),
-                onClick = onOpenExport
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            SettingsShortcutItem(
-                title = stringResource(R.string.settings_diagnostics_title),
-                subtitle = stringResource(R.string.settings_diagnostics_subtitle),
-                onClick = onOpenDiagnostics
-            )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            val shortcuts =
+                listOf(
+                    Shortcut(R.string.settings_setup_title, R.string.settings_setup_subtitle, onOpenSetupWizard),
+                    Shortcut(R.string.settings_bank_apps_title, R.string.settings_bank_apps_subtitle, onOpenBankApps),
+                    Shortcut(R.string.settings_captures_title, R.string.settings_captures_subtitle, onOpenCaptures),
+                    Shortcut(R.string.settings_ai_title, R.string.settings_ai_subtitle, onOpenAiSettings),
+                    Shortcut(R.string.settings_export_title, R.string.settings_export_subtitle, onOpenExport),
+                    Shortcut(
+                        R.string.settings_diagnostics_title,
+                        R.string.settings_diagnostics_subtitle,
+                        onOpenDiagnostics
+                    )
+                )
+            shortcuts.forEach { shortcut ->
+                SettingsShortcutItem(
+                    title = stringResource(shortcut.title),
+                    subtitle = stringResource(shortcut.subtitle),
+                    onClick = shortcut.onClick
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 }
+
+private class Shortcut(@StringRes val title: Int, @StringRes val subtitle: Int, val onClick: () -> Unit)
 
 @Composable
 private fun SettingsShortcutItem(title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -122,6 +117,7 @@ private fun SettingsScreenPreview() {
             onOpenSetupWizard = {},
             onOpenBankApps = {},
             onOpenCaptures = {},
+            onOpenAiSettings = {},
             onOpenExport = {},
             onOpenDiagnostics = {},
             onBack = {}

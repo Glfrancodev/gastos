@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tarea 1 hecha en #26) |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 y 2 hechas en #26 y #27) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -269,7 +269,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 | `RECORD_AUDIO` + exclusión de la revocación automática de permisos | Audio | F2 |
 | `VIBRATE` | Confirmación | F2 |
 | `<queries>` con `ACTION_MAIN` + `CATEGORY_LAUNCHER` | Listar apps instaladas para marcar bancas | F2 |
-| `INTERNET`, `ACCESS_NETWORK_STATE` | OpenAI | F4 |
+| `INTERNET` (desde la tarea 2 de F4), `ACCESS_NETWORK_STATE` | OpenAI | F4 |
 | `FileProvider` | Compartir el zip exportado | F3 |
 | `POST_NOTIFICATIONS` | Recordatorios y resumen | E1/E2 |
 | `SYSTEM_ALERT_WINDOW` y filtro `ACTION_SEND image/*` | **Solo si F1 activa el plan B** | F2 |
@@ -814,6 +814,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 2. **Rama `feat/f4-ajustes-ia`.**
    - Ajustes → IA: API key cifrada con Android Keystore (AES-GCM), modelos, esfuerzo de razonamiento y "Probar conexión" (usa el cliente).
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #27 (2026-12-19). Key en `AndroidKeyStore` (AES-256-GCM, `KeyCipher` inyectable) guardada en el DataStore de ajustes; si no se puede descifrar, se trata como "sin key". Valores por defecto: extracción `gpt-6-luna` (`gpt-5-nano` figura como dado de baja en la documentación de OpenAI), transcripción `gpt-transcribe` (con `languages[]`: `TranscriptionRequest.withLanguageHint`), esfuerzo `low`. "Probar conexión" hace un `extract` mínimo con texto fijo. Permiso `INTERNET` agregado acá. **Para la tarea 7:** el worker lee `container.aiSettingsStore.settings.first()` y usa `container.openAiClient`; con la key ausente (`MissingApiKey`) termina sin tocar `attempts`.
 3. **Rama `feat/f4-categorias`.**
    - `Category` con su migración, que **siembra D12**.
    - Pantalla de categorías para la usuaria principal la primera vez (con su propio indicador de onboarding, porque para ella `v0.5.0` no es una instalación nueva) y edición posterior en Ajustes.

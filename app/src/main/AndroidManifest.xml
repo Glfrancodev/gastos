@@ -3,6 +3,8 @@
 
     <!-- Audio del gasto (F2). Lo pide el asistente de instalación, no la pantalla de grabación. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Llamadas a OpenAI (F4): "Probar conexión" y, después, el procesamiento. Solo texto y audio salen del celular. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Vibración de confirmación al terminar de grabar. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

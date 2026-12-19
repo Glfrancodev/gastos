@@ -185,7 +185,7 @@ class SetupWizardScreenTest {
     }
 
     @Test
-    fun settingsScreenExposesAllFiveShortcuts() {
+    fun settingsScreenExposesAllShortcuts() {
         val opened = mutableListOf<String>()
         composeRule.setContent {
             GastosTheme {
@@ -193,6 +193,7 @@ class SetupWizardScreenTest {
                     onOpenSetupWizard = { opened.add("setup") },
                     onOpenBankApps = { opened.add("banks") },
                     onOpenCaptures = { opened.add("captures") },
+                    onOpenAiSettings = { opened.add("ai") },
                     onOpenExport = { opened.add("export") },
                     onOpenDiagnostics = { opened.add("diagnostics") },
                     onBack = {}
@@ -203,10 +204,11 @@ class SetupWizardScreenTest {
         composeRule.onNodeWithText("Asistente de instalación").performClick()
         composeRule.onNodeWithText("Bancas").performClick()
         composeRule.onNodeWithText("Capturas").performClick()
-        composeRule.onNodeWithText("Exportar capturas").performClick()
-        composeRule.onNodeWithText("Diagnóstico avanzado").performClick()
+        scrollToAndClick("Inteligencia artificial")
+        scrollToAndClick("Exportar capturas")
+        scrollToAndClick("Diagnóstico avanzado")
 
-        assertThat(opened).containsExactly("setup", "banks", "captures", "export", "diagnostics")
+        assertThat(opened).containsExactly("setup", "banks", "captures", "ai", "export", "diagnostics")
     }
 
     private fun scrollToAndClick(label: String) {

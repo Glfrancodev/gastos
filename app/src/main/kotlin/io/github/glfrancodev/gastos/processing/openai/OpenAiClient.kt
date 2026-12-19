@@ -34,10 +34,37 @@ interface OpenAiClient {
  * OpenAI, `gpt-4o-mini-transcribe`, `gpt-4o-transcribe` y `whisper-1` se retiran el 2027-02-26 y los
  * reemplaza `gpt-transcribe`.
  * @property language código ISO-639-1 que se le da como pista al modelo; `null` no envía el campo.
- * La referencia de OpenAI indica que `gpt-transcribe` usa `languages` en lugar de `language` (no se
- * mandan los dos): con ese modelo hay que pasar `language = null` hasta que se soporte `languages`.
+ * Los modelos viejos (`gpt-4o-mini-transcribe`, `whisper-1`) usan este campo.
+ * @property languages lista de códigos ISO-639-1 posibles; se envía como `languages[]`, una vez por idioma
+ * (la guía de voz a texto de OpenAI lo documenta así). Lo usa `gpt-transcribe`, que no acepta `language`:
+ * la API pide no mandar los dos, y por eso el pedido falla al crearse si vienen ambos.
+ * Para no equivocarse de campo según el modelo, usar [TranscriptionRequest.withLanguageHint].
  */
-data class TranscriptionRequest(val audio: File, val model: String, val language: String? = "es")
+data class TranscriptionRequest(
+    val audio: File,
+    val model: String,
+    val language: String? = "es",
+    val languages: List<String> = emptyList()
+) {
+    init {
+        require(language == null || languages.isEmpty()) { "No se mandan `language` y `languages` a la vez" }
+    }
+
+    companion object {
+        /**
+         * Pedido con la pista de idioma en el campo que acepta el modelo: `languages` para `gpt-transcribe`
+         * y `language` para el resto.
+         */
+        fun withLanguageHint(audio: File, model: String, isoLanguage: String = "es"): TranscriptionRequest =
+            if (model.startsWith(LANGUAGES_MODEL_PREFIX)) {
+                TranscriptionRequest(audio, model, language = null, languages = listOf(isoLanguage))
+            } else {
+                TranscriptionRequest(audio, model, language = isoLanguage)
+            }
+
+        private const val LANGUAGES_MODEL_PREFIX = "gpt-transcribe"
+    }
+}
 
 /** Tokens consumidos por una llamada, para estimar el costo (ADR 0006). */
 data class TokenUsage(

@@ -87,6 +87,7 @@ class HttpOpenAiClient(
                 .addFormDataPart("model", request.model)
                 .addFormDataPart("response_format", "json")
         request.language?.let { builder.addFormDataPart("language", it) }
+        request.languages.forEach { builder.addFormDataPart("languages[]", it) }
         val body = builder.addFormDataPart("file", audio.name, audio.asRequestBody(audioMediaType(audio))).build()
         val json = post("v1/audio/transcriptions", body, timeouts.transcriptionCall)
         val text = json.string("text") ?: throw OpenAiException.UnexpectedResponse("transcripción sin texto")
