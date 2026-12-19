@@ -81,6 +81,9 @@ class AppVersionTest {
             .hasMessage("Invalid version '1.2.3-beta.0': the beta number must be 1 to 98")
         assertFailure { AppVersion.versionCode("1.2.3-beta.99") }.isInstanceOf<IllegalArgumentException>()
         assertFailure { AppVersion.versionCode("1.2.3-beta.01") }.isInstanceOf<IllegalArgumentException>()
+        assertFailure { AppVersion.versionCode("1.2.3-beta.99999999999999999999") }
+            .hasMessage("Invalid version '1.2.3-beta.99999999999999999999': the beta number must be 1 to 98")
+        assertFailure { AppVersion.versionCode("1.2.3-beta.١") }.isInstanceOf<IllegalArgumentException>()
     }
 
     @Test

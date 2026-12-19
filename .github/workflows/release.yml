@@ -43,9 +43,10 @@ jobs:
               echo "::error::$STABLE_TAG ya está publicada: la beta tiene que ser de una versión nueva."
               exit 1
             fi
-            # 0.0.0 es la versión de workflow_dispatch y tiene el mismo versionCode (1) que 0.0.1.
-            if [ "$GITHUB_REF_NAME" = "v0.0.0" ]; then
-              echo "::error::v0.0.0 está reservado para las pruebas con workflow_dispatch."
+            # 0.0.0 es la versión de workflow_dispatch: un tag v0.0.0 (o una beta suya) daría un APK
+            # con la misma versión que esas pruebas.
+            if [ "$STABLE_TAG" = "v0.0.0" ]; then
+              echo "::error::v0.0.0 y sus betas están reservados para las pruebas con workflow_dispatch."
               exit 1
             fi
             if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -173,16 +174,20 @@ jobs:
             *-beta.*) CHANNEL=(--prerelease --latest=false) ;;
             *)
               CHANNEL=(--prerelease=false --latest)
-              PREVIOUS=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2> /dev/null || true)
-              if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$TAG" ]; then
+              # Si todavía no hay última versión (404), gh api falla y las notas cuentan desde el inicio.
+              if PREVIOUS=$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name // empty' 2> /dev/null) \
+                && [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$TAG" ]; then
                 NOTES+=(--notes-start-tag "$PREVIOUS")
               fi
               ;;
           esac
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          if IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null); then
             gh release upload "$TAG" "$APK" --clobber
-            # Si un intento anterior quedó a medias, la release puede haber quedado como borrador.
-            gh release edit "$TAG" --draft=false "${CHANNEL[@]}"
+            # Solo si un intento anterior la dejó como borrador: re-ejecutar una estable vieja no
+            # tiene que volver a marcarla como última versión.
+            if [ "$IS_DRAFT" = "true" ]; then
+              gh release edit "$TAG" --draft=false "${CHANNEL[@]}"
+            fi
           else
             gh release create "$TAG" "$APK" --verify-tag --title "gastos $TAG" "${NOTES[@]}" "${CHANNEL[@]}"
           fi

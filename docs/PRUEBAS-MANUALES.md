@@ -65,7 +65,7 @@ En la pantalla del comprobante de un pago, sacar una captura normal (**encendido
 
 Se prueba con la beta **`v0.2.0-beta.1`** (o la última `beta.N`), que se instala como **"Gastos"** encima de `v0.1.0`. Si tenés instalada "Gastos (debug)" de un PR, desinstalala antes para no tener dos botones. En el spike el botón captura **cualquier app**, y lo capturado queda **solo en memoria** (los últimos 10 intentos) hasta que se cierra la app o tocás "Borrar intentos".
 
-> **Datos reales:** el diagnóstico muestra el texto del comprobante. Para pasarme los resultados, contestá sí/no (y el paquete), no copies montos, nombres ni cuentas. Al terminar, "Borrar intentos" o forzar la detención de Gastos (debug).
+> **Datos reales:** el diagnóstico muestra el texto del comprobante. Para pasarme los resultados, contestá sí/no (y el paquete), no copies montos, nombres ni cuentas. Al terminar, "Borrar intentos" o forzar la detención de Gastos.
 
 ### 1. Instalar y activar el servicio
 
@@ -93,7 +93,7 @@ Se prueba con la beta **`v0.2.0-beta.1`** (o la última `beta.N`), que se instal
 
 Para cada banca: abrirla con el servicio activo, hacer un pago chico (o abrir un comprobante anterior), tocar el botón sobre el comprobante, y mirar el intento en el diagnóstico.
 
-- **R2 · ¿Opera normal?** La banca abre, deja entrar y pagar sin quejarse del servicio. **Si se queja o se cierra, desactivar el servicio enseguida** (*Accesibilidad → Gastos (debug) → apagado*) y anotarlo.
+- **R2 · ¿Opera normal?** La banca abre, deja entrar y pagar sin quejarse del servicio. **Si se queja o se cierra, desactivar el servicio enseguida** (*Accesibilidad → Gastos → apagado*) y anotarlo.
 - **R3 · ¿Se ve el botón** sobre el comprobante?
 - **R1 · ¿Captura?** "Captura: OK" con miniatura legible. En Android 13 una pantalla protegida (`FLAG_SECURE`) **no da error: sale negra**, así que un "% negro" cerca de 90–100 % cuenta como bloqueada. "Error de ventana segura" solo aparece en Android 14 o más nuevo.
 - **R4 · ¿Se lee el texto** con el monto y el destinatario? Tocá el texto para verlo completo.

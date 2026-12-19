@@ -50,11 +50,13 @@
 | Fase | Nombre | Qué se puede ver al terminarla | Versión | Estado |
 |---|---|---|---|---|
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
-| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | 🔄 en curso (tarea 1) |
+| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | 🔄 en curso (código mergeado; prueba en el celular postergada hasta el MVP) |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ⬜ pendiente |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
+
+> **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
 
 | Extra | Nombre | Versión | Estado |
 |---|---|---|---|
@@ -619,6 +621,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
      - **C:** solo audio.
    - Si alguna banca necesita el plan B, se agrega en F2 la tarea `feat/f2-compartir-comprobante` (`🔎 Neon`).
    - `🧠 Opus 5.5 high`.
+   - ⏸️ Postergada hasta la beta de `v1.0.0` (2026-12-19): necesita tus resultados en el celular. Mientras tanto, F2 asume la estrategia A en todas las bancas.
 
 **Checklist: Agente**
 - [ ] Botón y servicio funcionando en la beta `v0.2.0-beta.N`.
@@ -637,7 +640,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] Instalar **Económico y Yape** en el A32, aunque no tengas cuenta, y verificar que abren hasta el login sin quejarse del servicio (R2 parcial).
 - [ ] Si una banca se queja del servicio, **desactivarlo enseguida** y anotarlo.
 
-**Hecho cuando:** ADR 0005 mergeado con resultados de al menos Unión y Altoke (probados en la beta), F2 confirmada o ajustada, y `v0.2.0` publicada.
+**Hecho cuando:** ADR 0005 mergeado con resultados de al menos Unión y Altoke (probados en la beta), F2 confirmada o ajustada, y `v0.2.0` publicada. *(Desde el 2026-12-19: F1 se cierra con `v0.2.0` publicada sin probar; el ADR 0005 y la prueba pasan a la beta de `v1.0.0`.)*
 
 ---
 
@@ -1053,3 +1056,7 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - Antes del merge, prueba rápida opcional con el APK de debug del PR; las pruebas completas, en una beta `vX.Y.Z-beta.N` publicada como pre-release; si pasa, `vX.Y.Z` como última versión.
   - `versionCode` con etapa (`N` en las betas, 99 en la estable).
   - F1: nueva tarea 2 (`ci/release-betas`; el ADR pasa a ser la tarea 3); la prueba del spike se hace con `v0.2.0-beta.1`.
+- 2026-12-19 — Pruebas en el celular postergadas hasta el MVP (decisión del autor):
+  - F1–F5 siguen sin pruebas manuales; los tags intermedios se publican igual.
+  - El ADR 0005, las pruebas por banca y la semana de uso de la usuaria principal pasan a la beta de `v1.0.0`.
+  - Permiso general de commit, push, PR y merge hasta el MVP (AGENTS.md); los tags siguen pidiendo permiso.
