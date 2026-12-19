@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Audio del gasto (F2). Lo pide el asistente de instalación, no la pantalla de grabación. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Vibración de confirmación al terminar de grabar. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!--
         Permite listar las apps con ícono en el launcher para marcar bancas en Ajustes (D15),
         sin pedir QUERY_ALL_PACKAGES.
@@ -36,6 +41,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Pantallita de grabación (F2). Tarea propia (taskAffinity), fuera de Recientes y sin
+            historial: no toca la sesión de la banca. Se abre desde el servicio (NEW_TASK). Atiende
+            los cambios de configuración (rotación, etc.) para que onStop signifique solo "dejó de
+            verse" y nunca corte la grabación por recrear la actividad.
+        -->
+        <activity
+            android:name=".recording.RecordingActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|locale|layoutDirection|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:taskAffinity=".recording"
+            android:theme="@style/Theme.Gastos.Recording" />
 
         <!--
             Servicio de accesibilidad: botón flotante, captura y texto (ADR 0002). Solo el sistema
