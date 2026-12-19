@@ -50,7 +50,7 @@
 | Fase | Nombre | Qué se puede ver al terminarla | Versión | Estado |
 |---|---|---|---|---|
 | F0 | Fundaciones | El APK firmado se baja de GitHub Releases, se instala en tu A32 y abre la pantalla "Gastos". El CI corre en cada PR | `v0.1.0` | ✅ completada (2026-12-05) |
-| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | 🔄 en curso (código mergeado; prueba en el celular postergada hasta el MVP) |
+| F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | 🔄 en curso |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ⬜ pendiente |
 | F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | ⬜ pendiente |
