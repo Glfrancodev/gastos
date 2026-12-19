@@ -48,7 +48,6 @@ import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.appContainer
 import io.github.glfrancodev.gastos.settings.BankApp
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
-import io.github.glfrancodev.gastos.settings.PackageManagerInstalledAppsProvider
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 @Composable
@@ -69,7 +68,7 @@ fun BankAppsRoute(
         remember(context, repository) {
             BankAppsViewModel.factory(
                 repository = repository,
-                installedAppsProvider = PackageManagerInstalledAppsProvider(context)
+                installedAppsProvider = context.appContainer.installedAppsProvider
             )
         }
     val bankAppsViewModel: BankAppsViewModel = viewModel(factory = factory)

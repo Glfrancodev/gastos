@@ -2,6 +2,7 @@ package io.github.glfrancodev.gastos
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,19 +11,44 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Prueba de humo: la app arranca y muestra la pantalla de inicio. */
+/** Prueba de humo: la app arranca en Inicio y navega a Ajustes → Bancas / Capturas / Diagnóstico. */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun showsHomeScreen() {
+    fun showsHomeScreenWithLiveStatus() {
         val title = composeRule.activity.getString(R.string.home_title)
-        val subtitle = composeRule.activity.getString(R.string.home_subtitle)
+        val missingTitle = composeRule.activity.getString(R.string.home_needs_setup_title)
+        val primaryAction = composeRule.activity.getString(R.string.home_action_open_accessibility)
 
         composeRule.onNodeWithText(title).assertIsDisplayed()
-        composeRule.onNodeWithText(subtitle).assertIsDisplayed()
+        composeRule.onNodeWithText(missingTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(primaryAction).assertIsDisplayed()
+    }
+
+    @Test
+    fun opensCapturesFromSettingsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val capturesTitle = composeRule.activity.getString(R.string.settings_captures_title)
+        val emptyCaptures = composeRule.activity.getString(R.string.captures_empty_title)
+        val back = composeRule.activity.getString(R.string.settings_back)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(capturesTitle).performClick()
+        composeRule.onNodeWithText(capturesTitle).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(emptyCaptures).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(emptyCaptures).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
     }
 
     @Test

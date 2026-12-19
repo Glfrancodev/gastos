@@ -21,11 +21,11 @@
 | Audio (`filesDir/audio/<id>.m4a`): lo que la usuaria dice al tocar el botón, AAC mono de 44,1 kHz y 64 kbps, hasta 30 s. Se graba al abrir la pantalla de grabación y se corta con "Listo", el tope o al salir de la pantalla; "Cancelar" lo borra al instante | Carpeta privada de la app | **No sale del celular todavía** (el envío a OpenAI para transcribirlo llega en F4: el audio, nunca la imagen) | Hasta que se borra la captura | F2 |
 | Bancas configuradas y posición del botón flotante (`filesDir/datastore/gastos_settings.preferences_pb`): paquetes marcados o desmarcados respecto a las bancas conocidas (solo identificadores de paquete) y coordenadas del botón en pantalla | DataStore Preferences en la carpeta privada de la app (si el archivo se corrompe, se reinicia y vuelven a quedar marcadas las bancas conocidas por defecto) | No | Hasta que se cambia en Ajustes o se desinstala la app | F2 |
 
-**Listado de apps instaladas:** la app declara `<queries>` solo para apps con ícono en el launcher (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, sin `QUERY_ALL_PACKAGES`), únicamente para mostrar el selector en *Ajustes → Bancas*. La lista de apps instaladas nunca se guarda completa ni sale del celular.
+**Listado de apps instaladas:** la app declara `<queries>` solo para apps con ícono en el launcher (`ACTION_MAIN` + `CATEGORY_LAUNCHER`, sin `QUERY_ALL_PACKAGES`), únicamente para mostrar el selector en *Ajustes → Bancas* y resolver el nombre de la banca en *Ajustes → Capturas*. La lista de apps instaladas nunca se guarda completa ni sale del celular.
 
 **Micrófono:** la app solo graba mientras la pantalla de grabación está abierta y visible; si se abre otra app, se bloquea la pantalla o entra una llamada, se corta. Pide el permiso `RECORD_AUDIO` (lo concede el asistente de instalación, no se pide en el momento) y `VIBRATE` (confirmación). Mientras graba, el resultado se pasa entre componentes en memoria (`RecordingResultHub`) y no se escribe nada en logs.
 
-**Borrado:** borrar una captura borra en cascada su fila y sus archivos (imagen y audio).
+**Borrado:** desde *Ajustes → Capturas* (con confirmación), borrar una captura borra en cascada su fila y sus archivos (imagen y audio).
 
 **Respaldo:** ninguno de estos datos entra en el respaldo automático de Google ni en la transferencia entre celulares. Si el celular se pierde o se reinstala la app, se pierden.
 
