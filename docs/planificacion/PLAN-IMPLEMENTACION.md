@@ -693,6 +693,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Inicio con el estado del botón ("Todo listo ✓" o qué falta) y el engranaje a Ajustes.
    - Ajustes → Capturas: hora, banca o "efectivo", miniatura, reproducción del audio y borrado.
    - `🔎 Neon`.
+   - ✅ Hecho en #19 (2026-12-19).
 6. **Rama `feat/f2-asistente-instalacion`.**
    - Asistente paso a paso en Ajustes:
      - Configuración restringida, como instrucción (sin ✓, porque no se puede consultar).
