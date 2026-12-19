@@ -48,7 +48,7 @@
   3. solo en una banca: `ScreenTextReader` y, tras esperar (`ScreenshotPacer`), `ScreenshotCapturer` (`takeScreenshot` → PNG en `FileStore`; el intento va a `CaptureDiagnostics`);
   4. abre `RecordingActivity` apenas se tomó la captura y espera su `RecordingOutcome` (con tope de 60 s);
   5. `CapturePolicy` decide y `CaptureRepository.create` guarda la `Capture` en `PENDING` (o se borra la imagen si fue "Cancelar"); recién ahí vuelve el botón.
-  Un resultado que llega tarde se agrega a su captura (`attachAudio`) o se guarda como efectivo.
+  Un resultado que llega tarde se agrega a su captura o se guarda como efectivo (`attachAudioOrCreate`); el guardado del gesto (`createOrMerge`) es atómico con eso, llegue primero cuál llegue.
 - **Grabación:** `RecordingActivity` arma un `RecordingController` (máquina de estados con reloj, temporizador y grabador inyectables) sobre `MediaRecorderAudioRecorder` y `FileStore.prepareOutput(AUDIO, "<id>.m4a")`; al terminar publica un único `RecordingOutcome` (`Saved`, `Cancelled` o `Failed`).
 
 ## Archivo por archivo
@@ -93,7 +93,7 @@
     - `Capture.kt`: entidad de Room con todos los campos (incluidos `ocrText`, `transcriptText` y `processingStartedAt`) y los cambios de estado puros (`startProcessing`, `complete`, `fail`, `requeue` para el reproceso manual y `releaseToPending` para worker y recuperación).
     - `CaptureStatus.kt`: estados `PENDING`/`PROCESSING`/`DONE`/`FAILED`, transiciones permitidas y `InvalidCaptureTransitionException`.
     - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado).
-    - `CaptureRepository.kt`: crear (con el momento del toque), agregar un audio que llegó tarde (`attachAudio`), pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
+    - `CaptureRepository.kt`: crear (con el momento del toque), guardar el gesto y el audio tardío de forma atómica (`createOrMerge`, `attachAudioOrCreate`), pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
     - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
   - `settings/`: preferencias locales en DataStore Preferences (F2).
     - `BankApp.kt`: modelo `BankApp`, lista de bancas bolivianas conocidas (`KnownBankApps`, por confirmar en pruebas del MVP) y `buildBankAppList` (combinar, filtrar y ordenar).
@@ -120,8 +120,8 @@
 - `src/debug/res/values/strings.xml`: nombre "Gastos (debug)" para la versión de prueba.
 - `src/test/`: tests JVM con Robolectric (`robolectric.properties` fija la API 35).
   - `MainActivityTest.kt`: prueba de humo de Inicio y navegación a Ajustes → Bancas / Diagnóstico avanzado.
-  - `capture/`: `CaptureFlowTest` (el gesto con un `CaptureHost` falso, Room en memoria y tiempo virtual: banca, efectivo, cancelar, sin micrófono, captura fallida, tope de espera, resultados tardíos y cierre del servicio), `CapturePolicyTest`, tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
-  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque y `attachAudio`), `DiskFileStoreTest`, `FakeFileStore`.
+  - `capture/`: `CaptureFlowTest` (el gesto con un `CaptureHost` falso, Room en memoria y tiempo virtual: banca, efectivo, cancelar, sin micrófono, captura fallida o lenta, errores al leer la pantalla o al guardar, tope de espera, resultados tardíos y cierre del servicio), `CapturePolicyTest`, tests JVM de la lógica pura (app en pantalla, detector de bancas, texto, antirrebote, espaciado de capturas, geometría del botón, registro y errores) y de la miniatura (`ScreenshotSummaryTest`, con Robolectric).
+  - `data/`: `CaptureStatusTest` (transiciones válidas e inválidas), `CaptureRepositoryTest` (Room en memoria con Robolectric: ciclo de estados, recuperación, cascada de archivos, momento del toque, `createOrMerge` y `attachAudioOrCreate` en los dos órdenes), `DiskFileStoreTest`, `FakeFileStore`.
   - `settings/`: `ButtonPositionStoreTest`, `BankAppTest` (bancas conocidas, filtrado/orden, normalización), `BankAppsRepositoryTest` (DataStore real con persistencia, restablecimiento y detector), `PackageManagerInstalledAppsProviderTest` (Robolectric).
   - `recording/`: `RecordingControllerTest` (con `FakeAudioRecorder` y `FakeFileStore`, tiempo virtual), `RecordingPolicyTest`, `RecordingResultHubTest`, `RecordingScreenTest` y `RecordingActivityTest` (Robolectric).
   - `ui/diagnostics/DiagnosticsScreenTest.kt`: la pantalla de diagnóstico con intentos de ejemplo.

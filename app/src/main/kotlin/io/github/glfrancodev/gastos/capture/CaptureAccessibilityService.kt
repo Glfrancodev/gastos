@@ -43,7 +43,11 @@ class CaptureAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val debouncer = TapDebouncer(clock = SystemClock::elapsedRealtime)
     private val pacer = ScreenshotPacer(clock = SystemClock::elapsedRealtime)
-    private val outcomeListener: (RecordingOutcome) -> Unit = { flow?.onRecordingOutcome(it) }
+
+    // El hub llama con su candado tomado: se pasa al hilo principal (sin inmediato) y se vuelve enseguida.
+    private val outcomeListener: (RecordingOutcome) -> Unit = { outcome ->
+        scope.launch(Dispatchers.Main) { flow?.onRecordingOutcome(outcome) }
+    }
     private var button: FloatingButtonController? = null
     private var screenshots: ScreenshotCapturer? = null
     private var flow: CaptureFlow? = null
@@ -185,8 +189,12 @@ class CaptureAccessibilityService : AccessibilityService() {
         }
 
         override fun setBusy(busy: Boolean) {
+            if (!busy) {
+                current = null
+                // Primero los otros motivos (la grabación todavía en pantalla es Gastos): sin parpadeo.
+                updateButtonVisibility()
+            }
             button?.setHidden(HideReason.CAPTURING, busy)
-            if (!busy) updateButtonVisibility()
         }
 
         override suspend fun takeScreenshot(fileName: String, onScreenReleased: () -> Unit): Boolean {

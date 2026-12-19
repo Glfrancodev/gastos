@@ -19,6 +19,7 @@ import io.github.glfrancodev.gastos.data.GastosDatabase
 import io.github.glfrancodev.gastos.recording.EndReason
 import io.github.glfrancodev.gastos.recording.FailureReason
 import io.github.glfrancodev.gastos.recording.RecordingOutcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,11 +38,16 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private class FakeSnapshot(override val packageName: String, private val text: String?) : ScreenSnapshot {
+private class FakeSnapshot(
+    override val packageName: String,
+    private val text: String?,
+    private val textFails: Boolean = false
+) : ScreenSnapshot {
     var reads = 0
 
     override fun readText(): String? {
         reads++
+        check(!textFails) { "Stale node" }
         return text
     }
 }
@@ -52,10 +58,17 @@ private class FakeHost(private val files: FakeFileStore, private val events: Mut
     var screenshotWorks = true
     var screenshots = 0
     var recordingFails = false
+    var foregroundFails = false
+
+    /** Si no es `null`, la escritura del PNG espera a que se complete (como en un celular lento). */
+    var screenshotWrite: CompletableDeferred<Unit>? = null
     val busyChanges = Channel<Boolean>(Channel.UNLIMITED)
     val busyHistory = mutableListOf<Boolean>()
 
-    override fun foreground(): ScreenSnapshot? = snapshot
+    override fun foreground(): ScreenSnapshot? {
+        check(!foregroundFails) { "Window gone" }
+        return snapshot
+    }
 
     override suspend fun bankPackages(): Set<String> = setOf(BANK)
 
@@ -73,6 +86,7 @@ private class FakeHost(private val files: FakeFileStore, private val events: Mut
         screenshots++
         events += "screenshot"
         onScreenReleased()
+        screenshotWrite?.await()
         if (screenshotWorks) files.write(FileKind.SCREENSHOT, fileName, byteArrayOf(1, 2, 3))
         return screenshotWorks
     }
@@ -330,6 +344,114 @@ class CaptureFlowTest {
         assertThat(capture.screenshotFile).isEqualTo("c0.png")
         assertThat(capture.audioFile).isNull()
         assertThat(flow.isBusy).isFalse()
+    }
+
+    @Test
+    fun cancelWhileThePngIsStillBeingWrittenWaitsAndDeletesIt() = runTest {
+        screen.snapshot = FakeSnapshot(BANK, "Pagaste Bs 25")
+        screen.screenshotWrite = CompletableDeferred()
+        val flow = newFlow()
+
+        flow.onTap()
+        flow.onRecordingOutcome(RecordingOutcome.Cancelled("c0"))
+        assertThat(flow.isBusy).isTrue()
+        screen.screenshotWrite!!.complete(Unit)
+        awaitIdle()
+
+        assertThat(allCaptures()).isEmpty()
+        assertThat(files.files.keys).isEmpty()
+    }
+
+    @Test
+    fun closingTheServiceWhileThePngIsWrittenKeepsTheAudioThatArrived() = runTest {
+        screen.snapshot = FakeSnapshot(BANK, "Pagaste Bs 25")
+        screen.screenshotWrite = CompletableDeferred()
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val flow = newFlow(scope = scope)
+
+        flow.onTap()
+        flow.onRecordingOutcome(RecordingOutcome.Saved("c0", "c0.m4a", 3_000, EndReason.DONE))
+        scope.cancel()
+        awaitIdle()
+
+        val capture = repository.get("c0")!!
+        assertThat(capture.audioFile).isEqualTo("c0.m4a")
+        assertThat(capture.screenText).isEqualTo("Pagaste Bs 25")
+        assertThat(capture.bankAppId).isEqualTo(BANK)
+    }
+
+    @Test
+    fun aLateAudioThatArrivesBeforeTheGestureIsSavedIsMerged() = runTest {
+        screen.snapshot = FakeSnapshot(BANK, "Pagaste Bs 25")
+        screen.screenshotWrite = CompletableDeferred()
+        val flow = newFlow(timeoutMs = 1_000)
+
+        flow.onTap()
+        advanceTimeBy(1_001)
+        // El flujo dejó de esperar y todavía escribe la imagen: el audio tardío se guarda primero.
+        flow.onRecordingOutcome(RecordingOutcome.Saved("c0", "c0.m4a", 6_000, EndReason.DONE))
+        waitFor { repository.observeAll().first { it.isNotEmpty() } }
+        screen.screenshotWrite!!.complete(Unit)
+        awaitIdle()
+
+        val capture = repository.get("c0")!!
+        assertThat(capture.bankAppId).isEqualTo(BANK)
+        assertThat(capture.screenshotFile).isEqualTo("c0.png")
+        assertThat(capture.screenText).isEqualTo("Pagaste Bs 25")
+        assertThat(capture.audioFile).isEqualTo("c0.m4a")
+        assertThat(capture.createdAt).isEqualTo(TAP_AT)
+    }
+
+    @Test
+    fun anErrorFindingTheAppIsTreatedAsCashAndTheButtonComesBack() = runTest {
+        screen.foregroundFails = true
+        val flow = newFlow()
+
+        assertThat(flow.onTap()).isTrue()
+        flow.onRecordingOutcome(RecordingOutcome.Saved("c0", "c0.m4a", 1_000, EndReason.DONE))
+        awaitIdle()
+
+        assertThat(repository.get("c0")!!.bankAppId).isNull()
+        assertThat(busyHistory).containsExactly(true, false)
+    }
+
+    @Test
+    fun anErrorReadingTheBankTextStillTakesTheScreenshot() = runTest {
+        screen.snapshot = FakeSnapshot(BANK, "ignored", textFails = true)
+        val flow = newFlow()
+
+        flow.onTap()
+        flow.onRecordingOutcome(RecordingOutcome.Saved("c0", "c0.m4a", 1_000, EndReason.DONE))
+        awaitIdle()
+
+        val capture = repository.get("c0")!!
+        assertThat(capture.bankAppId).isEqualTo(BANK)
+        assertThat(capture.screenshotFile).isEqualTo("c0.png")
+        assertThat(capture.screenText).isNull()
+    }
+
+    @Test
+    fun anErrorSavingDoesNotLeaveTheButtonHidden() = runTest {
+        screen.snapshot = FakeSnapshot("com.whatsapp", null)
+        val flow = newFlow()
+
+        flow.onTap()
+        database.close()
+        flow.onRecordingOutcome(RecordingOutcome.Saved("c0", "c0.m4a", 1_000, EndReason.DONE))
+        awaitIdle()
+
+        assertThat(flow.isBusy).isFalse()
+        assertThat(busyHistory).containsExactly(true, false)
+    }
+
+    @Test
+    fun aTapAfterTheServiceClosedIsIgnored() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val flow = newFlow(scope = scope)
+        scope.cancel()
+
+        assertThat(flow.onTap()).isFalse()
+        assertThat(busyHistory).isEmpty()
     }
 
     private companion object {

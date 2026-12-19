@@ -40,24 +40,41 @@ class CaptureRepository(
      * si no viene, el del reloj; el id, el del borrador o uno de [newCaptureId].
      */
     suspend fun create(draft: CaptureDraft): Capture {
-        draft.id?.let { require(it.isNotBlank()) { "Capture id is blank" } }
-        require(draft.audioDurationMs >= 0) { "Negative audio duration" }
-        draft.createdAtMs?.let { require(it >= 0) { "Negative creation time" } }
-        draft.screenshotFile?.let(FileNames::require)
-        draft.audioFile?.let(FileNames::require)
-        val capture =
-            Capture(
-                id = draft.id ?: newId(),
-                createdAt = draft.createdAtMs ?: clock.millis(),
-                sourcePackage = draft.sourcePackage,
-                bankAppId = draft.bankAppId,
-                screenshotFile = draft.screenshotFile,
-                screenText = draft.screenText,
-                audioFile = draft.audioFile,
-                audioDurationMs = draft.audioDurationMs
-            )
+        val capture = newCapture(draft)
         dao.insert(capture)
         return capture
+    }
+
+    /**
+     * Guarda la captura de un gesto (flujo de captura). Atómico frente a [attachAudioOrCreate]: si el
+     * audio del mismo gesto llegó tarde y ya creó la fila (en `PENDING`, solo con audio), se le suman
+     * los datos del gesto conservando ese audio. Si la fila ya tiene datos del gesto o se está
+     * procesando, no se toca.
+     * @return la captura que quedó guardada.
+     */
+    suspend fun createOrMerge(draft: CaptureDraft): Capture {
+        val capture = newCapture(draft)
+        return database.withTransaction {
+            val existing = dao.get(capture.id)
+            when {
+                existing == null -> capture.also { dao.insert(it) }
+
+                existing.isAudioOnlyPending() ->
+                    capture
+                        .copy(
+                            audioFile = existing.audioFile ?: capture.audioFile,
+                            audioDurationMs = if (existing.audioFile !=
+                                null
+                            ) {
+                                existing.audioDurationMs
+                            } else {
+                                capture.audioDurationMs
+                            }
+                        ).also { dao.update(it) }
+
+                else -> existing
+            }
+        }
     }
 
     /** `PENDING → PROCESSING`. */
@@ -77,19 +94,22 @@ class CaptureRepository(
         transition(id) { it.releaseToPending(errorCode) }
 
     /**
-     * Agrega el audio a una captura que se guardó sin él (el resultado de la grabación llegó tarde).
-     * Solo si sigue en `PENDING` y sin audio, para no tocar una captura que ya se está procesando.
-     * @return la captura actualizada, o `null` si no existe o ya no se puede tocar.
+     * Guarda un audio que llegó tarde (el resultado de la grabación llegó después de que el flujo dejó
+     * de esperarlo). Atómico frente a [createOrMerge]:
+     * - si la captura existe, sigue en `PENDING` y no tiene audio, se lo agrega;
+     * - si no existe, crea una captura solo con el audio (efectivo); si después llega el guardado del
+     *   gesto, [createOrMerge] le suma la imagen y el texto.
+     * @return la captura con el audio, o `null` si existía pero ya no se podía tocar (ya tenía audio o
+     *   se está procesando).
      */
-    suspend fun attachAudio(id: String, audioFile: String, durationMs: Long): Capture? {
-        FileNames.require(audioFile)
-        require(durationMs >= 0) { "Negative audio duration" }
+    suspend fun attachAudioOrCreate(id: String, audioFile: String, durationMs: Long): Capture? {
+        val audioOnly = newCapture(CaptureDraft(id = id, audioFile = audioFile, audioDurationMs = durationMs))
         return database.withTransaction {
             val current = dao.get(id)
-            if (current == null || current.status != CaptureStatus.PENDING || current.audioFile != null) {
-                null
-            } else {
-                current.copy(audioFile = audioFile, audioDurationMs = durationMs).also { dao.update(it) }
+            when {
+                current == null -> audioOnly.also { dao.insert(it) }
+                current.status != CaptureStatus.PENDING || current.audioFile != null -> null
+                else -> current.copy(audioFile = audioFile, audioDurationMs = durationMs).also { dao.update(it) }
             }
         }
     }
@@ -152,6 +172,29 @@ class CaptureRepository(
             dao.update(updated)
             updated
         }
+
+    /** Valida el borrador y arma la fila en `PENDING`. */
+    private fun newCapture(draft: CaptureDraft): Capture {
+        draft.id?.let { require(it.isNotBlank()) { "Capture id is blank" } }
+        require(draft.audioDurationMs >= 0) { "Negative audio duration" }
+        draft.createdAtMs?.let { require(it >= 0) { "Negative creation time" } }
+        draft.screenshotFile?.let(FileNames::require)
+        draft.audioFile?.let(FileNames::require)
+        return Capture(
+            id = draft.id ?: newId(),
+            createdAt = draft.createdAtMs ?: clock.millis(),
+            sourcePackage = draft.sourcePackage,
+            bankAppId = draft.bankAppId,
+            screenshotFile = draft.screenshotFile,
+            screenText = draft.screenText,
+            audioFile = draft.audioFile,
+            audioDurationMs = draft.audioDurationMs
+        )
+    }
+
+    /** Fila creada por un audio que llegó antes que el guardado del gesto. */
+    private fun Capture.isAudioOnlyPending(): Boolean = status == CaptureStatus.PENDING &&
+        sourcePackage == null && bankAppId == null && screenshotFile == null && screenText == null
 
     private suspend fun requireCapture(id: String): Capture =
         dao.get(id) ?: throw NoSuchElementException("Capture not found")

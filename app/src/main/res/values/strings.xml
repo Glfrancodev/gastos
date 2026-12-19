@@ -43,7 +43,7 @@
     <string name="recording_close">Cerrar</string>
 
     <!-- Servicio de accesibilidad y botón flotante -->
-    <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás, detecta la app en pantalla, lee su texto y saca una captura. En esta versión de prueba (F1) el resultado queda solo en memoria, en el diagnóstico de captura, y se borra al cerrarse la app. No envía nada por internet.</string>
+    <string name="capture_service_description">Muestra un botón flotante para anotar gastos. Solo cuando lo tocás: si la app en pantalla es una de tus bancas, lee su texto y saca una captura del comprobante; en cualquier caso graba lo que digas. Todo se guarda solo en tu celular y no se envía por internet.</string>
     <string name="floating_button_description">Anotar gasto</string>
 
     <!-- Diagnóstico de captura (spike de F1) -->

@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.glfrancodev.gastos.R
+import io.github.glfrancodev.gastos.appContainer
 import io.github.glfrancodev.gastos.settings.BankApp
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.PackageManagerInstalledAppsProvider
@@ -53,7 +54,7 @@ import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 @Composable
 private fun rememberBankAppsRepository(): BankAppsRepository {
     val context = LocalContext.current.applicationContext
-    return remember(context) { BankAppsRepository.from(context) }
+    return remember(context) { context.appContainer.bankAppsRepository }
 }
 
 /** Pantalla Ajustes → Bancas conectada al [BankAppsViewModel]. */

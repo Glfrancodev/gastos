@@ -68,6 +68,11 @@ class ScreenshotCapturer(private val service: AccessibilityService) {
         val callback =
             object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                    if (worker.isShutdown) {
+                        // Se llamó a close() mientras se sacaba la captura: se descarta.
+                        result.hardwareBuffer.close()
+                        return
+                    }
                     onTaken()
                     try {
                         worker.execute {

@@ -1,7 +1,6 @@
 package io.github.glfrancodev.gastos.capture
 
 import android.util.Log
-import io.github.glfrancodev.gastos.data.CaptureDraft
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileStore
@@ -16,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -68,6 +68,11 @@ interface CaptureHost {
  * el servicio se cierra mientras se espera, se sigue como si la grabación hubiera fallado: en una
  * banca se guarda la captura sin audio. Si el resultado llega igual más tarde, [onRecordingOutcome] le
  * agrega el audio a esa captura (o, en efectivo, guarda una captura solo con el audio): no se pierde.
+ * Los dos guardados son atómicos entre sí ([CaptureRepository.createOrMerge] y
+ * [CaptureRepository.attachAudioOrCreate]), así que no importa cuál llegue primero.
+ *
+ * Si el proceso entero muere en medio del gesto, lo que no se alcanzó a guardar se pierde (puede quedar
+ * un archivo suelto); la limpieza de archivos sin captura llega con la retención de F5.
  *
  * Todo se llama desde el hilo principal; [scope] tiene que correr en él.
  */
@@ -89,14 +94,15 @@ class CaptureFlow(
      * Empieza el gesto. @return `false` si ya había uno en curso (el toque se ignora).
      */
     fun onTap(): Boolean {
-        if (isBusy) return false
+        if (isBusy || !scope.isActive) return false
         isBusy = true
         host.setBusy(true)
         val createdAtMs = clock()
-        val snapshot = host.foreground()
+        // En el hilo principal (Main.immediate) arranca enseguida: la app en pantalla se toma en el
+        // instante del toque, y cualquier error termina en el finally que devuelve el botón.
         scope.launch {
             try {
-                run(snapshot, createdAtMs)
+                run(createdAtMs)
             } finally {
                 isBusy = false
                 host.setBusy(false)
@@ -121,16 +127,8 @@ class CaptureFlow(
     // El gesto no puede romper el servicio: un error al guardar (disco lleno, base dañada) se anota y
     // el botón vuelve a quedar disponible.
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun run(snapshot: ScreenSnapshot?, createdAtMs: Long) = coroutineScope {
-        val tap =
-            try {
-                readTap(snapshot, createdAtMs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "Could not read the tap", e)
-                TapContext(repository.newCaptureId(), createdAtMs, snapshot?.packageName, null, null)
-            }
+    private suspend fun run(createdAtMs: Long) = coroutineScope {
+        val tap = readTap(createdAtMs)
         val screenshot = if (tap.bankAppId != null) startScreenshot(tap.captureId) else null
         val outcome =
             try {
@@ -140,10 +138,31 @@ class CaptureFlow(
                 persistSafely(tap, screenshot?.completedOrNull(), RecordingOutcome.Failed(tap.captureId, INTERRUPTED))
                 throw e
             }
-        persistSafely(tap, screenshot?.await(), outcome)
+        val screenshotFile =
+            try {
+                screenshot?.await()
+            } catch (e: CancellationException) {
+                // El servicio se cerró mientras se escribía la imagen: el resultado ya llegó y no se pierde.
+                persistSafely(tap, screenshot?.completedOrNull(), outcome)
+                throw e
+            }
+        persistSafely(tap, screenshotFile, outcome)
     }
 
-    private suspend fun readTap(snapshot: ScreenSnapshot?, createdAtMs: Long): TapContext {
+    /**
+     * Lo que se sabe del toque. Si falla la app en pantalla, se trata como efectivo; si falla el
+     * texto de una banca, sigue siendo banca (con captura y audio).
+     */
+    // Leer ventanas y nodos de accesibilidad puede fallar de muchas formas en plena transición.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readTap(createdAtMs: Long): TapContext {
+        val snapshot =
+            try {
+                host.foreground()
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Could not find the app on screen", e)
+                null
+            }
         val banks =
             try {
                 host.bankPackages()
@@ -152,13 +171,18 @@ class CaptureFlow(
                 emptySet()
             }
         val bankAppId = BankAppDetector.detectBankAppId(snapshot?.packageName, banks)
-        return TapContext(
-            captureId = repository.newCaptureId(),
-            createdAtMs = createdAtMs,
-            sourcePackage = snapshot?.packageName,
-            bankAppId = bankAppId,
-            screenText = if (bankAppId != null) snapshot?.readText() else null
-        )
+        val screenText =
+            if (bankAppId == null) {
+                null
+            } else {
+                try {
+                    snapshot?.readText()
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Could not read the screen text", e)
+                    null
+                }
+            }
+        return TapContext(repository.newCaptureId(), createdAtMs, snapshot?.packageName, bankAppId, screenText)
     }
 
     /** Empieza la captura y vuelve cuando la pantalla ya no hace falta; el archivo se termina aparte. */
@@ -217,7 +241,7 @@ class CaptureFlow(
 
     private suspend fun persist(tap: TapContext, screenshotFile: String?, outcome: RecordingOutcome) {
         when (val decision = CapturePolicy.decide(tap, screenshotFile, outcome)) {
-            is CaptureDecision.Save -> repository.create(decision.draft)
+            is CaptureDecision.Save -> repository.createOrMerge(decision.draft)
             is CaptureDecision.Discard -> decision.screenshotFile?.let { deleteScreenshot(it) }
         }
     }
@@ -233,16 +257,8 @@ class CaptureFlow(
     @Suppress("TooGenericExceptionCaught") // Ver run().
     private suspend fun saveLateAudio(outcome: RecordingOutcome.Saved) {
         try {
-            val attached = repository.attachAudio(outcome.captureId, outcome.audioFileName, outcome.durationMs)
-            if (attached == null && repository.get(outcome.captureId) == null) {
-                repository.create(
-                    CaptureDraft(
-                        id = outcome.captureId,
-                        audioFile = outcome.audioFileName,
-                        audioDurationMs = outcome.durationMs
-                    )
-                )
-            }
+            val saved = repository.attachAudioOrCreate(outcome.captureId, outcome.audioFileName, outcome.durationMs)
+            if (saved == null) Log.w(TAG, "A late recording arrived for a capture that already had audio")
         } catch (e: Exception) {
             Log.e(TAG, "Could not save a late recording", e)
         }

@@ -304,10 +304,10 @@ class CaptureRepositoryTest {
     }
 
     @Test
-    fun attachAudioAddsTheAudioToAPendingCaptureWithoutIt() = runBlocking {
+    fun attachAudioOrCreateAddsTheAudioToAPendingCaptureWithoutIt() = runBlocking {
         val created = repository.create(CaptureDraft(bankAppId = "com.bank", screenshotFile = "a.png"))
 
-        val updated = repository.attachAudio(created.id, "a.m4a", 3_000)
+        val updated = repository.attachAudioOrCreate(created.id, "a.m4a", 3_000)
 
         assertThat(updated?.audioFile).isEqualTo("a.m4a")
         assertThat(repository.get(created.id)?.audioDurationMs).isEqualTo(3_000)
@@ -315,15 +315,65 @@ class CaptureRepositoryTest {
     }
 
     @Test
-    fun attachAudioDoesNotTouchMissingProcessingOrAlreadyRecordedCaptures() = runBlocking {
+    fun attachAudioOrCreateSavesAnAudioOnlyCaptureWhenThereIsNone() = runBlocking {
+        val saved = repository.attachAudioOrCreate("late", "late.m4a", 2_000)
+
+        assertThat(saved?.id).isEqualTo("late")
+        assertThat(repository.get("late")?.audioFile).isEqualTo("late.m4a")
+        assertThat(repository.get("late")?.bankAppId).isNull()
+    }
+
+    @Test
+    fun attachAudioOrCreateDoesNotTouchProcessingOrAlreadyRecordedCaptures() = runBlocking {
         val withAudio = repository.create(CaptureDraft(audioFile = "old.m4a", audioDurationMs = 1))
         val processing = repository.create(CaptureDraft(bankAppId = "com.bank"))
         repository.startProcessing(processing.id)
 
-        assertThat(repository.attachAudio("missing", "x.m4a", 1)).isNull()
-        assertThat(repository.attachAudio(withAudio.id, "new.m4a", 2)).isNull()
-        assertThat(repository.attachAudio(processing.id, "new.m4a", 2)).isNull()
+        assertThat(repository.attachAudioOrCreate(withAudio.id, "new.m4a", 2)).isNull()
+        assertThat(repository.attachAudioOrCreate(processing.id, "new.m4a", 2)).isNull()
         assertThat(repository.get(withAudio.id)?.audioFile).isEqualTo("old.m4a")
         assertThat(repository.get(processing.id)?.audioFile).isNull()
+    }
+
+    @Test
+    fun createOrMergeInsertsWhenThereIsNoCapture() = runBlocking {
+        val saved = repository.createOrMerge(CaptureDraft(id = "g", createdAtMs = 5, bankAppId = "com.bank"))
+
+        assertThat(saved.createdAt).isEqualTo(5)
+        assertThat(repository.get("g")?.bankAppId).isEqualTo("com.bank")
+    }
+
+    @Test
+    fun aLateAudioSavedFirstIsMergedWithTheGesture() = runBlocking {
+        repository.attachAudioOrCreate("g", "g.m4a", 4_000)
+
+        repository.createOrMerge(
+            CaptureDraft(
+                id = "g",
+                createdAtMs = 5,
+                sourcePackage = "com.bank",
+                bankAppId = "com.bank",
+                screenshotFile = "g.png",
+                screenText = "Bs 25"
+            )
+        )
+
+        val capture = repository.get("g")!!
+        assertThat(capture.createdAt).isEqualTo(5)
+        assertThat(capture.bankAppId).isEqualTo("com.bank")
+        assertThat(capture.screenshotFile).isEqualTo("g.png")
+        assertThat(capture.screenText).isEqualTo("Bs 25")
+        assertThat(capture.audioFile).isEqualTo("g.m4a")
+        assertThat(capture.audioDurationMs).isEqualTo(4_000)
+    }
+
+    @Test
+    fun createOrMergeDoesNotOverwriteAGestureAlreadySaved() = runBlocking {
+        repository.createOrMerge(CaptureDraft(id = "g", sourcePackage = "com.bank", bankAppId = "com.bank"))
+
+        val again = repository.createOrMerge(CaptureDraft(id = "g", sourcePackage = "com.other"))
+
+        assertThat(again.bankAppId).isEqualTo("com.bank")
+        assertThat(repository.get("g")?.sourcePackage).isEqualTo("com.bank")
     }
 }
