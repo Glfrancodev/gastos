@@ -36,7 +36,7 @@
     <string name="ai_settings_key_delete">Borrar key</string>
     <string name="ai_settings_key_field">Pegá la API key</string>
     <string name="ai_settings_key_save">Guardar key</string>
-    <string name="ai_settings_key_save_failed">No se pudo guardar la key. Probá de nuevo.</string>
+    <string name="ai_settings_key_save_failed">No se pudo guardar o borrar la key. Probá de nuevo.</string>
     <string name="ai_settings_models_title">Modelos</string>
     <string name="ai_settings_models_help">Dejá un campo vacío para volver al modelo por defecto.</string>
     <string name="ai_settings_extraction_model">Modelo de extracción</string>

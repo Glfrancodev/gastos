@@ -109,4 +109,56 @@ class ApiKeyRepositoryTest {
         cipher.encryptFails = false
         assertThat(repo.apiKey()).isEqualTo("sk-test-abcd")
     }
+
+    @Test
+    fun `unexpected provider exceptions never escape the cipher`() = runTest {
+        val repo = holder().repo()
+        repo.save("sk-test-abcd")
+
+        cipher.decryptThrows = java.security.ProviderException("keymint")
+        assertThat(repo.apiKey()).isNull()
+        assertThat(repo.status.first()).isEqualTo(ApiKeyStatus.NONE)
+
+        cipher.decryptThrows = IllegalStateException("provider")
+        assertThat(repo.apiKey()).isNull()
+
+        cipher.decryptThrows = null
+        cipher.encryptThrows = java.security.ProviderException("keymint")
+        assertThat(repo.save("sk-test-other")).isFalse()
+        cipher.encryptThrows = IllegalArgumentException("provider")
+        assertThat(repo.save("sk-test-other")).isFalse()
+
+        cipher.encryptThrows = null
+        assertThat(repo.apiKey()).isEqualTo("sk-test-abcd")
+    }
+
+    private class FailingEditDataStore(
+        private val delegate: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>
+    ) : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> {
+        var failEdits = false
+        override val data = delegate.data
+
+        override suspend fun updateData(
+            transform: suspend (t: androidx.datastore.preferences.core.Preferences) ->
+            androidx.datastore.preferences.core.Preferences
+        ): androidx.datastore.preferences.core.Preferences {
+            if (failEdits) throw java.io.IOException("disco lleno")
+            return delegate.updateData(transform)
+        }
+    }
+
+    @Test
+    fun `save and clear return false when the DataStore cannot write`() = runTest {
+        val failing = FailingEditDataStore(holder().dataStore)
+        val repo = ApiKeyRepository(failing, cipher, Dispatchers.Unconfined)
+        assertThat(repo.save("sk-test-abcd")).isTrue()
+
+        failing.failEdits = true
+
+        assertThat(repo.save("sk-test-other")).isFalse()
+        assertThat(repo.clear()).isFalse()
+        failing.failEdits = false
+        assertThat(repo.apiKey()).isEqualTo("sk-test-abcd")
+        assertThat(repo.clear()).isTrue()
+    }
 }

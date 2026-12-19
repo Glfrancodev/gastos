@@ -4,27 +4,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,24 +25,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.glfrancodev.gastos.R
-import io.github.glfrancodev.gastos.appContainer
 import io.github.glfrancodev.gastos.settings.AiSettings
-import io.github.glfrancodev.gastos.settings.ApiKeyStatus
-import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 internal val MinTouchHeight = 48.dp
 
 @Composable
 internal fun SectionTitle(text: String) {
-    Text(text = text, style = MaterialTheme.typography.titleMedium)
+    Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
 }
 
 @Composable
@@ -63,8 +53,9 @@ internal fun HelpText(text: String) {
 
 @Composable
 internal fun ApiKeySection(state: AiSettingsUiState, onSaveKey: (String) -> Unit, onDeleteKey: () -> Unit) {
-    // TextFieldState sin `rememberSaveable`: la key no debe quedar en el estado restaurable.
-    val typedKey = rememberTextFieldState()
+    // `remember` a propósito, no `rememberTextFieldState()` (que guarda el texto con `rememberSaveable`):
+    // la key tipeada no debe terminar en el estado restaurable.
+    val typedKey = remember { TextFieldState() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.ai_settings_key_title))
         HelpText(stringResource(R.string.ai_settings_key_help))
@@ -77,7 +68,7 @@ internal fun ApiKeySection(state: AiSettingsUiState, onSaveKey: (String) -> Unit
             OutlinedButton(onClick = onDeleteKey, modifier = Modifier.heightIn(min = MinTouchHeight)) {
                 Text(stringResource(R.string.ai_settings_key_delete))
             }
-        } else {
+        } else if (state.isLoaded) {
             Text(stringResource(R.string.ai_settings_key_missing), style = MaterialTheme.typography.bodyLarge)
         }
         if (state.keySaveFailed) {
@@ -125,7 +116,12 @@ internal fun ModelsSection(settings: AiSettings, onSaveModels: (String, String) 
             onChange = { transcription = it }
         )
         Button(
-            onClick = { onSaveModels(extraction, transcription) },
+            onClick = {
+                // Un campo vacío vuelve al valor por defecto: se muestra así, aunque lo guardado no cambie.
+                extraction = extraction.trim().ifEmpty { AiSettings.DEFAULT_EXTRACTION_MODEL }
+                transcription = transcription.trim().ifEmpty { AiSettings.DEFAULT_TRANSCRIPTION_MODEL }
+                onSaveModels(extraction, transcription)
+            },
             modifier = Modifier.heightIn(min = MinTouchHeight)
         ) {
             Text(stringResource(R.string.ai_settings_models_save))
@@ -192,26 +188,33 @@ internal fun ConnectionSection(connection: ConnectionState, keyLoaded: Boolean, 
         ) {
             Text(stringResource(R.string.ai_settings_test_button))
         }
-        when (connection) {
-            ConnectionState.Idle -> Unit
-
-            ConnectionState.Testing ->
-                Text(stringResource(R.string.ai_settings_test_running), style = MaterialTheme.typography.bodyLarge)
-
-            ConnectionState.Success ->
-                Text(
-                    stringResource(R.string.ai_settings_test_ok),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-            is ConnectionState.Failure ->
-                Text(
-                    text = failureText(connection),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.error
-                )
+        Column(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            ConnectionStatus(connection)
         }
+    }
+}
+
+@Composable
+private fun ConnectionStatus(connection: ConnectionState) {
+    when (connection) {
+        ConnectionState.Idle -> Unit
+
+        ConnectionState.Testing ->
+            Text(stringResource(R.string.ai_settings_test_running), style = MaterialTheme.typography.bodyLarge)
+
+        ConnectionState.Success ->
+            Text(
+                stringResource(R.string.ai_settings_test_ok),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+        is ConnectionState.Failure ->
+            Text(
+                text = failureText(connection),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error
+            )
     }
 }
 

@@ -49,7 +49,7 @@ data class AiSettings(
         const val DEFAULT_REASONING_EFFORT = "low"
 
         /** Sugerencias para el campo del modelo de extracción. */
-        val EXTRACTION_MODEL_SUGGESTIONS = listOf("gpt-6-luna", "gpt-5-mini")
+        val EXTRACTION_MODEL_SUGGESTIONS = listOf("gpt-6-luna", "gpt-6.1-terra")
 
         /** Sugerencias para el campo del modelo de transcripción. */
         val TRANSCRIPTION_MODEL_SUGGESTIONS = listOf("gpt-transcribe")

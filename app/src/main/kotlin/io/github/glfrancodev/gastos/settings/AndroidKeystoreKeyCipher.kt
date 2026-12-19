@@ -3,8 +3,12 @@ package io.github.glfrancodev.gastos.settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.io.IOException
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -24,26 +28,57 @@ import javax.crypto.spec.GCMParameterSpec
  * Esta clase no se prueba en Robolectric (no hay Keystore): va a `docs/PRUEBAS-MANUALES.md`.
  */
 class AndroidKeystoreKeyCipher(private val alias: String = DEFAULT_ALIAS) : KeyCipher {
-    override fun encrypt(plaintext: String): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val sealed = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-        return VERSION_PREFIX + Base64.encodeToString(cipher.iv + sealed, Base64.NO_WRAP)
+    override fun encrypt(plaintext: String): String = guarded {
+        try {
+            seal(getOrCreateKey(), plaintext)
+        } catch (_: UnrecoverableKeyException) {
+            seal(recreateKey(), plaintext)
+        } catch (_: InvalidKeyException) {
+            // Incluye KeyPermanentlyInvalidatedException: la clave ya no sirve, se crea de nuevo.
+            seal(recreateKey(), plaintext)
+        } catch (_: ProviderException) {
+            seal(recreateKey(), plaintext)
+        }
     }
 
-    override fun decrypt(encrypted: String): String {
-        if (!encrypted.startsWith(VERSION_PREFIX)) throw GeneralSecurityException("Formato desconocido")
-        val bytes =
-            try {
-                Base64.decode(encrypted.removePrefix(VERSION_PREFIX), Base64.NO_WRAP)
-            } catch (e: IllegalArgumentException) {
-                throw GeneralSecurityException("Base64 inválido", e)
-            }
-        if (bytes.size <= IV_SIZE_BYTES) throw GeneralSecurityException("Texto cifrado demasiado corto")
+    override fun decrypt(encrypted: String): String = guarded {
+        val bytes = SealedFormat.parse(encrypted)
         val key = existingKey() ?: throw GeneralSecurityException("La clave del Keystore ya no existe")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_SIZE_BITS, bytes, 0, IV_SIZE_BYTES))
-        return String(cipher.doFinal(bytes, IV_SIZE_BYTES, bytes.size - IV_SIZE_BYTES), Charsets.UTF_8)
+        String(cipher.doFinal(bytes, IV_SIZE_BYTES, bytes.size - IV_SIZE_BYTES), Charsets.UTF_8)
+    }
+
+    private fun seal(key: SecretKey, plaintext: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val sealed = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        val iv = cipher.iv
+        if (iv?.size != IV_SIZE_BYTES) throw GeneralSecurityException("IV inesperado")
+        return SealedFormat.format(iv, sealed)
+    }
+
+    private fun recreateKey(): SecretKey {
+        keyStore().deleteEntry(alias)
+        return createKey()
+    }
+
+    /**
+     * Keystore2/KeyMint (Samsung, MediaTek) lanza `ProviderException`, `IOException` y a veces
+     * `IllegalStateException`/`IllegalArgumentException` en vez de `GeneralSecurityException`. Todo se
+     * relanza como [GeneralSecurityException] con un mensaje fijo (sin datos de la key) para respetar el
+     * contrato de [KeyCipher].
+     */
+    // Es justamente el punto donde se unifican las excepciones del proveedor.
+    @Suppress("TooGenericExceptionCaught", "ThrowsCount")
+    private inline fun <T> guarded(block: () -> T): T = try {
+        block()
+    } catch (_: GeneralSecurityException) {
+        throw GeneralSecurityException(KEYSTORE_FAILURE)
+    } catch (_: IOException) {
+        throw GeneralSecurityException(KEYSTORE_FAILURE)
+    } catch (_: RuntimeException) {
+        throw GeneralSecurityException(KEYSTORE_FAILURE)
     }
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -73,5 +108,41 @@ class AndroidKeystoreKeyCipher(private val alias: String = DEFAULT_ALIAS) : KeyC
         private const val KEY_SIZE_BITS = 256
         private const val TAG_SIZE_BITS = 128
         private const val IV_SIZE_BYTES = 12
+        private const val TAG_SIZE_BYTES = 16
+        private const val KEYSTORE_FAILURE = "Falla del Keystore"
+    }
+
+    /** Formato `v1:` + Base64 de `IV || ciphertext || tag`; la validación no necesita el Keystore. */
+    internal object SealedFormat {
+        private const val MIN_SIZE_BYTES = IV_SIZE_BYTES + TAG_SIZE_BYTES
+
+        fun format(iv: ByteArray, sealed: ByteArray): String =
+            VERSION_PREFIX + Base64.encodeToString(iv + sealed, Base64.NO_WRAP)
+
+        /** @return `IV || ciphertext || tag` ya decodificado. */
+        fun parse(encrypted: String): ByteArray {
+            val problem: String?
+            var bytes = ByteArray(0)
+            if (!encrypted.startsWith(VERSION_PREFIX)) {
+                problem = "Formato desconocido"
+            } else {
+                val decoded = decodeOrNull(encrypted.removePrefix(VERSION_PREFIX))
+                problem =
+                    when {
+                        decoded == null -> "Base64 inválido"
+                        decoded.size < MIN_SIZE_BYTES -> "Texto cifrado demasiado corto"
+                        else -> null
+                    }
+                if (decoded != null) bytes = decoded
+            }
+            if (problem != null) throw GeneralSecurityException(problem)
+            return bytes
+        }
+
+        private fun decodeOrNull(text: String): ByteArray? = try {
+            Base64.decode(text, Base64.NO_WRAP)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 }

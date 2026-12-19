@@ -13,13 +13,13 @@ import io.github.glfrancodev.gastos.settings.AiSettingsStore
 import io.github.glfrancodev.gastos.settings.ApiKeyRepository
 import io.github.glfrancodev.gastos.settings.ApiKeyStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -82,61 +82,72 @@ class AiSettingsViewModel(
             initialValue = AiSettingsUiState()
         )
 
+    private var testJob: Job? = null
+
     /** Guarda la key cifrada. Si cambia la key, el resultado de la prueba anterior deja de valer. */
     fun onSaveKey(rawKey: String) {
+        cancelTest()
         viewModelScope.launch {
-            connection.value = ConnectionState.Idle
             keySaveFailed.value = !apiKeys.save(rawKey)
         }
     }
 
     fun onDeleteKey() {
+        cancelTest()
+        keySaveFailed.value = false
         viewModelScope.launch {
-            connection.value = ConnectionState.Idle
-            keySaveFailed.value = false
-            apiKeys.clear()
+            keySaveFailed.value = !apiKeys.clear()
         }
     }
 
     fun onSaveModels(extractionModel: String, transcriptionModel: String) {
-        viewModelScope.launch {
-            connection.value = ConnectionState.Idle
-            settingsStore.setModels(extractionModel, transcriptionModel)
-        }
+        cancelTest()
+        viewModelScope.launch { settingsStore.setModels(extractionModel, transcriptionModel) }
     }
 
     fun onSelectEffort(effort: String) {
-        viewModelScope.launch {
-            connection.value = ConnectionState.Idle
-            settingsStore.setReasoningEffort(effort)
-        }
+        cancelTest()
+        viewModelScope.launch { settingsStore.setReasoningEffort(effort) }
+    }
+
+    /**
+     * Se salió de la pantalla (no fue una rotación): el ViewModel vive con la Activity, así que hay que
+     * cortar la llamada en vuelo a mano.
+     */
+    fun onScreenLeft() = cancelTest()
+
+    private fun cancelTest() {
+        testJob?.cancel()
+        testJob = null
+        connection.value = ConnectionState.Idle
     }
 
     /**
      * Hace una extracción mínima (texto fijo, esquema trivial y pocos tokens) con el modelo de
      * extracción y el esfuerzo guardados. Una respuesta cortada por `max_output_tokens` cuenta como
-     * éxito: la key, el modelo y la red funcionaron.
+     * éxito: la key, el modelo y la red funcionaron. Otro motivo de `incomplete` es un fallo.
      */
     // Lo que no sea OpenAiException no debería pasar, pero la pantalla no puede quedar en "Probando…".
     @Suppress("TooGenericExceptionCaught")
     fun onTestConnection() {
-        if (connection.value == ConnectionState.Testing) return
+        if (testJob?.isActive == true) return
         connection.value = ConnectionState.Testing
-        viewModelScope.launch {
-            val settings = settingsStore.settings.first()
-            val result =
-                try {
-                    client.extract(testRequest(settings))
-                    ConnectionState.Success
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: OpenAiException) {
-                    failureFor(e)
-                } catch (_: Exception) {
-                    ConnectionState.Failure(ConnectionFailure.UNEXPECTED)
-                }
-            connection.update { result }
-        }
+        testJob =
+            viewModelScope.launch {
+                val result =
+                    try {
+                        val settings = settingsStore.settings.first()
+                        client.extract(testRequest(settings))
+                        ConnectionState.Success
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: OpenAiException) {
+                        failureFor(e)
+                    } catch (_: Exception) {
+                        ConnectionState.Failure(ConnectionFailure.UNEXPECTED)
+                    }
+                connection.value = result
+            }
     }
 
     private fun testRequest(settings: AiSettings) = ExtractionRequest(
@@ -156,7 +167,12 @@ class AiSettingsViewModel(
     )
 
     private fun failureFor(error: OpenAiException): ConnectionState = when (error) {
-        is OpenAiException.Incomplete -> ConnectionState.Success
+        is OpenAiException.Incomplete ->
+            if (error.reason == MAX_OUTPUT_TOKENS_REASON) {
+                ConnectionState.Success
+            } else {
+                ConnectionState.Failure(ConnectionFailure.UNEXPECTED)
+            }
 
         is OpenAiException.MissingApiKey -> ConnectionState.Failure(ConnectionFailure.MISSING_KEY)
 
@@ -187,6 +203,7 @@ class AiSettingsViewModel(
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
         private const val HTTP_NOT_FOUND = 404
+        private const val MAX_OUTPUT_TOKENS_REASON = "max_output_tokens"
         private const val TEST_MAX_OUTPUT_TOKENS = 256
 
         /** Texto fijo de la prueba: nada de la persona ni de sus gastos sale en esta llamada. */

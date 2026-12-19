@@ -7,11 +7,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -118,5 +121,62 @@ class AiSettingsScreenTest {
 
         scrollTo("Probar conexión")
         button("Probar conexión").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `typed key does not survive state restoration`() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            AiSettingsScreen(
+                state = AiSettingsUiState(isLoaded = true),
+                onSaveKey = {},
+                onDeleteKey = {},
+                onSaveModels = { _, _ -> },
+                onSelectEffort = {},
+                onTestConnection = {},
+                onBack = {}
+            )
+        }
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+            .performTextInput("sk-test-1234")
+        button("Guardar key").assertIsEnabled()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        button("Guardar key").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `missing key text waits until the state is loaded`() {
+        show(AiSettingsUiState(isLoaded = false))
+        composeRule.onNodeWithText("Todavía no hay una key cargada.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `missing key text shows once loaded`() {
+        show(AiSettingsUiState(isLoaded = true))
+        composeRule.onNodeWithText("Todavía no hay una key cargada.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `emptying a model and saving restores its default in the field`() {
+        val saved = mutableListOf<Pair<String, String>>()
+        composeRule.setContent {
+            AiSettingsScreen(
+                state = AiSettingsUiState(isLoaded = true),
+                onSaveKey = {},
+                onDeleteKey = {},
+                onSaveModels = { e, t -> saved += e to t },
+                onSelectEffort = {},
+                onTestConnection = {},
+                onBack = {}
+            )
+        }
+        scrollTo("Guardar modelos")
+        composeRule.onNode(hasText("Modelo de extracción").and(hasSetTextAction())).performTextClearance()
+        button("Guardar modelos").performClick()
+
+        assertThat(saved).containsExactly("gpt-6-luna" to "gpt-transcribe")
+        composeRule.onNode(hasText("gpt-6-luna").and(hasSetTextAction())).assertExists()
     }
 }

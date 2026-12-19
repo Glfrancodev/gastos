@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -44,6 +45,7 @@ class ApiKeyRepository(
         dataStore.data
             .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
             .map { prefs -> prefs[KEY_ENCRYPTED_API_KEY] }
+            .distinctUntilChanged()
 
     /** Estado de la key para mostrar; se recalcula si cambia lo guardado. */
     val status: Flow<ApiKeyStatus> =
@@ -58,33 +60,48 @@ class ApiKeyRepository(
     /**
      * Guarda [rawKey] (sin espacios en los bordes) cifrada.
      *
-     * @return `false` si la key está vacía o no se pudo cifrar; en ese caso no cambia lo guardado.
+     * @return `false` si la key está vacía, no se pudo cifrar o no se pudo escribir; en ese caso no
+     * cambia lo guardado.
      */
     suspend fun save(rawKey: String): Boolean {
         val key = rawKey.trim()
         if (key.isEmpty()) return false
-        val encrypted =
-            withContext(dispatcher) {
-                try {
-                    cipher.encrypt(key)
-                } catch (_: GeneralSecurityException) {
-                    null
-                }
-            } ?: return false
-        dataStore.edit { prefs -> prefs[KEY_ENCRYPTED_API_KEY] = encrypted }
-        return true
+        val encrypted = withContext(dispatcher) { encryptOrNull(key) } ?: return false
+        return try {
+            dataStore.edit { prefs -> prefs[KEY_ENCRYPTED_API_KEY] = encrypted }
+            true
+        } catch (_: IOException) {
+            false
+        }
     }
 
-    /** Borra la key guardada. */
-    suspend fun clear() {
+    /** Borra la key guardada. @return `false` si no se pudo escribir. */
+    suspend fun clear(): Boolean = try {
         dataStore.edit { prefs -> prefs.remove(KEY_ENCRYPTED_API_KEY) }
+        true
+    } catch (_: IOException) {
+        false
     }
 
+    // El contrato de KeyCipher es GeneralSecurityException, pero un proveedor del sistema puede lanzar
+    // otras RuntimeException: la key nunca debe tumbar la app ni el worker.
+    @Suppress("TooGenericExceptionCaught")
+    private fun encryptOrNull(key: String): String? = try {
+        cipher.encrypt(key)
+    } catch (_: GeneralSecurityException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    @Suppress("TooGenericExceptionCaught") // Ver encryptOrNull.
     private fun decryptOrNull(encrypted: String?): String? {
         if (encrypted == null) return null
         return try {
             cipher.decrypt(encrypted).takeIf { it.isNotBlank() }
         } catch (_: GeneralSecurityException) {
+            null
+        } catch (_: RuntimeException) {
             null
         }
     }

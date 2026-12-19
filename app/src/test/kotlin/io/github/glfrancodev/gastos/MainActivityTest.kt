@@ -165,4 +165,19 @@ class MainActivityTest {
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
     }
+
+    @Test
+    fun opensArtificialIntelligenceFromSettingsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val aiShortcut = composeRule.activity.getString(R.string.settings_ai_title)
+        val keyTitle = composeRule.activity.getString(R.string.ai_settings_key_title)
+        val back = composeRule.activity.getString(R.string.settings_back)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(aiShortcut).performScrollTo().performClick()
+        composeRule.onNodeWithText(keyTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+    }
 }

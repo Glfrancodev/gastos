@@ -1,52 +1,39 @@
 package io.github.glfrancodev.gastos.ui.settings
 
-import androidx.compose.foundation.horizontalScroll
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.appContainer
-import io.github.glfrancodev.gastos.settings.AiSettings
 import io.github.glfrancodev.gastos.settings.ApiKeyStatus
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 /** Pantalla Ajustes → Inteligencia artificial conectada al [AiSettingsViewModel]. */
 @Composable
 fun AiSettingsRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current.applicationContext
+    val activityContext = LocalContext.current
+    val context = activityContext.applicationContext
     val factory =
         remember(context) {
             val container = context.appContainer
@@ -58,6 +45,13 @@ fun AiSettingsRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     val viewModel: AiSettingsViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // El ViewModel vive con la Activity (no hay NavHost): al salir de la pantalla, no al rotar, se cancela
+    // "Probar conexión" para que no siga una llamada a OpenAI sin que nadie la espere.
+    DisposableEffect(viewModel) {
+        onDispose {
+            if ((activityContext as? Activity)?.isChangingConfigurations != true) viewModel.onScreenLeft()
+        }
+    }
 
     AiSettingsScreen(
         state = state,
@@ -123,7 +117,11 @@ fun AiSettingsScreen(
 private fun AiSettingsScreenPreview() {
     GastosTheme {
         AiSettingsScreen(
-            state = AiSettingsUiState(apiKey = ApiKeyStatus(true, "abcd"), connection = ConnectionState.Success),
+            state = AiSettingsUiState(
+                apiKey = ApiKeyStatus(true, "abcd"),
+                isLoaded = true,
+                connection = ConnectionState.Success
+            ),
             onSaveKey = {},
             onDeleteKey = {},
             onSaveModels = { _, _ -> },
