@@ -11,29 +11,47 @@ import kotlinx.serialization.json.JsonObject
  */
 interface OpenAiClient {
     /**
-     * Transcribe [audio] con `POST /v1/audio/transcriptions` y devuelve el texto.
+     * Transcribe el audio con `POST /v1/audio/transcriptions` y devuelve el texto (y el uso, si la API lo informa).
      *
      * @throws OpenAiException si falla la llamada o la respuesta no es la esperada.
      */
-    suspend fun transcribe(request: TranscriptionRequest): String
+    suspend fun transcribe(request: TranscriptionRequest): TranscriptionResult
 
     /**
      * Extrae datos estructurados con `POST /v1/responses` (salida `json_schema` estricta) y
-     * devuelve el objeto JSON de salida.
+     * devuelve el objeto JSON de salida y el uso de tokens.
      *
      * @throws OpenAiException si falla la llamada o la salida no es un objeto JSON.
      */
-    suspend fun extract(request: ExtractionRequest): JsonObject
+    suspend fun extract(request: ExtractionRequest): ExtractionResult
 }
 
 /**
  * Pedido de transcripción.
  *
  * @property audio archivo a subir (`.m4a` de la grabación).
- * @property model modelo de transcripción, configurable (por ejemplo `gpt-4o-mini-transcribe`).
- * @property language código ISO-639-1 que se le da como pista al modelo.
+ * @property model modelo de transcripción, configurable. Ojo: según la página de deprecaciones de
+ * OpenAI, `gpt-4o-mini-transcribe`, `gpt-4o-transcribe` y `whisper-1` se retiran el 2027-02-26 y los
+ * reemplaza `gpt-transcribe`.
+ * @property language código ISO-639-1 que se le da como pista al modelo; `null` no envía el campo.
+ * La referencia de OpenAI indica que `gpt-transcribe` usa `languages` en lugar de `language` (no se
+ * mandan los dos): con ese modelo hay que pasar `language = null` hasta que se soporte `languages`.
  */
-data class TranscriptionRequest(val audio: File, val model: String, val language: String = "es")
+data class TranscriptionRequest(val audio: File, val model: String, val language: String? = "es")
+
+/** Tokens consumidos por una llamada, para estimar el costo (ADR 0006). */
+data class TokenUsage(
+    val inputTokens: Int,
+    val outputTokens: Int,
+    val reasoningTokens: Int = 0,
+    val cachedInputTokens: Int = 0
+)
+
+/** Texto transcripto; [usage] es `null` si la API no informó tokens (por ejemplo, uso por duración). */
+data class TranscriptionResult(val text: String, val usage: TokenUsage? = null)
+
+/** Objeto JSON de salida de la extracción; [usage] es `null` si la respuesta no trajo `usage`. */
+data class ExtractionResult(val output: JsonObject, val usage: TokenUsage? = null)
 
 /**
  * Pedido de extracción. El esquema concreto lo define quien lo usa (F4, tarea 6).

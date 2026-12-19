@@ -810,7 +810,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Manejo de 429, 5xx, timeouts y JSON inválido.
    - Tests con MockWebServer y `FakeOpenAiClient`.
    - `⚙️ Sonnet 5.5`.
-   - ✅ Hecho en #26 (2026-12-19). OkHttp + kotlinx.serialization (solo el runtime JSON, sin plugin); errores tipados en `OpenAiException` con `retryable`; el cliente no reintenta. Todavía no usa la red de la app: el permiso `INTERNET` se agrega con el worker (tarea 7).
+   - ✅ Hecho en #26 (2026-12-19). OkHttp + kotlinx.serialization (solo el runtime JSON, sin plugin); errores tipados en `OpenAiException` con `retryable`; el cliente no reintenta. Devuelve también el `usage` (tokens) para estimar el costo del ADR 0006. **Aviso para las tareas 2 y 8:** según la página de deprecaciones de OpenAI, `gpt-4o-mini-transcribe`, `gpt-4o-transcribe` y `whisper-1` se retiran el 2027-02-26 y los reemplaza `gpt-transcribe`, que usa `languages` en lugar de `language` (con ese modelo, `TranscriptionRequest.language = null`); elegir el modelo de transcripción por defecto y el del arnés con esto en cuenta. Todavía no usa la red de la app: el permiso `INTERNET` se agrega con el worker (tarea 7).
 2. **Rama `feat/f4-ajustes-ia`.**
    - Ajustes → IA: API key cifrada con Android Keystore (AES-GCM), modelos, esfuerzo de razonamiento y "Probar conexión" (usa el cliente).
    - `⚙️ Sonnet 5.5`.

@@ -6,23 +6,35 @@ import kotlinx.serialization.json.JsonObject
  * [OpenAiClient] falso para los tests del worker y de las reglas de extracción.
  *
  * Cada respuesta programada se usa una vez, en orden; si la cola se vacía se repite la última.
- * Una respuesta programada puede ser un valor o un [OpenAiException] (con `Result.failure`).
+ * Una respuesta puede ser un valor (`usage = null` por defecto) o un [OpenAiException].
  * Todas las llamadas quedan registradas en [transcriptionCalls] y [extractionCalls].
  */
 class FakeOpenAiClient : OpenAiClient {
     val transcriptionCalls = mutableListOf<TranscriptionRequest>()
     val extractionCalls = mutableListOf<ExtractionRequest>()
 
-    private val transcriptions = ArrayDeque<Result<String>>()
-    private val extractions = ArrayDeque<Result<JsonObject>>()
-    private var lastTranscription: Result<String>? = null
-    private var lastExtraction: Result<JsonObject>? = null
+    private val transcriptions = ArrayDeque<Result<TranscriptionResult>>()
+    private val extractions = ArrayDeque<Result<ExtractionResult>>()
+    private var lastTranscription: Result<TranscriptionResult>? = null
+    private var lastExtraction: Result<ExtractionResult>? = null
 
-    fun enqueueTranscription(results: List<Result<String>>) = transcriptions.addAll(results)
+    fun enqueueTranscription(text: String, usage: TokenUsage? = null) {
+        transcriptions += Result.success(TranscriptionResult(text, usage))
+    }
 
-    fun enqueueExtraction(results: List<Result<JsonObject>>) = extractions.addAll(results)
+    fun enqueueTranscriptionFailure(error: OpenAiException) {
+        transcriptions += Result.failure(error)
+    }
 
-    override suspend fun transcribe(request: TranscriptionRequest): String {
+    fun enqueueExtraction(output: JsonObject, usage: TokenUsage? = null) {
+        extractions += Result.success(ExtractionResult(output, usage))
+    }
+
+    fun enqueueExtractionFailure(error: OpenAiException) {
+        extractions += Result.failure(error)
+    }
+
+    override suspend fun transcribe(request: TranscriptionRequest): TranscriptionResult {
         transcriptionCalls += request
         val result = transcriptions.removeFirstOrNull() ?: lastTranscription
         check(result != null) { "FakeOpenAiClient: no hay transcripción programada" }
@@ -30,7 +42,7 @@ class FakeOpenAiClient : OpenAiClient {
         return result.getOrThrow()
     }
 
-    override suspend fun extract(request: ExtractionRequest): JsonObject {
+    override suspend fun extract(request: ExtractionRequest): ExtractionResult {
         extractionCalls += request
         val result = extractions.removeFirstOrNull() ?: lastExtraction
         check(result != null) { "FakeOpenAiClient: no hay extracción programada" }

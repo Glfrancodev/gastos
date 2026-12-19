@@ -8,9 +8,15 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -37,6 +43,9 @@ class HttpOpenAiClientTest {
     private lateinit var server: MockWebServer
     private var apiKey: String? = "sk-test"
 
+    // Un solo OkHttpClient para toda la clase; se cierra en tearDown.
+    private val http = OkHttpClient()
+
     @Before
     fun setUp() {
         server = MockWebServer()
@@ -46,14 +55,18 @@ class HttpOpenAiClientTest {
     @After
     fun tearDown() {
         server.close()
+        http.dispatcher.executorService.shutdown()
+        http.connectionPool.evictAll()
     }
 
-    private fun client(timeouts: OpenAiTimeouts = OpenAiTimeouts()) = HttpOpenAiClient(
-        apiKeyProvider = { apiKey },
-        baseUrl = server.url("/").toString().trimEnd('/'),
-        httpClient = OkHttpClient(),
-        timeouts = timeouts
-    )
+    private fun client(timeouts: OpenAiTimeouts = OpenAiTimeouts(), clock: Clock = Clock.systemUTC()) =
+        HttpOpenAiClient(
+            apiKeyProvider = { apiKey },
+            baseUrl = server.url("/").toString().trimEnd('/'),
+            httpClient = http,
+            timeouts = timeouts,
+            clock = clock
+        )
 
     private val schema =
         Json.parseToJsonElement(
@@ -96,7 +109,7 @@ class HttpOpenAiClientTest {
         server.enqueue(json(200, """{"text":"gasté diez bolivianos","usage":{"type":"tokens"}}"""))
         val audio = tmp.newFile("a.m4a").apply { writeText("audio-falso") }
 
-        val text = client().transcribe(TranscriptionRequest(audio, "gpt-4o-mini-transcribe"))
+        val text = client().transcribe(TranscriptionRequest(audio, "gpt-4o-mini-transcribe")).text
 
         assertThat(text).isEqualTo("gasté diez bolivianos")
         val request = server.takeRequest()
@@ -107,6 +120,7 @@ class HttpOpenAiClientTest {
         val body = request.body!!.utf8()
         assertThat(body).contains("name=\"model\"\r\n\r\ngpt-4o-mini-transcribe")
         assertThat(body).contains("name=\"language\"\r\n\r\nes")
+        assertThat(body).contains("name=\"response_format\"\r\n\r\njson")
         assertThat(body).contains("name=\"file\"; filename=\"a.m4a\"")
         assertThat(body).contains("Content-Type: audio/mp4")
         assertThat(body).contains("audio-falso")
@@ -138,7 +152,7 @@ class HttpOpenAiClientTest {
 
         val result = client().extract(extraction())
 
-        assertThat(result["total"]!!.jsonPrimitive.int).isEqualTo(10)
+        assertThat(result.output["total"]!!.jsonPrimitive.int).isEqualTo(10)
         val request = server.takeRequest()
         assertThat(request.url.encodedPath).isEqualTo("/v1/responses")
         assertThat(request.headers["Authorization"]).isEqualTo("Bearer sk-test")
@@ -217,7 +231,7 @@ class HttpOpenAiClientTest {
     @Test
     fun `429 without Retry-After or with an invalid one has no wait`() = runTest {
         server.enqueue(json(429, """{"error":{"code":"rate_limit_exceeded"}}"""))
-        server.enqueue(json(429, "no es json", "Retry-After" to "Wed, 21 Oct 2026 07:28:00 GMT"))
+        server.enqueue(json(429, "no es json", "Retry-After" to "pronto"))
 
         repeat(2) {
             val error = extractError()
@@ -361,15 +375,168 @@ class HttpOpenAiClientTest {
         assertThat(error.message!!.contains("sk-test")).isFalse()
     }
 
-    @Test
-    fun `fake client returns programmed answers in order and records calls`() = runTest {
-        val fake = FakeOpenAiClient()
-        val output: JsonObject = buildJsonObject { put("total", 1) }
-        fake.enqueueExtraction(listOf(Result.failure(OpenAiException.Server(500)), Result.success(output)))
+    // --- Revisión cruzada ---
 
-        assertThat(runCatching { fake.extract(extraction()) }.exceptionOrNull())
-            .isNotNull().isInstanceOf(OpenAiException.Server::class)
-        assertThat(fake.extract(extraction())).isEqualTo(output)
-        assertThat(fake.extractionCalls.size).isEqualTo(2)
+    @Test
+    fun `429 with a spend limit code is a quota error even if type is present`() = runTest {
+        val codes =
+            listOf(
+                "insufficient_quota",
+                "credit_balance_exhausted",
+                "organization_spend_limit_exceeded",
+                "project_spend_limit_exceeded",
+                "api_key_spend_limit_exceeded",
+                "organization_usage_limit_exceeded"
+            )
+        for (code in codes) {
+            server.enqueue(json(429, """{"error":{"message":"x","type":"billing_error","code":"$code"}}"""))
+
+            val error = extractError()
+
+            assertThat(error).isInstanceOf(OpenAiException.QuotaExceeded::class)
+            assertThat(error.retryable).isFalse()
+        }
+    }
+
+    @Test
+    fun `429 with insufficient_quota type wins over an unrelated code`() = runTest {
+        server.enqueue(json(429, """{"error":{"type":"insufficient_quota","code":"other"}}"""))
+        server.enqueue(json(429, """{"error":{"type":"rate_limit_error","code":"slow_down"}}"""))
+
+        assertThat(extractError()).isInstanceOf(OpenAiException.QuotaExceeded::class)
+        assertThat(extractError()).isInstanceOf(OpenAiException.RateLimited::class)
+    }
+
+    @Test
+    fun `Retry-After as an http date is relative to the clock and never negative`() = runTest {
+        val clock = Clock.fixed(Instant.parse("2026-10-21T07:28:00Z"), ZoneOffset.UTC)
+        server.enqueue(json(429, "{}", "Retry-After" to "Wed, 21 Oct 2026 07:28:30 GMT"))
+        server.enqueue(json(429, "{}", "Retry-After" to "Wed, 21 Oct 2026 07:00:00 GMT"))
+        server.enqueue(json(429, "{}", "Retry-After" to "-5"))
+
+        val waits =
+            List(3) {
+                try {
+                    client(clock = clock).extract(extraction())
+                    null
+                } catch (e: OpenAiException.RateLimited) {
+                    e.retryAfter
+                }
+            }
+
+        assertThat(waits).isEqualTo(listOf(30.seconds, 0.seconds, 0.seconds))
+    }
+
+    @Test
+    fun `status outside 4xx and 5xx is an unexpected response`() = runTest {
+        server.enqueue(MockResponse.Builder().code(304).build())
+
+        assertThat(extractError()).isInstanceOf(OpenAiException.UnexpectedResponse::class)
+    }
+
+    @Test
+    fun `api key is trimmed before it is sent`() = runTest {
+        apiKey = "  sk-test\n"
+        server.enqueue(json(200, message(outputText("{}"))))
+
+        client().extract(extraction())
+
+        assertThat(server.takeRequest().headers["Authorization"]).isEqualTo("Bearer sk-test")
+    }
+
+    @Test
+    fun `api key with invalid characters is rejected without calling or leaking it`() = runTest {
+        for (bad in listOf("sk-te st", "sk-te\nst", "sk-test\u00A0x", "sk-tést", "   ", "")) {
+            apiKey = bad
+
+            val error = extractError()
+
+            assertThat(error.retryable).isFalse()
+            assertThat(error.message!!.contains("sk-te")).isFalse()
+            if (bad.isBlank()) {
+                assertThat(error).isInstanceOf(OpenAiException.MissingApiKey::class)
+            } else {
+                assertThat(error).isInstanceOf(OpenAiException.InvalidApiKeyFormat::class)
+            }
+        }
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `several output_text parts are joined before parsing`() = runTest {
+        server.enqueue(json(200, message(outputText("""{"total":"""), outputText("42}"))))
+
+        val result = client().extract(extraction())
+
+        assertThat(result.output["total"]!!.jsonPrimitive.int).isEqualTo(42)
+    }
+
+    @Test
+    fun `usage is exposed for responses and transcriptions`() = runTest {
+        val usage =
+            """"usage":{"input_tokens":120,"input_tokens_details":{"cached_tokens":20},""" +
+                """"output_tokens":80,"output_tokens_details":{"reasoning_tokens":50},"total_tokens":200}"""
+        server.enqueue(json(200, message(outputText("{}")).dropLast(1) + ",$usage}"))
+        server.enqueue(json(200, message(outputText("{}"))))
+        server.enqueue(
+            json(200, """{"text":"hola","usage":{"type":"tokens","input_tokens":30,"output_tokens":7}}""")
+        )
+        server.enqueue(json(200, """{"text":"hola","usage":{"type":"duration","seconds":12}}"""))
+        val audio = tmp.newFile("b.m4a")
+
+        assertThat(client().extract(extraction()).usage).isEqualTo(TokenUsage(120, 80, 50, 20))
+        assertThat(client().extract(extraction()).usage).isNull()
+        val request = TranscriptionRequest(audio, "m")
+        assertThat(client().transcribe(request).usage).isEqualTo(TokenUsage(30, 7))
+        assertThat(client().transcribe(request).usage).isNull()
+    }
+
+    @Test
+    fun `language is omitted when null`() = runTest {
+        server.enqueue(json(200, """{"text":"x"}"""))
+        val audio = tmp.newFile("c.m4a")
+
+        client().transcribe(TranscriptionRequest(audio, "gpt-transcribe", language = null))
+
+        assertThat(server.takeRequest().body!!.utf8().contains("name=\"language\"")).isFalse()
+    }
+
+    @Test
+    fun `call timeout before the headers is a timeout`() = runTest {
+        server.enqueue(MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).build())
+
+        val error = runCatching { client(OpenAiTimeouts(extractionCall = 300.milliseconds)).extract(extraction()) }
+            .exceptionOrNull()
+
+        assertThat(error).isNotNull().isInstanceOf(OpenAiException.Timeout::class)
+    }
+
+    @Test
+    fun `call timeout while reading the body is a timeout and not a network error`() = runTest {
+        server.enqueue(json(200, "{}").newBuilder().bodyDelay(5, TimeUnit.SECONDS).build())
+
+        val error = runCatching { client(OpenAiTimeouts(extractionCall = 500.milliseconds)).extract(extraction()) }
+            .exceptionOrNull()
+
+        assertThat(error).isNotNull().isInstanceOf(OpenAiException.Timeout::class)
+    }
+
+    @Test
+    fun `cancelling the coroutine cancels the call in flight`() = runTest {
+        server.enqueue(MockResponse.Builder().headersDelay(10, TimeUnit.SECONDS).build())
+        val deferred = async(Dispatchers.Default) { client().extract(extraction()) }
+        server.takeRequest()
+        check(http.dispatcher.runningCallsCount() == 1)
+
+        deferred.cancel()
+
+        assertThat(
+            runCatching {
+                deferred.await()
+            }.exceptionOrNull()
+        ).isNotNull().isInstanceOf(CancellationException::class)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (http.dispatcher.runningCallsCount() > 0 && System.nanoTime() < deadline) Thread.sleep(20)
+        assertThat(http.dispatcher.runningCallsCount()).isEqualTo(0)
     }
 }

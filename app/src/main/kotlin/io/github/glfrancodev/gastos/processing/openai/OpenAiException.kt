@@ -23,13 +23,22 @@ sealed class OpenAiException(message: String, cause: Throwable? = null) : Except
         override val code = "missing_api_key"
     }
 
+    /** La key tiene espacios, saltos de línea u otros caracteres que no van en un encabezado. Nunca incluye la key. */
+    class InvalidApiKeyFormat : OpenAiException("La API key tiene caracteres no válidos") {
+        override val retryable = false
+        override val code = "invalid_api_key_format"
+    }
+
     /** 401 o 403: la key es inválida, fue revocada o no tiene permisos. */
     class Unauthorized(val httpStatus: Int) : OpenAiException("API key rechazada (HTTP $httpStatus)") {
         override val retryable = false
         override val code = "unauthorized"
     }
 
-    /** 429 con `insufficient_quota`: se acabó el crédito o el límite de gasto. Esperar no lo arregla. */
+    /**
+     * 429 por cuota: `type` `insufficient_quota` o `code` `insufficient_quota`, `credit_balance_exhausted`
+     * o alguno de los topes de gasto o uso (organización, proyecto, API key). Esperar no lo arregla.
+     */
     class QuotaExceeded : OpenAiException("Sin cuota o crédito en la cuenta de OpenAI") {
         override val retryable = false
         override val code = "insufficient_quota"
@@ -47,7 +56,7 @@ sealed class OpenAiException(message: String, cause: Throwable? = null) : Except
         override val code = "server_error"
     }
 
-    /** Otro 4xx (modelo inexistente, parámetro inválido, archivo demasiado grande…). */
+    /** Otro 4xx, sin 401, 403 ni 429 (modelo inexistente, parámetro inválido, archivo demasiado grande…). */
     class BadRequest(val httpStatus: Int, val apiMessage: String?) :
         OpenAiException("Pedido rechazado por OpenAI (HTTP $httpStatus)") {
         override val retryable = false
@@ -79,7 +88,10 @@ sealed class OpenAiException(message: String, cause: Throwable? = null) : Except
         override val code = "unexpected_response"
     }
 
-    /** `status: "failed"` en una respuesta 200: falla del lado de OpenAI. */
+    /**
+     * `status: "failed"` en una respuesta 200: falla del lado de OpenAI. Es reintentable, pero el worker
+     * tiene que poner un tope de intentos (`attempts`), porque una falla persistente no se arregla sola.
+     */
     class ResponseFailed(val errorCode: String?) : OpenAiException("OpenAI no pudo completar la respuesta") {
         override val retryable = true
         override val code = "response_failed"
