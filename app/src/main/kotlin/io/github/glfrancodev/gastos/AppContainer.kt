@@ -9,6 +9,10 @@ import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
 import io.github.glfrancodev.gastos.export.CaptureExporter
+import io.github.glfrancodev.gastos.processing.openai.HttpOpenAiClient
+import io.github.glfrancodev.gastos.processing.openai.OpenAiClient
+import io.github.glfrancodev.gastos.settings.AiSettingsStore
+import io.github.glfrancodev.gastos.settings.ApiKeyRepository
 import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.ButtonPositionStore
@@ -23,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 
 /**
  * Armado de dependencias a mano, sin framework (plan, principio 5). Una sola instancia por proceso,
@@ -40,6 +45,16 @@ class AppContainer(context: Context) {
     val bankAppsRepository: BankAppsRepository by lazy { BankAppsRepository.from(appContext) }
     val buttonPositionStore: ButtonPositionStore by lazy { ButtonPositionStore.from(appContext) }
     val setupPreferencesStore: SetupPreferencesStore by lazy { SetupPreferencesStore.from(appContext) }
+    val apiKeyRepository: ApiKeyRepository by lazy { ApiKeyRepository.from(appContext) }
+
+    /** Modelos y esfuerzo de razonamiento; el worker de procesamiento lee `aiSettingsStore.settings.first()`. */
+    val aiSettingsStore: AiSettingsStore by lazy { AiSettingsStore.from(appContext) }
+
+    /** Un solo [OkHttpClient] por proceso (pool de conexiones compartido). */
+    val okHttpClient: OkHttpClient by lazy { OkHttpClient() }
+    val openAiClient: OpenAiClient by lazy {
+        HttpOpenAiClient(apiKeyProvider = apiKeyRepository::apiKey, httpClient = okHttpClient)
+    }
     val installedAppsProvider: InstalledAppsProvider by lazy { PackageManagerInstalledAppsProvider(appContext) }
     val appLabelResolver: AppLabelResolver by lazy { PackageManagerAppLabelResolver(appContext) }
     val captureReadinessChecker: CaptureReadinessChecker by lazy { AndroidCaptureReadinessChecker(appContext) }

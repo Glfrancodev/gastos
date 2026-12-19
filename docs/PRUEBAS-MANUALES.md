@@ -269,6 +269,26 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | X11 | Exportar, dejar el selector abierto, volver sin elegir nada y salir de la pantalla con **Volver** | El zip que no se compartió se borra de `cache/exports` | |
 | X12 | Rotar el celular mientras arma el zip | La exportación sigue y termina normalmente (la rotación no la cancela) | |
 
+## F4 · Ajustes de IA
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32**. Necesitás una API key de OpenAI de un proyecto con límite de gasto (nunca la pegues en el chat, en issues ni en el repo).
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| A1 | **Ajustes → Inteligencia artificial** | Aparece el acceso directo; la pantalla dice "Todavía no hay una key cargada", los modelos son `gpt-6-luna` y `gpt-transcribe`, el esfuerzo `low` está marcado y **Probar conexión** está apagado | |
+| A2 | Pegar la key en el campo | Se ve con puntitos (no en texto); el teclado no sugiere ni autocompleta | |
+| A3 | Tocar **Guardar key** | El campo queda vacío y dice "Key cargada: …" con los **últimos 4** caracteres correctos; la key completa no aparece en ningún lado | |
+| A4 | **Keystore real:** cerrar la app del todo y volver a abrirla | Sigue "Key cargada: …abcd" (la key se descifra bien con el Keystore del celular) | |
+| A5 | **Probar conexión** con la key válida | Dice "Probando…" y después "Todo bien: la key, el modelo y la conexión funcionan." | |
+| A6 | Borrar la key, pegar una inválida (por ejemplo `sk-prueba-123`) y **Probar conexión** | Dice que OpenAI no aceptó la key | |
+| A7 | Con modo avión, **Probar conexión** | Dice "No hay conexión a internet." | |
+| A8 | Poner un modelo que no existe (por ejemplo `gpt-no-existe`), **Guardar modelos** y probar | Dice que el modelo no existe o no hay acceso | |
+| A9 | Marcar `none` y `high` como esfuerzo y probar con `gpt-6-luna` | Anda o muestra el mensaje de OpenAI si el modelo no acepta ese valor; el resultado anterior se borra al cambiar de esfuerzo | |
+| A10 | Dejar un modelo vacío y **Guardar modelos** | Vuelve al modelo por defecto | |
+| A11 | **Borrar key** | Desaparece "Key cargada" y **Probar conexión** se apaga | |
+| A12 | Cargar la key, **desinstalar la app e instalarla de nuevo** (o borrar sus datos) | Vuelve sin key (el respaldo está apagado y el Keystore no sobrevive); no se cierra ni falla | |
+| A13 | Con la key cargada, `adb shell run-as io.github.glfrancodev.gastos.debug cat files/datastore/gastos_settings.preferences_pb` (APK debug) | La key **no** aparece en texto plano; solo se ve `v1:` seguido de Base64 | |
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.

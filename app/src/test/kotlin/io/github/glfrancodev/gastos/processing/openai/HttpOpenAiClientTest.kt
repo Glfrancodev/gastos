@@ -502,6 +502,44 @@ class HttpOpenAiClientTest {
     }
 
     @Test
+    fun `languages are sent as repeated languages array fields without language`() = runTest {
+        server.enqueue(json(200, """{"text":"x"}"""))
+        val audio = tmp.newFile("d.m4a")
+
+        client().transcribe(
+            TranscriptionRequest(audio, "gpt-transcribe", language = null, languages = listOf("es", "en"))
+        )
+
+        val body = server.takeRequest().body!!.utf8()
+        assertThat(body).contains("name=\"languages[]\"\r\n\r\nes")
+        assertThat(body).contains("name=\"languages[]\"\r\n\r\nen")
+        assertThat(body.contains("name=\"language\"")).isFalse()
+    }
+
+    @Test
+    fun `language hint uses languages for gpt-transcribe and language for older models`() {
+        val audio = tmp.newFile("e.m4a")
+
+        val modern = TranscriptionRequest.withLanguageHint(audio, "gpt-transcribe")
+        val legacy = TranscriptionRequest.withLanguageHint(audio, "gpt-4o-mini-transcribe")
+
+        assertThat(modern.language).isNull()
+        assertThat(modern.languages).isEqualTo(listOf("es"))
+        assertThat(legacy.language).isEqualTo("es")
+        assertThat(legacy.languages).isEqualTo(emptyList<String>())
+    }
+
+    @Test
+    fun `language and languages together are rejected`() {
+        val audio = tmp.newFile("f.m4a")
+
+        val error = runCatching { TranscriptionRequest(audio, "m", language = "es", languages = listOf("es")) }
+            .exceptionOrNull()
+
+        assertThat(error).isNotNull().isInstanceOf(IllegalArgumentException::class)
+    }
+
+    @Test
     fun `call timeout before the headers is a timeout`() = runTest {
         server.enqueue(MockResponse.Builder().headersDelay(5, TimeUnit.SECONDS).build())
 

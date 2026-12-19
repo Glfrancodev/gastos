@@ -89,7 +89,16 @@ Para ver lo que se fue guardando:
    - **Escuchar** para reproducir el audio grabado y **Detener** para frenarlo,
    - **Borrar** (pide confirmación) para eliminar la captura junto con su imagen y su audio del celular.
 
-Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas**, **Exportar capturas** (ver abajo) y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
+Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas**, **Inteligencia artificial** (solo para quien instala la app: ahí se carga la API key de OpenAI, ver abajo), **Exportar capturas** (ver abajo) y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
+
+### Cargar la API key de OpenAI (para vos, no para la usuaria principal)
+
+1. **Ajustes → Inteligencia artificial**.
+2. Pegá la API key en el campo (se ve con puntitos) y tocá **Guardar key**. Queda cifrada en el celular y la pantalla solo muestra los últimos 4 caracteres ("Key cargada: …abcd"). **Borrar key** la saca.
+3. Tocá **Probar conexión**: hace una llamada mínima con un texto fijo y te dice si la key, el modelo y la conexión andan, o qué falló (key rechazada, sin crédito, sin internet…).
+4. Si querés, cambiá los modelos o el esfuerzo de razonamiento; dejar un modelo vacío vuelve al por defecto.
+
+Si reinstalás la app o borrás sus datos, hay que cargar la key de nuevo.
 
 ### Exportar las capturas (para vos, no para la usuaria principal)
 

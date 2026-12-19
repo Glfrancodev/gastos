@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -135,10 +136,10 @@ class MainActivityTest {
         val back = composeRule.activity.getString(R.string.diagnostics_back)
 
         composeRule.onNodeWithContentDescription(openSettings).performClick()
-        composeRule.onNodeWithText(open).performClick()
+        composeRule.onNodeWithText(open).performScrollTo().performClick()
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
-        composeRule.onNodeWithText(open).assertIsDisplayed()
+        composeRule.onNodeWithText(open).performScrollTo().assertIsDisplayed()
     }
 
     /**
@@ -163,5 +164,20 @@ class MainActivityTest {
         composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun opensArtificialIntelligenceFromSettingsAndComesBack() {
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val aiShortcut = composeRule.activity.getString(R.string.settings_ai_title)
+        val keyTitle = composeRule.activity.getString(R.string.ai_settings_key_title)
+        val back = composeRule.activity.getString(R.string.settings_back)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(aiShortcut).performScrollTo().performClick()
+        composeRule.onNodeWithText(keyTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
     }
 }
