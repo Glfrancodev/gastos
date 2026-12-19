@@ -1,9 +1,12 @@
 package io.github.glfrancodev.gastos.data
 
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isInstanceOf
 import assertk.assertions.isTrue
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -38,9 +41,39 @@ class DiskFileStoreTest {
     }
 
     @Test
+    fun overwritesAndLeavesNoTemporaryFile() = runTest {
+        val store = store()
+        store.write(FileKind.AUDIO, "a.m4a", byteArrayOf(1, 2, 3))
+        store.write(FileKind.AUDIO, "a.m4a", byteArrayOf(9))
+        val file = store.resolve(FileKind.AUDIO, "a.m4a")
+        assertThat(file.readBytes().toList()).isEqualTo(listOf<Byte>(9))
+        assertThat(file.parentFile?.list()?.toList()).isEqualTo(listOf("a.m4a"))
+    }
+
+    @Test
+    fun prepareOutputCreatesTheDirectoryButNotTheFile() = runTest {
+        val file = store().prepareOutput(FileKind.AUDIO, "a.m4a")
+        assertThat(file.parentFile?.isDirectory).isEqualTo(true)
+        assertThat(file.exists()).isFalse()
+    }
+
+    @Test
+    fun resolveDoesNotCreateAnything() {
+        val file = store().resolve(FileKind.AUDIO, "a.m4a")
+        assertThat(file.parentFile?.exists()).isEqualTo(false)
+    }
+
+    @Test
+    fun prepareOutputFailsWhenTheDirectoryCannotBeCreated() = runTest {
+        // A regular file where the "audio" directory should be.
+        folder.newFile("audio")
+        assertFailure { store().prepareOutput(FileKind.AUDIO, "a.m4a") }.isInstanceOf(IOException::class)
+    }
+
+    @Test
     fun rejectsNamesThatEscapeTheDirectory() {
         val store = store()
-        listOf("", ".", "..", "../x", "a/b", "a\\b").forEach { name ->
+        listOf("", ".", "..", "../x", "a/b", "a\\b", " ", "a\u0000b").forEach { name ->
             assertThrows(IllegalArgumentException::class.java) { store.resolve(FileKind.AUDIO, name) }
         }
     }

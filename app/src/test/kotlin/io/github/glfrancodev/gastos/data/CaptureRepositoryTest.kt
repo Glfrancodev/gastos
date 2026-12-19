@@ -1,6 +1,7 @@
 package io.github.glfrancodev.gastos.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -182,5 +183,108 @@ class CaptureRepositoryTest {
         assertThat(repository.screenshotFileName("x")).isEqualTo("x.png")
         assertThat(repository.audioFileName("x")).isEqualTo("x.m4a")
         assertThat(repository.newCaptureId()).isNotNull()
+    }
+
+    @Test
+    fun getByStatusIsFifo() = runBlocking {
+        repository.create(CaptureDraft(id = "first"))
+        clock.nowMs += 5
+        repository.create(CaptureDraft(id = "second"))
+        assertThat(repository.getByStatus(CaptureStatus.PENDING).map { it.id }).containsExactly("first", "second")
+    }
+
+    @Test
+    fun recoveryAtTheExactBoundaryDoesNotRecover() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        repository.startProcessing(id)
+        clock.nowMs += CaptureRepository.STUCK_AFTER_MS
+        assertThat(repository.recoverStuckProcessing()).isEqualTo(0)
+        assertThat(repository.get(id)?.status).isEqualTo(CaptureStatus.PROCESSING)
+    }
+
+    @Test
+    fun recoveryWithNothingStuckReturnsZeroAndLeavesOtherStatesAlone() = runBlocking {
+        val old = clock.nowMs
+        val pendingId = repository.create(CaptureDraft(id = "p")).id
+        val doneId = repository.create(CaptureDraft(id = "d")).id
+        val failedId = repository.create(CaptureDraft(id = "f")).id
+        repository.startProcessing(doneId)
+        repository.complete(doneId)
+        repository.startProcessing(failedId)
+        repository.fail(failedId, "E")
+        clock.nowMs = old + 10 * CaptureRepository.STUCK_AFTER_MS
+        assertThat(repository.recoverStuckProcessing()).isEqualTo(0)
+        assertThat(repository.get(pendingId)?.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(repository.get(doneId)?.status).isEqualTo(CaptureStatus.DONE)
+        assertThat(repository.get(failedId)?.status).isEqualTo(CaptureStatus.FAILED)
+    }
+
+    @Test
+    fun recoversProcessingWithoutStartTimestamp() = runBlocking {
+        database.captureDao().insert(
+            Capture(id = "odd", createdAt = 1, status = CaptureStatus.PROCESSING, processingStartedAt = null)
+        )
+        assertThat(repository.recoverStuckProcessing()).isEqualTo(1)
+        assertThat(repository.get("odd")?.status).isEqualTo(CaptureStatus.PENDING)
+    }
+
+    @Test
+    fun requeueRejectsProcessingAndAcceptsDone() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        repository.startProcessing(id)
+        assertThrows(InvalidCaptureTransitionException::class.java) { runBlocking { repository.requeue(id) } }
+        repository.complete(id)
+        assertThat(repository.requeue(id).status).isEqualTo(CaptureStatus.PENDING)
+    }
+
+    @Test
+    fun releaseForRetryWithAndWithoutErrorCode() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        repository.startProcessing(id)
+        val released = repository.releaseForRetry(id, "HTTP_429")
+        assertThat(released.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(released.lastError).isEqualTo("HTTP_429")
+        assertThat(released.processingStartedAt).isNull()
+        assertThat(released.attempts).isEqualTo(1)
+        repository.startProcessing(id)
+        assertThat(repository.releaseForRetry(id).lastError).isEqualTo("HTTP_429")
+        assertThrows(InvalidCaptureTransitionException::class.java) {
+            runBlocking { repository.releaseForRetry(id) }
+        }
+        assertThat(repository.get(id)?.status).isEqualTo(CaptureStatus.PENDING)
+    }
+
+    @Test
+    fun deleteStillRemovesAudioAndReturnsTrueWhenTheImageFails() = runBlocking {
+        files.write(FileKind.SCREENSHOT, "s.png", byteArrayOf(1))
+        files.write(FileKind.AUDIO, "a.m4a", byteArrayOf(2))
+        files.failingDeletes += FileKind.SCREENSHOT to "s.png"
+        val id = repository.create(CaptureDraft(screenshotFile = "s.png", audioFile = "a.m4a")).id
+        assertThat(repository.delete(id)).isTrue()
+        assertThat(repository.get(id)).isNull()
+        assertThat(files.files.keys.toList()).containsExactly(FileKind.SCREENSHOT to "s.png")
+    }
+
+    @Test
+    fun duplicateIdDoesNotOverwrite() = runBlocking {
+        repository.create(CaptureDraft(id = "dup", sourcePackage = "first"))
+        assertThrows(SQLiteException::class.java) {
+            runBlocking { repository.create(CaptureDraft(id = "dup", sourcePackage = "second")) }
+        }
+        assertThat(repository.get("dup")?.sourcePackage).isEqualTo("first")
+    }
+
+    @Test
+    fun createValidatesItsInput() {
+        listOf(
+            CaptureDraft(id = " "),
+            CaptureDraft(audioDurationMs = -1),
+            CaptureDraft(audioFile = "../a.m4a"),
+            CaptureDraft(screenshotFile = "a/b.png"),
+            CaptureDraft(audioFile = " ")
+        ).forEach { draft ->
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { repository.create(draft) } }
+        }
+        assertThat(runBlocking { repository.observeAll().first() }).isEmpty()
     }
 }

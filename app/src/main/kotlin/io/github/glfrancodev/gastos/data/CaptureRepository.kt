@@ -1,9 +1,12 @@
 package io.github.glfrancodev.gastos.data
 
 import androidx.room.withTransaction
+import java.io.IOException
 import java.time.Clock
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * Punto de entrada a las capturas guardadas. Los cambios de estado son transacciones de Room
@@ -34,6 +37,10 @@ class CaptureRepository(
 
     /** Guarda una captura nueva en `PENDING`; `createdAt` sale del reloj y el id, del borrador o de [newCaptureId]. */
     suspend fun create(draft: CaptureDraft): Capture {
+        draft.id?.let { require(it.isNotBlank()) { "Capture id is blank" } }
+        require(draft.audioDurationMs >= 0) { "Negative audio duration" }
+        draft.screenshotFile?.let(FileNames::require)
+        draft.audioFile?.let(FileNames::require)
         val capture =
             Capture(
                 id = draft.id ?: newId(),
@@ -61,6 +68,10 @@ class CaptureRepository(
     /** Reproceso manual: `DONE`/`FAILED → PENDING`. */
     suspend fun requeue(id: String): Capture = transition(id) { it.requeue() }
 
+    /** Para el worker: `PROCESSING → PENDING` (reintento), guardando [errorCode] si viene. */
+    suspend fun releaseForRetry(id: String, errorCode: String? = null): Capture =
+        transition(id) { it.releaseToPending(errorCode) }
+
     /** Guarda el resultado del OCR; solo mientras la captura se procesa. */
     suspend fun saveOcrText(id: String, text: String): Capture = updateWhileProcessing(id) { it.copy(ocrText = text) }
 
@@ -74,7 +85,7 @@ class CaptureRepository(
      */
     suspend fun recoverStuckProcessing(olderThanMs: Long = STUCK_AFTER_MS): Int = database.withTransaction {
         val stuck = dao.getStuckProcessing(clock.millis() - olderThanMs)
-        stuck.forEach { dao.update(it.requeue()) }
+        stuck.forEach { dao.update(it.releaseToPending()) }
         stuck.size
     }
 
@@ -85,9 +96,24 @@ class CaptureRepository(
      */
     suspend fun delete(id: String): Boolean {
         val capture = database.withTransaction { dao.get(id)?.also { dao.delete(id) } } ?: return false
-        capture.screenshotFile?.let { fileStore.delete(FileKind.SCREENSHOT, it) }
-        capture.audioFile?.let { fileStore.delete(FileKind.AUDIO, it) }
+        withContext(NonCancellable) {
+            capture.screenshotFile?.let { deleteQuietly(FileKind.SCREENSHOT, it) }
+            capture.audioFile?.let { deleteQuietly(FileKind.AUDIO, it) }
+        }
         return true
+    }
+
+    /** Un archivo que no se puede borrar no impide borrar el otro ni la captura. */
+    private suspend fun deleteQuietly(kind: FileKind, name: String) {
+        try {
+            fileStore.delete(kind, name)
+        } catch (_: IOException) {
+            // Orphan file: the row is already gone.
+        } catch (_: SecurityException) {
+            // Same as above.
+        } catch (_: IllegalArgumentException) {
+            // Invalid stored name: nothing to delete.
+        }
     }
 
     private suspend fun transition(id: String, change: (Capture) -> Capture): Capture = database.withTransaction {

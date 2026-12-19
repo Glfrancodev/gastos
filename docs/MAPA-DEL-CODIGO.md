@@ -70,11 +70,11 @@
     - `ScreenshotPacer.kt`: espacia las llamadas a `takeScreenshot` según el intervalo mínimo del sistema (1 s en Android 11).
     - `CaptureDiagnostics.kt`: registro **en memoria** de los últimos 10 intentos (spike de F1), con miniatura y "% negro".
   - `data/`: base de datos y archivos de las capturas (F2).
-    - `Capture.kt`: entidad de Room con todos los campos (incluidos `ocrText`, `transcriptText` y `processingStartedAt`) y los cambios de estado puros (`startProcessing`, `complete`, `fail`, `requeue`).
+    - `Capture.kt`: entidad de Room con todos los campos (incluidos `ocrText`, `transcriptText` y `processingStartedAt`) y los cambios de estado puros (`startProcessing`, `complete`, `fail`, `requeue` para el reproceso manual y `releaseToPending` para worker y recuperación).
     - `CaptureStatus.kt`: estados `PENDING`/`PROCESSING`/`DONE`/`FAILED`, transiciones permitidas y `InvalidCaptureTransitionException`.
     - `CaptureDao.kt`, `GastosDatabase.kt`: DAO y base (versión 1, esquema exportado).
     - `CaptureRepository.kt`: crear, pasar de estado (transacciones), guardar OCR/transcripción, recuperar `PROCESSING` colgadas y borrar en cascada (fila + archivos); `Clock` e id inyectables.
-    - `FileStore.kt`: `FileStore`, `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`) y `FileKind`.
+    - `FileStore.kt`: `FileStore` (`resolve` solo calcula la ruta; `prepareOutput` crea la carpeta), `DiskFileStore` (`filesDir/captures/` y `filesDir/audio/`, sobre `Dispatchers.IO`, escritura atómica), `FileKind` y `FileNames` (validación de nombres).
   - `ui/home/HomeScreen.kt`: pantalla de inicio (con el acceso al diagnóstico).
   - `ui/diagnostics/DiagnosticsScreen.kt`: diagnóstico de captura: estado del servicio y lista de intentos.
   - `ui/theme/Theme.kt`: `GastosTheme` (Material 3, claro/oscuro).

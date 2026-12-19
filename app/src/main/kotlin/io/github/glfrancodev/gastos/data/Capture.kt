@@ -55,8 +55,20 @@ data class Capture(
     fun fail(errorCode: String): Capture =
         moveTo(CaptureStatus.FAILED).copy(lastError = errorCode, processingStartedAt = null)
 
-    /** Vuelve a `PENDING` (recuperación de una colgada o reproceso manual). */
-    fun requeue(): Capture = moveTo(CaptureStatus.PENDING).copy(processingStartedAt = null)
+    /** Reproceso manual: `DONE`/`FAILED → PENDING`. Desde `PROCESSING` no se permite. */
+    fun requeue(): Capture {
+        if (status == CaptureStatus.PROCESSING) throw InvalidCaptureTransitionException(status, CaptureStatus.PENDING)
+        return moveTo(CaptureStatus.PENDING)
+    }
+
+    /**
+     * Worker o recuperación: `PROCESSING → PENDING`, sin tocar los intentos. Guarda [errorCode]
+     * (sin datos personales) si viene.
+     */
+    fun releaseToPending(errorCode: String? = null): Capture {
+        if (status != CaptureStatus.PROCESSING) throw InvalidCaptureTransitionException(status, CaptureStatus.PENDING)
+        return moveTo(CaptureStatus.PENDING).copy(processingStartedAt = null, lastError = errorCode ?: lastError)
+    }
 
     private fun moveTo(next: CaptureStatus): Capture {
         if (!status.canMoveTo(next)) throw InvalidCaptureTransitionException(status, next)

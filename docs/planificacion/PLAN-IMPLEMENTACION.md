@@ -707,7 +707,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 - [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.
 
 **Checklist: Vos**
-- [x] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Decidida por defecto el 2026-12-19: no entra (#13); se revisa con E3.*
+- [ ] Decidir si la **base de datos** entra en el respaldo automático de Google (propuesta: **no** por ahora, por privacidad; se revisa con E3). *Aplicada la propuesta (no) por defecto el 2026-12-19 (#13) hasta tu OK; se revisa con E3.*
 - [ ] Probar en el A32:
   - [ ] Comprobante de Unión y de Altoke → captura con imagen, texto y audio.
   - [ ] WhatsApp → solo audio.

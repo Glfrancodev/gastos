@@ -9,8 +9,8 @@ package io.github.glfrancodev.gastos.data
  *    │◄───────────┘  └──► FAILED
  *    │◄── (reproceso manual) ── DONE / FAILED
  * ```
- * `PROCESSING → PENDING` cubre la recuperación de un procesamiento colgado (el sistema mató el
- * proceso a mitad de una llamada) y el reproceso manual vuelve a `PENDING` desde `DONE` o `FAILED`.
+ * `PROCESSING → PENDING` (`releaseToPending`) cubre la recuperación de un procesamiento colgado y
+ * el reintento del worker; el reproceso manual (`requeue`) vuelve a `PENDING` solo desde `DONE` o `FAILED`.
  */
 enum class CaptureStatus {
     PENDING,

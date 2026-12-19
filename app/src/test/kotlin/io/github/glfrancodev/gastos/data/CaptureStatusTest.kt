@@ -59,11 +59,27 @@ class CaptureStatusTest {
     }
 
     @Test
-    fun requeueFromProcessingKeepsAttempts() {
-        val back = pending.startProcessing(1).requeue()
+    fun releaseToPendingKeepsAttempts() {
+        val back = pending.startProcessing(1).releaseToPending()
         assertThat(back.status).isEqualTo(CaptureStatus.PENDING)
         assertThat(back.attempts).isEqualTo(1)
         assertThat(back.processingStartedAt).isNull()
+    }
+
+    @Test
+    fun releaseToPendingStoresErrorCodeOnlyIfGiven() {
+        val processing = pending.startProcessing(1)
+        assertThat(processing.releaseToPending("HTTP_429").lastError).isEqualTo("HTTP_429")
+        assertThat(processing.releaseToPending().lastError).isNull()
+    }
+
+    @Test
+    fun requeueWorksFromDoneAndFailedButNotProcessing() {
+        val done = pending.startProcessing(1).complete()
+        val failed = pending.startProcessing(1).fail("E")
+        assertThat(done.requeue().status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(failed.requeue().status).isEqualTo(CaptureStatus.PENDING)
+        assertThrows(InvalidCaptureTransitionException::class.java) { pending.startProcessing(1).requeue() }
     }
 
     @Test
