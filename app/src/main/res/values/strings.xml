@@ -24,6 +24,8 @@
     <string name="settings_bank_apps_subtitle">Elegí qué apps son tus bancas para sacar captura del comprobante.</string>
     <string name="settings_captures_title">Capturas</string>
     <string name="settings_captures_subtitle">Ver las capturas guardadas, escuchar el audio o borrarlas.</string>
+    <string name="settings_export_title">Exportar capturas</string>
+    <string name="settings_export_subtitle">Armar un zip con todas las capturas (datos, imágenes y audios) para pasarlo a la compu.</string>
     <string name="settings_diagnostics_title">Diagnóstico avanzado</string>
     <string name="settings_diagnostics_subtitle">Últimas capturas sobre bancas: si salió la imagen y cuánto texto se leyó.</string>
 
@@ -163,4 +165,21 @@
 
     <string name="setup_step_hios_power_boost_title">Power Marathon y ajustes avanzados</string>
     <string name="setup_step_hios_power_boost_body">Buscá en Phone Master la sección Power Marathon y apagá Power Boost. En Ajustes avanzados (Advanced Settings), dejá apagados «Screen off push block», «Screen off sleep», «Screen off scheduled push» y el ahorrador de batería («Battery Saver»). Los nombres pueden variar o estar traducidos, y en Infinix o itel pueden cambiar.</string>
+
+    <!-- Ajustes → Exportar capturas -->
+    <string name="export_title">Exportar capturas</string>
+    <string name="export_loading">Contando capturas…</string>
+    <string name="export_count">Capturas guardadas: %1$d</string>
+    <string name="export_empty">Todavía no hay capturas para exportar.</string>
+    <string name="export_privacy_warning_title">Ojo: datos personales sin cifrar</string>
+    <string name="export_privacy_warning">El zip trae tus comprobantes, el texto leído y tus audios, y va sin cifrar. Compartilo solo con vos o con alguien de confianza, y borralo de donde lo guardes cuando ya no lo necesites.</string>
+    <string name="export_action">Exportar y compartir</string>
+    <string name="export_in_progress">Armando el zip…</string>
+    <string name="export_error">No se pudo armar el zip. Revisá que haya espacio en el celular y probá de nuevo.</string>
+    <plurals name="export_omitted">
+        <item quantity="one">%1$d archivo ya no estaba en el celular y quedó anotado en captures.json.</item>
+        <item quantity="other">%1$d archivos ya no estaban en el celular y quedaron anotados en captures.json.</item>
+    </plurals>
+    <string name="export_chooser_title">Compartir capturas</string>
+    <string name="export_temp_note">El zip temporal queda en el celular hasta una hora (para que Drive o WhatsApp alcancen a subirlo) y después se borra solo.</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.glfrancodev.gastos.ui.captures.CapturesRoute
 import io.github.glfrancodev.gastos.ui.diagnostics.DiagnosticsRoute
+import io.github.glfrancodev.gastos.ui.export.ExportRoute
 import io.github.glfrancodev.gastos.ui.home.HomeRoute
 import io.github.glfrancodev.gastos.ui.settings.BankAppsRoute
 import io.github.glfrancodev.gastos.ui.settings.SettingsScreen
@@ -26,6 +27,7 @@ private enum class GastosDestination {
     SETUP_WIZARD,
     BANK_APPS,
     CAPTURES,
+    EXPORT,
     DIAGNOSTICS
 }
 
@@ -41,7 +43,7 @@ private val BackStackSaver =
 
 /**
  * Root navigation graph for Inicio and Ajustes (Asistente de instalación, Bancas, Capturas,
- * Diagnóstico avanzado).
+ * Exportar capturas, Diagnóstico avanzado).
  */
 @Composable
 fun GastosNavigation(modifier: Modifier = Modifier) {
@@ -77,6 +79,7 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
                 onOpenSetupWizard = { navigateTo(GastosDestination.SETUP_WIZARD) },
                 onOpenBankApps = { navigateTo(GastosDestination.BANK_APPS) },
                 onOpenCaptures = { navigateTo(GastosDestination.CAPTURES) },
+                onOpenExport = { navigateTo(GastosDestination.EXPORT) },
                 onOpenDiagnostics = { navigateTo(GastosDestination.DIAGNOSTICS) },
                 onBack = ::navigateBack,
                 modifier = modifier
@@ -97,6 +100,12 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
 
         GastosDestination.CAPTURES ->
             CapturesRoute(
+                onBack = ::navigateBack,
+                modifier = modifier
+            )
+
+        GastosDestination.EXPORT ->
+            ExportRoute(
                 onBack = ::navigateBack,
                 modifier = modifier
             )

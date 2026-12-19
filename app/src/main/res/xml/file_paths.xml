@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Rutas que FileProvider puede compartir: solo la carpeta de exportación del caché
+    (cacheDir/exports/). Nada más de la app se puede compartir por este provider.
+-->
+<paths>
+    <cache-path
+        name="exports"
+        path="exports/" />
+</paths>

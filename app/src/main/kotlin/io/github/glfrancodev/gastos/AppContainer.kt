@@ -8,6 +8,7 @@ import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
+import io.github.glfrancodev.gastos.export.CaptureExporter
 import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import io.github.glfrancodev.gastos.settings.BankAppsRepository
 import io.github.glfrancodev.gastos.settings.ButtonPositionStore
@@ -17,6 +18,11 @@ import io.github.glfrancodev.gastos.settings.PackageManagerInstalledAppsProvider
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
 import io.github.glfrancodev.gastos.ui.setup.AndroidUnusedAppRestrictionsChecker
 import io.github.glfrancodev.gastos.ui.setup.UnusedAppRestrictionsChecker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Armado de dependencias a mano, sin framework (plan, principio 5). Una sola instancia por proceso,
@@ -28,6 +34,9 @@ class AppContainer(context: Context) {
     val database: GastosDatabase by lazy { GastosDatabase.create(appContext) }
     val fileStore: FileStore by lazy { DiskFileStore(appContext.filesDir) }
     val captureRepository: CaptureRepository by lazy { CaptureRepository(database, fileStore) }
+    val captureExporter: CaptureExporter by lazy {
+        CaptureExporter(fileStore, CaptureExporter.directoryIn(appContext.cacheDir))
+    }
     val bankAppsRepository: BankAppsRepository by lazy { BankAppsRepository.from(appContext) }
     val buttonPositionStore: ButtonPositionStore by lazy { ButtonPositionStore.from(appContext) }
     val setupPreferencesStore: SetupPreferencesStore by lazy { SetupPreferencesStore.from(appContext) }
@@ -39,9 +48,23 @@ class AppContainer(context: Context) {
     }
 }
 
-/** Aplicación: solo aloja el [AppContainer]. */
+/** Aplicación: aloja el [AppContainer] y, al arrancar, borra los zips de exportación con más de 1 hora. */
 class GastosApp : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
+
+    /** Limpieza de arranque en curso (los tests la esperan para no pisarse con ella). */
+    var startupCleanup: Job? = null
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        // En segundo plano: no frena el arranque. Solo borra lo viejo (1 hora): si Android levantó el
+        // proceso para servir el zip por FileProvider mientras Drive lo sube, ese zip es reciente y no se toca.
+        startupCleanup =
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                container.captureExporter.clearTemporaries(CaptureExporter.CLEANUP_AGE)
+            }
+    }
 }
 
 /** El [AppContainer] del proceso. */
