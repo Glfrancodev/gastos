@@ -673,6 +673,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Pantalla en Ajustes para marcar cualquier app como banca (D15).
    - Detector con tests.
    - `🔎 Neon`.
+   - ✅ Hecho en #15 (2026-12-19).
 3. **Rama `feat/f2-grabacion`.**
    - `RecordingActivity` (`excludeFromRecents`, `taskAffinity` propia, `noHistory`) que graba al abrirse.
    - "Listo", tope de 30 s, "Cancelar" chico, vibración y "Anotado ✓" (D11).
@@ -701,7 +702,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - `🔎 Neon` (por qué: lo extiende `feat/f3-ajustes-hios`, también de Neon).
 
 **Checklist: Agente**
-- [ ] Tests de `Capture`, cascada, el repositorio y el detector en verde.
+- [x] Tests de `Capture`, cascada, el repositorio y el detector en verde. *(#13, #15)*
 - [ ] Mapa del código actualizado con el flujo de captura.
 - [ ] Pasos de prueba del flujo completo y de los casos borde en `docs/PRUEBAS-MANUALES.md`.
 - [ ] `docs/privacidad/` con el inventario: qué se guarda y dónde.
