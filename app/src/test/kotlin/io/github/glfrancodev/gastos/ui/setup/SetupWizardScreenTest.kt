@@ -192,6 +192,7 @@ class SetupWizardScreenTest {
                 SettingsScreen(
                     onOpenSetupWizard = { opened.add("setup") },
                     onOpenBankApps = { opened.add("banks") },
+                    onOpenCategories = { opened.add("categories") },
                     onOpenCaptures = { opened.add("captures") },
                     onOpenAiSettings = { opened.add("ai") },
                     onOpenExport = { opened.add("export") },
@@ -203,12 +204,13 @@ class SetupWizardScreenTest {
 
         composeRule.onNodeWithText("Asistente de instalación").performClick()
         composeRule.onNodeWithText("Bancas").performClick()
-        composeRule.onNodeWithText("Capturas").performClick()
+        composeRule.onNodeWithText("Categorías").performClick()
+        scrollToAndClick("Capturas")
         scrollToAndClick("Inteligencia artificial")
         scrollToAndClick("Exportar capturas")
         scrollToAndClick("Diagnóstico avanzado")
 
-        assertThat(opened).containsExactly("setup", "banks", "captures", "ai", "export", "diagnostics")
+        assertThat(opened).containsExactly("setup", "banks", "categories", "captures", "ai", "export", "diagnostics")
     }
 
     private fun scrollToAndClick(label: String) {

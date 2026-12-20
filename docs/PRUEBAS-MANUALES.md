@@ -289,6 +289,20 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | A12 | Cargar la key, **desinstalar la app e instalarla de nuevo** (o borrar sus datos) | Vuelve sin key (el respaldo está apagado y el Keystore no sobrevive); no se cierra ni falla | |
 | A13 | Con la key cargada, `adb shell run-as io.github.glfrancodev.gastos.debug cat files/datastore/gastos_settings.preferences_pb` (APK debug) | La key **no** aparece en texto plano; solo se ve `v1:` seguido de Base64 | |
 
+## F4 · Categorías
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32** (actualización encima de `v0.4.0` con capturas guardadas e instalación limpia) y en el **Tecno de la usuaria principal** (claridad de la pantalla inicial).
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| C1 | **Actualización desde `v0.4.0` (migración 1→2):** en un celular con `v0.4.0` y al menos 2 capturas guardadas (una de banca y una de efectivo), instalar la versión nueva encima sin desinstalar y abrir **Gastos** | La app no se cierra ni pierde datos. Al abrir, Inicio redirige automáticamente a **"Elegí tus categorías"** (aunque la app ya estaba configurada en F3) mostrando las 7 categorías sugeridas de D12 premarcadas (*Mercado/comida*, *Casa*, *Transporte*, *Salud*, *Servicios (luz, agua, internet)*, *Ropa*, *Otros*) | |
+| C2 | En **"Elegí tus categorías"**, verificar el tamaño de las filas y del botón **Listo**, intentar desmarcar **Otros**, desmarcar una categoría (por ejemplo *Ropa*) y tocar **Listo** | Las filas y el botón **Listo** son grandes y cómodos (≥ 64 dp); **Otros** figura fija con "✓ Siempre activa" y "Para gastos que no encajen en las demás" y no se puede desmarcar; al tocar **Listo** llega a Inicio | |
+| C3 | Verificar las capturas previas en **Ajustes → Capturas** después de actualizar desde `v0.4.0` | Todas las capturas anteriores (banca con miniatura y efectivo con audio) siguen intactas y sus audios se reproducen | |
+| C4 | Cerrar **Gastos** del todo (y rotar la pantalla) y volver a abrirla | Abre directo en **Inicio**; ya **no** vuelve a pedir la elección inicial de categorías | |
+| C5 | Abrir **Ajustes → Categorías** | Aparece el acceso directo; muestra las 7 categorías con *Ropa* desactivada ("6 categorías activas") y *Otros* fija ("✓ Siempre activa" y "Se usa cuando un gasto no encaja en las demás.") | |
+| C6 | En **Ajustes → Categorías**, desactivar otra categoría, volver a activar *Ropa*, intentar desactivar *Otros*, cerrar la app y volver a entrar | Los cambios persisten (ninguna categoría se borra), *Otros* no se puede desactivar y el contador de categorías activas coincide | |
+| C7 | **Instalación limpia:** borrar los datos de Gastos (o reinstalar) y abrir la app | Vuelve a redirigir a **"Elegí tus categorías"** con las 7 categorías de D12 sembradas por `onCreate` sin duplicados, todas premarcadas | |
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.

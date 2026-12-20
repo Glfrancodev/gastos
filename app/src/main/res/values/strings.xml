@@ -22,6 +22,8 @@
     <string name="settings_setup_subtitle">Paso a paso para dejar el botón, el micrófono y las bancas listos.</string>
     <string name="settings_bank_apps_title">Bancas</string>
     <string name="settings_bank_apps_subtitle">Elegí qué apps son tus bancas para sacar captura del comprobante.</string>
+    <string name="settings_categories_title">Categorías</string>
+    <string name="settings_categories_subtitle">Elegí qué categorías usa la IA para clasificar tus gastos.</string>
     <string name="settings_captures_title">Capturas</string>
     <string name="settings_captures_subtitle">Ver las capturas guardadas, escuchar el audio o borrarlas.</string>
     <string name="settings_export_title">Exportar capturas</string>
@@ -216,4 +218,23 @@
     </plurals>
     <string name="export_chooser_title">Compartir capturas</string>
     <string name="export_temp_note">El zip temporal queda en el celular hasta una hora (para que Drive o WhatsApp alcancen a subirlo) y después se borra solo.</string>
+
+    <!-- Categorías (elección inicial y Ajustes → Categorías) -->
+    <string name="categories_onboarding_title">Elegí tus categorías</string>
+    <string name="categories_onboarding_subtitle">Marcá las categorías que querés usar. Después las podés cambiar en Ajustes.</string>
+    <string name="categories_onboarding_done">Listo</string>
+    <string name="categories_onboarding_saving">Guardando…</string>
+    <string name="categories_fixed_badge">✓ Siempre activa</string>
+    <string name="categories_fixed_state_description">Siempre activa</string>
+    <string name="categories_onboarding_fixed_note">Para gastos que no encajen en las demás</string>
+    <string name="categories_onboarding_save_error">No se pudieron guardar tus categorías. Probá de nuevo.</string>
+    <string name="categories_settings_title">Categorías</string>
+    <string name="categories_settings_subtitle">La IA clasifica tus gastos solo entre las categorías activas. Si desactivás una, los gastos anteriores la conservan.</string>
+    <string name="categories_settings_fixed_note">Se usa cuando un gasto no encaja en las demás.</string>
+    <string name="categories_loading">Cargando categorías…</string>
+    <plurals name="categories_enabled_count">
+        <item quantity="one">%1$d categoría activa</item>
+        <item quantity="many">%1$d categorías activas</item>
+        <item quantity="other">%1$d categorías activas</item>
+    </plurals>
 </resources>

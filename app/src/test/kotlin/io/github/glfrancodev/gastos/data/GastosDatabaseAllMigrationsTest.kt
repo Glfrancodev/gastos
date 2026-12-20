@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +63,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
     private fun seedDatabase(db: SupportSQLiteDatabase, version: Int) {
         when (version) {
             1 -> seedV1(db)
+            2 -> seedV2(db)
             else -> error("Agregá datos ficticios de siembra para la versión $version")
         }
     }
@@ -69,6 +71,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
     private suspend fun assertMigratedData(db: GastosDatabase, fromVersion: Int) {
         when (fromVersion) {
             1 -> assertV1DataSurvived(db)
+            2 -> assertV2DataSurvived(db)
             else -> error("Agregá las expectativas de migración para la versión $fromVersion")
         }
     }
@@ -89,6 +92,28 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         db.insert("captures", SQLiteDatabase.CONFLICT_ABORT, values)
     }
 
+    private fun seedV2(db: SupportSQLiteDatabase) {
+        val captureValues = ContentValues().apply {
+            put("id", V2_CAPTURE_ID)
+            put("createdAt", V2_CREATED_AT)
+            put("audioFile", "$V2_CAPTURE_ID.m4a")
+            put("audioDurationMs", 1_800L)
+            put("status", "DONE")
+            put("attempts", 1)
+        }
+        db.insert("captures", SQLiteDatabase.CONFLICT_ABORT, captureValues)
+
+        EXPECTED_D12_CATEGORIES.forEach { category ->
+            val values = ContentValues().apply {
+                put("id", category.id)
+                put("name", category.name)
+                put("enabled", if (category.id == "ropa") 0 else 1)
+                put("sortOrder", category.sortOrder)
+            }
+            db.insert("categories", SQLiteDatabase.CONFLICT_ABORT, values)
+        }
+    }
+
     private suspend fun assertV1DataSurvived(db: GastosDatabase) {
         val capture = db.captureDao().get(V1_CAPTURE_ID)
         assertThat(capture).isNotNull()
@@ -96,11 +121,37 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         assertThat(capture?.bankAppId).isEqualTo("com.example.bank")
         assertThat(capture?.audioFile).isEqualTo("$V1_CAPTURE_ID.m4a")
         assertThat(capture?.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(db.categoryDao().observeAll().first()).isEqualTo(EXPECTED_D12_CATEGORIES)
+    }
+
+    private suspend fun assertV2DataSurvived(db: GastosDatabase) {
+        val capture = db.captureDao().get(V2_CAPTURE_ID)
+        assertThat(capture).isNotNull()
+        assertThat(capture?.createdAt).isEqualTo(V2_CREATED_AT)
+        assertThat(capture?.status).isEqualTo(CaptureStatus.DONE)
+
+        val categories = db.categoryDao().observeAll().first()
+        assertThat(categories.size).isEqualTo(EXPECTED_D12_CATEGORIES.size)
+        assertThat(categories.first { it.id == "ropa" }.enabled).isEqualTo(false)
+        assertThat(categories.first { it.id == Category.OTHER_ID }.enabled).isEqualTo(true)
     }
 
     companion object {
         private const val V1_CAPTURE_ID = "v1-seed-capture"
         private const val V1_CREATED_AT = 1_700_000_010_000L
+        private const val V2_CAPTURE_ID = "v2-seed-capture"
+        private const val V2_CREATED_AT = 1_700_000_020_000L
+
+        private val EXPECTED_D12_CATEGORIES =
+            listOf(
+                Category(id = "mercado_comida", name = "Mercado/comida", enabled = true, sortOrder = 0),
+                Category(id = "casa", name = "Casa", enabled = true, sortOrder = 1),
+                Category(id = "transporte", name = "Transporte", enabled = true, sortOrder = 2),
+                Category(id = "salud", name = "Salud", enabled = true, sortOrder = 3),
+                Category(id = "servicios", name = "Servicios (luz, agua, internet)", enabled = true, sortOrder = 4),
+                Category(id = "ropa", name = "Ropa", enabled = true, sortOrder = 5),
+                Category(id = "otros", name = "Otros", enabled = true, sortOrder = 6)
+            )
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "fromVersion={0}")

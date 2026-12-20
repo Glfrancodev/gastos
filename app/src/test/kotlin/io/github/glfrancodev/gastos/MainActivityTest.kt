@@ -1,5 +1,6 @@
 package io.github.glfrancodev.gastos
 
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -10,23 +11,85 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 
 /**
- * Smoke test: launches Home with live status and exercises navigation to all Settings shortcuts
- * (Asistente de instalación, Bancas, Capturas, Diagnóstico avanzado), including Activity
- * recreation while on the Setup Wizard.
+ * Smoke test: verifica la redirección inicial a categorías, el estado en vivo de Inicio y la
+ * navegación a todos los accesos directos de Ajustes (Asistente de instalación, Bancas,
+ * Categorías, Capturas, Inteligencia artificial, Exportar capturas, Diagnóstico avanzado),
+ * incluida la recreación de la Activity.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
+    private val composeRule = createAndroidComposeRule<MainActivity>()
+
+    /**
+     * Restablece la marca de onboarding en el DataStore único del proceso antes de lanzar
+     * [MainActivity] para que cada test empiece desde un estado determinístico.
+     */
+    private val resetOnboardingRule =
+        object : TestWatcher() {
+            override fun starting(description: Description) {
+                runBlocking {
+                    val context = ApplicationProvider.getApplicationContext<Context>()
+                    context.appContainer.setupPreferencesStore.setCategoriesOnboardingCompleted(false)
+                }
+            }
+        }
+
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val ruleChain: RuleChain = RuleChain.outerRule(resetOnboardingRule).around(composeRule)
+
+    private fun completeCategoriesOnboarding() {
+        val onboardingTitle = composeRule.activity.getString(R.string.categories_onboarding_title)
+        val doneLabel = composeRule.activity.getString(R.string.categories_onboarding_done)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(onboardingTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(doneLabel).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(homeTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun firstOpenRedirectsToCategoriesOnboardingAndDoneLeadsToHomeAcrossRecreation() {
+        val onboardingTitle = composeRule.activity.getString(R.string.categories_onboarding_title)
+        val doneLabel = composeRule.activity.getString(R.string.categories_onboarding_done)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(onboardingTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        EXPECTED_D12_CATEGORY_NAMES.forEach { categoryName ->
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(categoryName))
+            composeRule.onNodeWithText(categoryName).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText(doneLabel).performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(homeTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Al recrear la Activity no debe volver al onboarding de categorías.
+        composeRule.activityRule.scenario.recreate()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+    }
 
     @Test
     fun showsHomeScreenWithLiveStatus() {
+        completeCategoriesOnboarding()
+
         val title = composeRule.activity.getString(R.string.home_title)
         val missingTitle = composeRule.activity.getString(R.string.home_needs_setup_title)
         val primaryAction = composeRule.activity.getString(R.string.home_action_open_accessibility)
@@ -41,6 +104,8 @@ class MainActivityTest {
 
     @Test
     fun opensSetupWizardFromSettingsThenBankAppsAndReturnsStepByStep() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val setupShortcut = composeRule.activity.getString(R.string.settings_setup_title)
@@ -71,6 +136,8 @@ class MainActivityTest {
 
     @Test
     fun staysOnSetupWizardAfterActivityRecreation() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val setupShortcut = composeRule.activity.getString(R.string.settings_setup_title)
@@ -91,7 +158,32 @@ class MainActivityTest {
     }
 
     @Test
+    fun opensCategoriesFromSettingsAndComesBack() {
+        completeCategoriesOnboarding()
+
+        val openSettings = composeRule.activity.getString(R.string.home_open_settings)
+        val settingsTitle = composeRule.activity.getString(R.string.settings_title)
+        val categoriesShortcut = composeRule.activity.getString(R.string.settings_categories_title)
+        val categoriesSubtitle = composeRule.activity.getString(R.string.categories_settings_subtitle)
+        val back = composeRule.activity.getString(R.string.settings_back)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.onNodeWithContentDescription(openSettings).performClick()
+        composeRule.onNodeWithText(categoriesShortcut).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(categoriesSubtitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Mercado/comida").assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+    }
+
+    @Test
     fun opensCapturesFromSettingsAndComesBack() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val capturesTitle = composeRule.activity.getString(R.string.settings_captures_title)
@@ -101,7 +193,7 @@ class MainActivityTest {
 
         composeRule.onNodeWithContentDescription(openSettings).performClick()
         composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
-        composeRule.onNodeWithText(capturesTitle).performClick()
+        composeRule.onNodeWithText(capturesTitle).performScrollTo().performClick()
         composeRule.onNodeWithText(capturesTitle).assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithText(emptyCaptures).fetchSemanticsNodes().isNotEmpty()
@@ -115,6 +207,8 @@ class MainActivityTest {
 
     @Test
     fun opensExportFromSettingsAndComesBack() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val exportTitle = composeRule.activity.getString(R.string.settings_export_title)
@@ -122,7 +216,7 @@ class MainActivityTest {
         val back = composeRule.activity.getString(R.string.settings_back)
 
         composeRule.onNodeWithContentDescription(openSettings).performClick()
-        composeRule.onNodeWithText(exportTitle).performClick()
+        composeRule.onNodeWithText(exportTitle).performScrollTo().performClick()
         composeRule.onNodeWithText(warning).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
@@ -130,6 +224,8 @@ class MainActivityTest {
 
     @Test
     fun opensAdvancedDiagnosticsFromSettingsAndComesBack() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val open = composeRule.activity.getString(R.string.settings_diagnostics_title)
         val title = composeRule.activity.getString(R.string.diagnostics_title)
@@ -149,6 +245,8 @@ class MainActivityTest {
      */
     @Test
     fun opensSettingsAndBankAppsAndComesBack() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val bankAppsTitle = composeRule.activity.getString(R.string.settings_bank_apps_title)
@@ -168,6 +266,8 @@ class MainActivityTest {
 
     @Test
     fun opensArtificialIntelligenceFromSettingsAndComesBack() {
+        completeCategoriesOnboarding()
+
         val openSettings = composeRule.activity.getString(R.string.home_open_settings)
         val settingsTitle = composeRule.activity.getString(R.string.settings_title)
         val aiShortcut = composeRule.activity.getString(R.string.settings_ai_title)
@@ -179,5 +279,18 @@ class MainActivityTest {
         composeRule.onNodeWithText(keyTitle).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+    }
+
+    companion object {
+        private val EXPECTED_D12_CATEGORY_NAMES =
+            listOf(
+                "Mercado/comida",
+                "Casa",
+                "Transporte",
+                "Salud",
+                "Servicios (luz, agua, internet)",
+                "Ropa",
+                "Otros"
+            )
     }
 }
