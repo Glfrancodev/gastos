@@ -214,6 +214,8 @@ class ExtractionRulesTest {
         val early = Capture(id = "early", createdAt = 1_000L)
 
         assertThat(ExtractionRules.occurredAt(early, "1969-12-30")).isEqualTo(1_000L)
+        assertThat(ExtractionRules.occurredAt(cashCapture, "+999999999-01-01")).isEqualTo(createdAt)
+        assertThat(ExtractionRules.occurredAt(cashCapture, "-999999999-01-01")).isEqualTo(createdAt)
     }
 
     @Test

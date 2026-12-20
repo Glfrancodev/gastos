@@ -52,6 +52,10 @@ class BolivianAmountTest {
         assertThat(cents("1\u00A0250,00")).isEqualTo(125_000L)
         assertThat(cents("1\u202F250")).isEqualTo(125_000L)
         assertThat(cents("1'250,00")).isEqualTo(125_000L)
+        assertThat(cents("Bs\u00A025")).isEqualTo(2_500L)
+        assertThat(cents("Bs.\u00A01.250,00")).isEqualTo(125_000L)
+        assertThat(cents("25\u00A0Bs")).isEqualTo(2_500L)
+        assertThat(cents("25.- Bs")).isEqualTo(2_500L)
     }
 
     @Test
@@ -87,6 +91,9 @@ class BolivianAmountTest {
             "Bs 10 Bs 20",
             "1'25",
             "25\u00A0,50",
+            // El espacio duro y el apóstrofo siguen las reglas de grupos de 3 dígitos.
+            "1000\u00A0000",
+            "1000'000",
             // Guion de débito sin punto ni coma, dólares y marcas de moneda repetidas.
             "25-",
             "25,50-",
@@ -144,8 +151,37 @@ class BolivianAmountTest {
 
     @Test
     fun findsAmountsWrittenWithHardSpacesOrADash() {
-        assertThat(BolivianAmount.findAllCents("Monto: Bs 1\u00A0250,00")).containsOnly(125_000L)
-        assertThat(BolivianAmount.findAllCents("Total: Bs 25.- gracias")).containsOnly(2_500L)
+        listOf(
+            "Monto: Bs 1\u00A0250,00" to 125_000L,
+            "Monto: Bs\u00A01.250,00" to 125_000L,
+            "Monto: Bs\u00A025" to 2_500L,
+            "Monto:\u00A0150,00" to 15_000L,
+            "25\u00A0Bs" to 2_500L,
+            "Total: Bs 25.- gracias" to 2_500L,
+            "Total: 25.-" to 2_500L,
+            "Total: 25,-" to 2_500L,
+            "Total: 1.250,-" to 125_000L,
+            "Total: 25.- Bs" to 2_500L
+        ).forEach { (text, expected) ->
+            assertThat(BolivianAmount.findAllCents(text), name = text).containsOnly(expected)
+        }
         assertThat(BolivianAmount.findAllCents("Subsidio 40")).isEmpty()
+        assertThat(BolivianAmount.findAllCents("Saldo 25-")).isEmpty()
+    }
+
+    @Test
+    fun findsWholeAmountsNextToTheCurrencyEvenWithSpacesOrPunctuation() {
+        listOf("Bs   25", "25   Bs", "Bs: 25", "Monto (Bs): 25", "Monto (Bs) 25").forEach {
+            assertThat(BolivianAmount.findAllCents(it), name = it).containsOnly(2_500L)
+        }
+        assertThat(BolivianAmount.findAllCents("Bs.: 1.250")).containsOnly(125_000L)
+    }
+
+    @Test
+    fun foreignCurrencyNeverVerifiesAnAmount() {
+        listOf("Pagaste $50.00", "Pagaste 50.00$", "Equivale a \$us 50.00", "USD 50.00", "US$ 50").forEach {
+            assertThat(BolivianAmount.findAllCents(it), name = it).isEmpty()
+        }
+        assertThat(BolivianAmount.findAllCents("Bs 345,00 (USD 50.00)")).containsOnly(34_500L)
     }
 }

@@ -8,7 +8,8 @@ package io.github.glfrancodev.gastos.processing.extraction
  * - `1.250,00`, `1.250`, `25,50`, `25,5` (coma decimal, punto de miles);
  * - `1,250.00`, `1,250`, `25.50`, `25.5` (punto decimal, coma de miles);
  * - `1250`, `Bs 25`, `Bs. 25,50`, `25 Bs`, `BOB 25.00`, `25.-`, `25,-`;
- * - espacio duro (NBSP), espacio fino o apóstrofo como separador de miles (`1 250,00`, `1'250`).
+ * - espacio duro (NBSP), espacio fino o apóstrofo como separador de miles (`1 250,00`, `1'250`), con
+ *   las mismas reglas de grupos de 3 dígitos que el punto y la coma.
  *
  * Reglas para decidir qué separador es el decimal:
  * - Si aparecen los dos, el último es el decimal (`1.250,00` y `1,250.00`).
@@ -32,37 +33,48 @@ object BolivianAmount {
     /** Más de 7 dígitos enteros ya supera el tope; cortar antes evita desbordes al convertir. */
     private const val MAX_INTEGER_DIGITS = 7
 
-    /** Marca interna que reemplaza la moneda en el texto de un comprobante. */
+    /** Marcas internas que reemplazan la moneda local y la extranjera en el texto de un comprobante. */
     private const val CURRENCY_MARK = '¤'
-    private const val MONEY_CONTEXT_CHARS = 4
+    private const val FOREIGN_MARK = '†'
 
-    private val LEADING_CURRENCY = Regex("""(?i)^(?:bob|bs)\.?\s*""")
-    private val TRAILING_CURRENCY = Regex("""(?i)\s*(?:bob|bs)\.?$""")
+    /** Separador de miles interno para el espacio duro, el espacio fino y el apóstrofo. */
+    private const val GROUP_MARK = '_'
+
+    /** Lo que puede haber entre la moneda y el número: `Bs: 25`, `Monto (Bs) 25`. */
+    private const val SKIPPABLE_AROUND_CURRENCY = ":()"
+
+    private val LEADING_CURRENCY = Regex("""(?i)^(?:bob|bs)\.?""")
+    private val TRAILING_CURRENCY = Regex("""(?i)(?:bob|bs)\.?$""")
     private val TRAILING_DASH = Regex("""[.,]-+$""")
-    private val GROUP_SPACE = Regex("""(?<=\d)[\u00A0\u202F'](?=\d{3}(?!\d))""")
-    private val AMOUNT_SHAPE = Regex("""^\d[\d.,]*$""")
+    private val SPECIAL_GROUP_SEPARATOR = Regex("""(?<=\d)[\u00A0\u202F'](?=\d)""")
+    private val AMOUNT_SHAPE = Regex("""^\d[\d.,_]*$""")
     private val TEXT_CURRENCY = Regex("""(?i)(?<!\p{L})(?:bob|bs)\.?(?!\p{L})""")
-    private val CENTS_SUFFIX = Regex("""[.,]\d{2}$""")
+    private val TEXT_FOREIGN_CURRENCY =
+        Regex("""(?i)\$\s?us(?!\p{L})|(?<!\p{L})us\$|(?<!\p{L})usd(?!\p{L})|\$""")
+    private val MONEY_SUFFIX = Regex("""[.,](?:\d{2}|-+)$""")
 
     /**
-     * Un número de un comprobante, sin pegarse a letras, barras, dos puntos, guiones, asteriscos,
-     * `#` ni `%`: deja afuera fechas (`12/12/2026`), horas (`14:30`), `4G`, `85%`, cuentas
-     * enmascaradas (`****4521`) y referencias (`QR-9801`).
+     * Un número de un comprobante (con `.-` o `,-` opcional al final), sin pegarse a letras, barras,
+     * dos puntos, guiones, asteriscos, `#` ni `%`: deja afuera fechas (`12/12/2026`), horas (`14:30`),
+     * `4G`, `85%`, cuentas enmascaradas (`****4521`) y referencias (`QR-9801`).
      */
     private val NUMBER_TOKEN =
         Regex(
-            """(?<![\p{L}\d/:*•#\-.,'\u00A0\u202F])\d(?:[\d.,'\u00A0\u202F]*\d)?""" +
+            """(?<![\p{L}\d/:*•#\-.,']|\d[\u00A0\u202F])\d(?:[\d.,'\u00A0\u202F]*\d)?(?:[.,]-+)?""" +
                 """(?![\p{L}\d/:%*•\-]|[.,'\u00A0\u202F]\d)"""
         )
 
     /** Centavos del monto escrito en [raw], o `null` si no es un monto válido y sin ambigüedad. */
     fun parseCents(raw: String?): Long? {
+        // trim() de Kotlin también saca el espacio duro y el fino, que `\s` de los regex no ve.
         val cleaned =
             raw?.trim()
                 ?.replace(LEADING_CURRENCY, "")
+                ?.trimStart()
                 ?.replace(TRAILING_CURRENCY, "")
+                ?.trimEnd()
                 ?.replace(TRAILING_DASH, "")
-                ?.replace(GROUP_SPACE, "")
+                ?.replace(SPECIAL_GROUP_SEPARATOR, GROUP_MARK.toString())
                 ?.takeIf { AMOUNT_SHAPE.matches(it) }
                 ?: return null
         val (integerPart, decimalPart) = split(cleaned) ?: return null
@@ -72,12 +84,15 @@ object BolivianAmount {
     /**
      * Montos que figuran en [text] (un comprobante). Sirve para comprobar que el monto que la IA dice
      * haber leído del comprobante figura de verdad en él, así que es estricto: solo cuenta un número
-     * con 2 decimales (`25,50`) o pegado a la moneda (`Bs 25`, `25 Bs`). Así un número de operación,
-     * una fecha o una hora no "verifican" un monto inventado.
+     * con 2 decimales o `.-` (`25,50`, `25.-`) o junto a la moneda (`Bs 25`, `25 Bs`, `Bs: 25`). Así un
+     * número de operación, una fecha o una hora no "verifican" un monto inventado. Un número junto a
+     * `$`, `$us`, `US$` o `USD` nunca cuenta: es otra moneda.
      */
     fun findAllCents(text: String?): Set<Long> {
         if (text.isNullOrBlank()) return emptySet()
-        val normalized = text.replace(TEXT_CURRENCY, " $CURRENCY_MARK ")
+        val normalized =
+            text.replace(TEXT_FOREIGN_CURRENCY, " $FOREIGN_MARK ")
+                .replace(TEXT_CURRENCY, " $CURRENCY_MARK ")
         return NUMBER_TOKEN.findAll(normalized)
             .filter { looksLikeMoney(normalized, it) }
             .mapNotNull { parseCents(it.value) }
@@ -85,13 +100,24 @@ object BolivianAmount {
     }
 
     private fun looksLikeMoney(text: String, token: MatchResult): Boolean {
-        val start = token.range.first
-        val end = token.range.last + 1
-        val before = text.substring(maxOf(0, start - MONEY_CONTEXT_CHARS), start).trimEnd()
-        val after = text.substring(end, minOf(text.length, end + MONEY_CONTEXT_CHARS)).trimStart()
-        return CENTS_SUFFIX.containsMatchIn(token.value) ||
-            before.endsWith(CURRENCY_MARK) ||
-            after.startsWith(CURRENCY_MARK)
+        val before = neighbor(text, token.range.first - 1, step = -1)
+        val after = neighbor(text, token.range.last + 1, step = 1)
+        // La moneda de adelante manda: en "Bs 345,00 (USD 50.00)" el 345,00 es en bolivianos.
+        return when {
+            before == CURRENCY_MARK -> true
+            before == FOREIGN_MARK || after == FOREIGN_MARK -> false
+            after == CURRENCY_MARK -> true
+            else -> MONEY_SUFFIX.containsMatchIn(token.value)
+        }
+    }
+
+    /** Primer carácter desde [from] en la dirección [step] saltando espacios, `:` y paréntesis. */
+    private fun neighbor(text: String, from: Int, step: Int): Char? {
+        var index = from
+        while (index in text.indices && (text[index].isWhitespace() || text[index] in SKIPPABLE_AROUND_CURRENCY)) {
+            index += step
+        }
+        return text.getOrNull(index)
     }
 
     /** Separa en parte entera (solo dígitos) y decimal (0 a 2 dígitos), o `null` si es ambiguo. */
@@ -134,7 +160,7 @@ object BolivianAmount {
     private fun ungroup(value: String): String? {
         if (value.isEmpty()) return null
         if (value.all(Char::isDigit)) return value
-        val groups = value.split('.', ',')
+        val groups = value.split('.', ',', GROUP_MARK)
         val wellFormed =
             groups.first().length in 1..THOUSANDS_GROUP &&
                 groups.first().all(Char::isDigit) &&

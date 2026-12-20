@@ -129,9 +129,10 @@ object ExtractionRules {
             } ?: return capture.createdAt
         val captureDate = createdLocal.toLocalDate()
         val inWindow = !date.isAfter(captureDate) && !date.isBefore(captureDate.minusDays(MAX_DAYS_BACK))
-        val moved = createdLocal.with(date).toInstant().toEpochMilli()
+        if (!inWindow || date == captureDate) return capture.createdAt
         // Con un reloj mal puesto cerca de 1970 la resta daría una fecha negativa, que la base rechaza.
-        return if (inWindow && date != captureDate && moved >= 0) moved else capture.createdAt
+        val moved = createdLocal.with(date).toInstant().toEpochMilli()
+        return if (moved >= 0) moved else capture.createdAt
     }
 
     /** Confianza en `0..1`; `NaN`, ausente o no numérica cuenta como 0. */
