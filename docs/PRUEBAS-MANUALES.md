@@ -338,6 +338,72 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | P6 | Mientras se procesa una captura, matar el proceso (`adb shell am kill io.github.glfrancodev.gastos`) o reiniciar el celular. No usar "Forzar detención": deja la app detenida y Android no corre sus trabajos hasta abrirla | La captura se retoma sola en la próxima corrida y termina | |
 | P7 | En el Tecno (HiOS), con ahorro de batería en su valor normal, dejar capturas pendientes y no abrir la app por un día | El respaldo diario las procesa; si no, anotar el resultado para el ADR 0005 | |
 
+## F4 · Arnés de evaluación de IA
+
+> Corre **solo a mano en la JVM**, fuera de `testDebugUnitTest` y del CI. Reusa el código de producción (`ExtractionPrompt`, `ExtractionRules`, `TranscriptionRequest.withLanguageHint` y `HttpOpenAiClient`) sobre tus capturas reales en `samples/` (ignorado por git) y genera un reporte **solo con números** para elegir el modelo del ADR 0006.
+
+### 1. Preparar `samples/` (fuera de git)
+
+1. Exportá tus capturas desde **Ajustes → Exportar capturas** (después de `feat/f4-ocr`, así los comprobantes sin `screenText` ya traen `ocrText` calculado en el celular; ML Kit no corre en la JVM).
+2. Armá una carpeta `samples/<captureId>/` por muestra en la raíz del repo (ver sección 7 del plan):
+   - `capture.json`: la entrada correspondiente de `captures.json` (`formatVersion = 1`, con `screenText`, `ocrText` —`null` si no corrió, `""` si corrió sin texto—, `transcriptText` y `ocrError` opcional).
+   - El archivo de audio (`<audioFile>` o `audio/<audioFile>`) y, si corresponde, la imagen (`<screenshotFile>`, que nunca se envía a OpenAI).
+   - `expected.json` etiquetado a mano:
+     ```json
+     {
+       "items": [
+         { "amountCents": 2500, "category": "Mercado/comida", "payee": "Opcional" }
+       ]
+     }
+     ```
+     - `amountCents` es un entero positivo en centavos de boliviano (Bs 25,00 → `2500`). Si una captura legítimamente no tiene gastos, usá `"items": []`.
+     - `category` acepta el nombre de la categoría (por ejemplo `"Mercado/comida"`, `"Servicios (luz, agua, internet)"`, `"Otros"`) o su `id` (`"mercado_comida"`, `"servicios"`, `"otros"`).
+     - Por defecto usa las 7 categorías iniciales de D12 (`DefaultCategories.ALL`); si necesitás otra lista, podés poner `samples/categories.json` (arreglo de `{id, name, enabled?, sortOrder?}`) o un campo `categories` dentro de `capture.json`.
+   - Las carpetas que tengan `capture.json` pero todavía no tengan `expected.json` se omiten y se informan como "sin etiquetar".
+
+### 2. Correr el arnés
+
+Exportá `OPENAI_API_KEY` en el entorno (solo de un proyecto con límite de gasto; el arnés la lee únicamente del entorno y jamás la imprime ni la guarda) y ejecutá la tarea Gradle `:app:evaluateExtraction`:
+
+```bash
+source ~/sdks/env.sh
+export OPENAI_API_KEY="sk-..."
+
+# Corrida chica de prueba (5 muestras, barata)
+./gradlew evaluateExtraction -Peval.limit=5
+
+# Comparar candidatos del plan (por defecto: gpt-6-luna y gpt-5-mini)
+./gradlew evaluateExtraction -Peval.models=gpt-6-luna,gpt-5-mini -Peval.effort=low
+
+# Reutilizar transcriptText del export (no pagar transcripción de nuevo)
+./gradlew evaluateExtraction -Peval.reuseTranscript=true
+```
+
+### 3. Opciones disponibles
+
+Todas las opciones salvo `OPENAI_API_KEY` se pueden pasar como propiedad Gradle (`-Peval.*`, con prioridad) o variable de entorno (`EVAL_*`):
+
+| Propiedad Gradle | Variable de entorno | Por defecto | Qué controla |
+|---|---|---|---|
+| *(no existe)* | `OPENAI_API_KEY` | *(obligatoria)* | API key de OpenAI; solo por variable de entorno |
+| `-Peval.models` | `EVAL_MODELS` | `gpt-6-luna,gpt-5-mini` | Lista separada por comas de modelos de extracción a comparar (p. ej. `gpt-5-nano,gpt-6-luna,gpt-5-mini`) |
+| `-Peval.effort` | `EVAL_REASONING_EFFORT` | `low` | `reasoning.effort` (`none`, `low`, `medium`, `high`, o `unset` para omitir el campo) |
+| `-Peval.transcriptionModel` | `EVAL_TRANSCRIPTION_MODEL` | `gpt-transcribe` | Modelo para `/v1/audio/transcriptions` (usa `languages[]` en `gpt-transcribe` y `language` en modelos anteriores) |
+| `-Peval.samplesDir` | `EVAL_SAMPLES_DIR` | `samples` | Carpeta de muestras (relativa a la raíz del repo o absoluta) |
+| `-Peval.limit` | `EVAL_LIMIT` | *(sin tope)* | Cantidad máxima de muestras etiquetadas (ordenadas por `captureId`) para pruebas baratas |
+| `-Peval.reuseTranscript` | `EVAL_REUSE_TRANSCRIPT` | `false` | `true` reutiliza `transcriptText` de `capture.json` si no es `null` |
+| `-Peval.outputDir` | `EVAL_OUTPUT_DIR` | `app/build/reports/evaluation` | Carpeta donde se guardan `report-AAAAMMDD-HHMMSS.md` y `latest.md` (dentro de `build/`, ignorada por git) |
+| `-Peval.prices` | `EVAL_PRICES` | Tabla interna | Overrides de precios separados por coma: `<modelo>:<inUsd>:<outUsd>` (por millón de tokens) o `transcribe:<modelo>:<usdPorMin>` |
+
+### 4. Cómo leer el reporte (para ADR 0006)
+
+- Los errores pasajeros (límite de velocidad, servidor, timeout, red) se reintentan dos veces (a los 2 y 10 segundos) para que un corte no cuente como desacierto del modelo. Si igual fallan, el código aparece en el reporte: si son muchos, conviene volver a correrlo antes de usar los números para el ADR 0006. Si falla la transcripción de un audio y el export trae `transcriptText`, se usa ese.
+- El reporte sale por consola y se guarda en `app/build/reports/evaluation/latest.md` (y una copia con fecha y hora). Solo contiene **números, porcentajes, códigos de error y `captureId`**: nunca imprime textos de comprobantes, transcripciones, destinatarios ni montos.
+- **Emparejamiento:** cuando una muestra tiene varios ítems, cada ítem esperado se empareja 1 a 1 con a lo sumo un ítem extraído maximizando primero los montos exactos y, a igual cantidad de montos, las categorías exactas. Los ítems esperados faltantes cuentan como desacierto.
+- **Metas de la sección 7:** monto QR con texto ≥ 95 %, monto en audios de efectivo ≥ 90 %, categoría exacta ≥ 80 %.
+- La transcripción corre una sola vez por muestra en cada ejecución y se comparte entre todos los modelos comparados. Si una muestra tiene imagen sin `screenText` ni `ocrText`, se cuenta en "imágenes sin texto".
+- Con los números de `latest.md` se escribe el **ADR 0006** (`docs/f4-adr-modelo`).
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.
