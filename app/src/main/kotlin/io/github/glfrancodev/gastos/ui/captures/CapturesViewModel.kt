@@ -1,5 +1,6 @@
 package io.github.glfrancodev.gastos.ui.captures
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import io.github.glfrancodev.gastos.data.ExpenseRepository
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.InvalidCaptureTransitionException
+import io.github.glfrancodev.gastos.processing.CaptureProcessor
 import io.github.glfrancodev.gastos.processing.ProcessingTrigger
 import io.github.glfrancodev.gastos.processing.ReprocessResult
 import io.github.glfrancodev.gastos.settings.AppLabelResolver
@@ -258,9 +260,11 @@ class CapturesViewModel(
     /**
      * Reprocesa manualmente una captura confirmada por la usuaria (sobrescribiendo los gastos no
      * editados y conservando los corregidos). Corre en el scope de proceso para no cortarse si se
-     * sale de la pantalla.
+     * sale de la pantalla. Si no se puede ahora, la usuaria tiene que volver a pedirlo: el worker
+     * cierra la captura sin pisar sus correcciones.
      */
     fun onConfirmReprocessWithOverwrite(captureId: String) {
+        if (captureId in reprocessState.value.reprocessingIds) return
         reprocessState.update {
             it.copy(
                 pendingOverwriteId = null,
@@ -272,6 +276,15 @@ class CapturesViewModel(
             val result =
                 try {
                     processingActions.reprocessWithOverwrite(captureId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception
+                ) {
+                    // Corre en el scope de la app: un error inesperado (por ejemplo, SQLite sin espacio)
+                    // no puede cerrar la app. Solo se registra el tipo, sin datos personales.
+                    Log.w(TAG, "Manual reprocess failed: ${e.javaClass.simpleName}")
+                    ReprocessResult.Failed(CaptureProcessor.INTERNAL_ERROR)
                 } finally {
                     reprocessState.update { it.copy(reprocessingIds = it.reprocessingIds - captureId) }
                 }
@@ -308,7 +321,10 @@ class CapturesViewModel(
             } catch (_: NoSuchElementException) {
                 false
             } catch (_: InvalidCaptureTransitionException) {
-                false
+                // Doble toque: la primera ya la puso en cola.
+                captureRepository.get(captureId)?.status.let {
+                    it == CaptureStatus.PENDING || it == CaptureStatus.PROCESSING
+                }
             }
         if (requeued) {
             processingActions.requestProcessing()
@@ -371,6 +387,7 @@ class CapturesViewModel(
     }
 
     companion object {
+        private const val TAG = "CapturesViewModel"
         private const val STOP_TIMEOUT_MS = 5_000L
 
         fun factory(

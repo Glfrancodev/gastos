@@ -43,6 +43,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -577,7 +578,10 @@ class CaptureProcessorTest {
         withContext(Dispatchers.IO) { withTimeout(5_000) { batchStarted.await() } }
 
         val reprocessDeferred = async(Dispatchers.IO) { sharedProcessor.reprocessNow("c1") }
-        // Mientras processPending tiene el candado, c2 sigue en PROCESSING y no fue devuelta a PENDING.
+        // Se le da tiempo a reprocessNow para llegar al candado: sin él, ya habría reencolado c1 y
+        // devuelto c2 a PENDING.
+        withContext(Dispatchers.IO) { delay(300) }
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
         assertThat(status("c2").status).isEqualTo(CaptureStatus.PROCESSING)
         releaseBatch.complete(Unit)
 

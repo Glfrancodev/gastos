@@ -157,7 +157,8 @@ private fun ExpensesListScaffold(
 ) {
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var viewingScreenshotFile by rememberSaveable { mutableStateOf<String?>(null) }
-    var viewingTranscript by rememberSaveable { mutableStateOf<String?>(null) }
+    // Se guarda el id y no el texto: la transcripción tiene datos personales y no va al estado guardado.
+    var viewingTranscriptOf by rememberSaveable { mutableStateOf<String?>(null) }
 
     pendingDeleteId?.let { idToDelete ->
         DeleteExpenseDialog(
@@ -171,8 +172,10 @@ private fun ExpensesListScaffold(
     viewingScreenshotFile?.let { fileName ->
         CaptureImageDialog(fileName, loadReceiptImage, onDismiss = { viewingScreenshotFile = null })
     }
-    viewingTranscript?.let { transcript ->
-        TranscriptDialog(transcriptText = transcript, onDismiss = { viewingTranscript = null })
+    viewingTranscriptOf?.let { expenseId ->
+        state.items.firstOrNull { it.id == expenseId }?.transcriptText?.let { transcript ->
+            TranscriptDialog(transcriptText = transcript, onDismiss = { viewingTranscriptOf = null })
+        }
     }
 
     Scaffold(
@@ -196,7 +199,7 @@ private fun ExpensesListScaffold(
                 state = state,
                 onTogglePlayAudio = onTogglePlayAudio,
                 onViewCapture = { viewingScreenshotFile = it },
-                onViewTranscript = { viewingTranscript = it },
+                onViewTranscript = { viewingTranscriptOf = it },
                 onStartEdit = onStartEdit,
                 onRequestDelete = { pendingDeleteId = it }
             )
@@ -209,7 +212,7 @@ private fun ExpensesBody(
     state: ExpensesUiState,
     onTogglePlayAudio: (expenseId: String) -> Unit,
     onViewCapture: (fileName: String) -> Unit,
-    onViewTranscript: (transcriptText: String) -> Unit,
+    onViewTranscript: (expenseId: String) -> Unit,
     onStartEdit: (expenseId: String) -> Unit,
     onRequestDelete: (expenseId: String) -> Unit,
     modifier: Modifier = Modifier
@@ -259,7 +262,7 @@ private fun ExpensesBody(
                         item = item,
                         onTogglePlayAudio = { onTogglePlayAudio(item.id) },
                         onViewCapture = { item.screenshotFile?.let(onViewCapture) },
-                        onViewTranscript = { item.transcriptText?.let(onViewTranscript) },
+                        onViewTranscript = { onViewTranscript(item.id) },
                         onEdit = { onStartEdit(item.id) },
                         onDelete = { onRequestDelete(item.id) }
                     )

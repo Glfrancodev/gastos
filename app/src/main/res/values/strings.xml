@@ -103,7 +103,7 @@
     <string name="captures_notice_queued">Se puso en cola para procesar.</string>
     <string name="captures_notice_reprocess_done">Captura reprocesada.</string>
     <string name="captures_notice_reprocess_blocked">No se pudo reprocesar: %1$s</string>
-    <string name="captures_notice_reprocess_will_retry">No se pudo reprocesar ahora (%1$s). Quedó pendiente para reintentar.</string>
+    <string name="captures_notice_reprocess_will_retry">No se pudo reprocesar ahora (%1$s). Probá de nuevo más tarde.</string>
     <string name="captures_notice_reprocess_failed">No se pudo reprocesar: %1$s</string>
     <string name="captures_notice_reprocess_unavailable">La captura ya no está disponible para reprocesar.</string>
     <string name="captures_error_missing_api_key">Falta cargar la API key en Ajustes → Inteligencia artificial.</string>

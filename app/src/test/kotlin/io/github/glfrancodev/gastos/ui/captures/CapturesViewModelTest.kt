@@ -132,6 +132,7 @@ class CapturesViewModelTest {
     private var processingRequests = 0
     private val reprocessCalls = mutableListOf<String>()
     private var nextReprocessResult: ReprocessResult = ReprocessResult.Completed
+    private var reprocessFailure: Exception? = null
 
     @Before
     fun setUp() {
@@ -146,6 +147,7 @@ class CapturesViewModelTest {
         processingRequests = 0
         reprocessCalls.clear()
         nextReprocessResult = ReprocessResult.Completed
+        reprocessFailure = null
     }
 
     @After
@@ -171,6 +173,7 @@ class CapturesViewModelTest {
                 processingTrigger = { processingRequests += 1 },
                 reprocessNow = { id ->
                     reprocessCalls += id
+                    reprocessFailure?.let { throw it }
                     nextReprocessResult
                 },
                 reprocessScope = reprocessScope
@@ -468,6 +471,13 @@ class CapturesViewModelTest {
         assertThat(viewModel.uiState.first { it.notice is CapturesNotice.ReprocessWillRetry }.notice)
             .isEqualTo(CapturesNotice.ReprocessWillRetry("network"))
         assertThat(processingRequests).isEqualTo(1)
+
+        // Un error inesperado (por ejemplo, SQLite sin espacio) no cierra la app: queda como fallido.
+        reprocessFailure = android.database.sqlite.SQLiteFullException("disk full")
+        viewModel.onConfirmReprocessWithOverwrite("c1")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.first { it.notice is CapturesNotice.ReprocessFailed }.notice)
+            .isEqualTo(CapturesNotice.ReprocessFailed(CaptureProcessor.INTERNAL_ERROR))
 
         collector.cancel()
     }

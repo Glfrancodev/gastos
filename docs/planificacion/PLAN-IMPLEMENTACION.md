@@ -248,7 +248,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 - Definitivos de la captura (negativa del modelo, respuesta incompleta, imagen o audio ilegibles sin otra fuente): `FAILED`.
 - Si WorkManager corta el trabajo, la captura en curso vuelve a `PENDING` devolviendo el intento; lo que ya se pagó (la transcripción, el resultado de la extracción) se guarda igual.
 - Una captura con gastos corregidos por la usuaria se cierra sin llamar a OpenAI.
-- "Reintentar" a mano (`requeue`) pone los intentos en cero.
+- "Reintentar" a mano (`requeue`) pone los intentos en cero y borra el último error. Si un "Reprocesar" confirmado (con gastos corregidos) no se puede hacer en el momento, la usuaria lo vuelve a pedir: el worker cierra la captura sin pisar sus correcciones.
 
 **Recuperación.** Al empezar, toda captura en `PROCESSING` vuelve a `PENDING`: la corrida tiene un candado y la app un solo proceso, así que una captura en `PROCESSING` solo puede haber quedado de un proceso muerto (HiOS lo mató a mitad de una llamada o se reinició el celular). `CaptureRepository.recoverStuckProcessing` conserva la ventana de 10 minutos para otros usos.
 
