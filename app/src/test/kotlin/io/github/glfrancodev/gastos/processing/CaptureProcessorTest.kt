@@ -503,6 +503,116 @@ class CaptureProcessorTest {
         assertThat(openAi.extractionCalls).isEmpty()
     }
 
+    @Test
+    fun reprocessNowOverwritesUneditedExpensesWhilePreservingEditedOnes() = runBlocking {
+        cashCapture("c1")
+        openAi.enqueueTranscription("pan diez y leche quince")
+        openAi.enqueueExtraction(items(item(spoken = "10"), item(spoken = "15")))
+        processor().processPending()
+        val initial = expenses.getByCapture("c1")
+        val edited = initial.first { it.amountCents == 1_000L }
+        expenses.edit(
+            edited.id,
+            ExpenseEdit(1_200L, "casa", payee = "Panadería", occurredAt = edited.occurredAt, description = "pan")
+        )
+        openAi.enqueueExtraction(items(item(spoken = "18", category = "mercado_comida")))
+
+        val result = processor().reprocessNow("c1")
+
+        assertThat(result).isEqualTo(ReprocessResult.Completed)
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
+        // Reutiliza la transcripción ya pagada y solo vuelve a extraer.
+        assertThat(openAi.transcriptionCalls.size).isEqualTo(1)
+        assertThat(openAi.extractionCalls.size).isEqualTo(2)
+        val after = expenses.getByCapture("c1")
+        assertThat(after.map { it.amountCents }).containsExactlyInAnyOrder(1_200L, 1_800L)
+        assertThat(after.first { it.id == edited.id }.editedByUser).isEqualTo(true)
+        assertThat(ocrEngine.releaseCount).isEqualTo(2)
+    }
+
+    @Test
+    fun reprocessNowStopsWithoutTouchingCaptureWhenBlockedByMissingKeyOrCategories() = runBlocking {
+        bankCapture("c1")
+        openAi.enqueueExtraction(items(item(receipt = "25,50")))
+        processor().processPending()
+
+        settings.hasKey = false
+        assertThat(processor().reprocessNow("c1")).isEqualTo(ReprocessResult.Blocked(CaptureProcessor.MISSING_API_KEY))
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
+        assertThat(expenses.getByCapture("c1").map { it.amountCents }).containsExactly(2_550L)
+
+        settings.hasKey = true
+        settings.categoriesChosen = false
+        assertThat(processor().reprocessNow("c1"))
+            .isEqualTo(ReprocessResult.Blocked(CaptureProcessor.CATEGORIES_NOT_CHOSEN))
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
+    }
+
+    @Test
+    fun reprocessNowSharesMutexWithConcurrentProcessPending() = runBlocking {
+        bankCapture("c1")
+        bankCapture("c2")
+        openAi.enqueueExtraction(items(item(receipt = "25,50")))
+        processor().processPending()
+        // Dejamos c2 pendiente de nuevo y bloqueamos su extracción mientras corre processPending.
+        captures.requeue("c2")
+        val batchStarted = CompletableDeferred<Unit>()
+        val releaseBatch = CompletableDeferred<Unit>()
+        val coordinatingClient =
+            object : OpenAiClient {
+                override suspend fun transcribe(request: TranscriptionRequest): TranscriptionResult =
+                    openAi.transcribe(request)
+
+                override suspend fun extract(request: ExtractionRequest): ExtractionResult {
+                    if (!batchStarted.isCompleted) {
+                        batchStarted.complete(Unit)
+                        releaseBatch.await()
+                    }
+                    return ExtractionResult(items(item(receipt = "25,50")))
+                }
+            }
+        val sharedProcessor = processor(coordinatingClient)
+
+        val batchDeferred = async(Dispatchers.IO) { sharedProcessor.processPending() }
+        withContext(Dispatchers.IO) { withTimeout(5_000) { batchStarted.await() } }
+
+        val reprocessDeferred = async(Dispatchers.IO) { sharedProcessor.reprocessNow("c1") }
+        // Mientras processPending tiene el candado, c2 sigue en PROCESSING y no fue devuelta a PENDING.
+        assertThat(status("c2").status).isEqualTo(CaptureStatus.PROCESSING)
+        releaseBatch.complete(Unit)
+
+        assertThat(batchDeferred.await()).isEqualTo(BatchResult.Ran(1, 0, retry = false, settling = false))
+        assertThat(reprocessDeferred.await()).isEqualTo(ReprocessResult.Completed)
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
+        assertThat(status("c2").status).isEqualTo(CaptureStatus.DONE)
+    }
+
+    @Test
+    fun reprocessNowHandlesBlockedTransientDefinitiveAndMissingErrors() = runBlocking {
+        bankCapture("c1")
+        openAi.enqueueExtraction(items(item(receipt = "25,50")))
+        processor().processPending()
+
+        openAi.enqueueExtractionFailure(OpenAiException.Unauthorized(401))
+        assertThat(processor().reprocessNow("c1")).isEqualTo(ReprocessResult.Blocked("unauthorized"))
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(status("c1").attempts).isEqualTo(0)
+
+        openAi.enqueueExtractionFailure(OpenAiException.Network(null))
+        assertThat(processor().reprocessNow("c1")).isEqualTo(ReprocessResult.WillRetry("network"))
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(status("c1").attempts).isEqualTo(0)
+
+        openAi.enqueueExtractionFailure(OpenAiException.ModelRefusal("no"))
+        assertThat(processor().reprocessNow("c1")).isEqualTo(ReprocessResult.Failed("refusal"))
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.FAILED)
+        assertThat(status("c1").lastError).isEqualTo("refusal")
+
+        // Los gastos previos siguen intactos ante cualquier error.
+        assertThat(expenses.getByCapture("c1").map { it.amountCents }).containsExactly(2_550L)
+        assertThat(processor().reprocessNow("missing")).isEqualTo(ReprocessResult.Unavailable)
+    }
+
     private class FakeSettings(
         var hasKey: Boolean = true,
         var categoriesChosen: Boolean = true,

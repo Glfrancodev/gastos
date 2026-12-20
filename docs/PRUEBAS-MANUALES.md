@@ -404,6 +404,22 @@ Todas las opciones salvo `OPENAI_API_KEY` se pueden pasar como propiedad Gradle 
 - La transcripción corre una sola vez por muestra en cada ejecución y se comparte entre todos los modelos comparados. Si una muestra tiene imagen sin `screenText` ni `ocrText`, se cuenta en "imágenes sin texto".
 - Con los números de `latest.md` se escribe el **ADR 0006** (`docs/f4-adr-modelo`).
 
+## F4 · Lista de gastos y reproceso
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32** y en el **Tecno de la usuaria principal**, con al menos un gasto de banca (con captura y audio) y uno de efectivo (solo audio) ya procesados. Los tests de Robolectric cubren el formateo, la validación, los ViewModels y `reprocessNow`; acá se verifica la legibilidad real de los comprobantes, el audio con `MediaPlayer`, el `DatePicker` y la experiencia en pantalla chica.
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| L1 | Abrir **Gastos** (con el botón activo y también con el servicio apagado) y tocar **Ver mis gastos** | Se abre **Mis gastos** con los gastos ordenados del más nuevo al más antiguo, mostrando monto en Bs (`Bs 25,50`), categoría, destinatario, fecha en hora de Bolivia y descripción; **Volver** regresa a Inicio | |
+| L2 | En un gasto de banca, tocar **Ver captura** | Se abre la imagen del comprobante legible (monto y destinatario se leen bien) sin trabar el celular ni cerrar la app por falta de memoria | |
+| L3 | Tocar **Escuchar audio** en un gasto y luego **Detener** (y probar salir con **Atrás** o **Home** mientras suena) | El audio se reproduce claro y se corta al tocar **Detener** o al salir de la pantalla | |
+| L4 | Tocar **Qué entendió la IA** en un gasto con audio (y en uno cuyo audio fue silencio) | Muestra la transcripción guardada (o "No se escuchó texto claro en el audio." si fue silencio) | |
+| L5 | Tocar **Editar**, probar monto inválido (`0`), cambiar monto con coma (`35,50`) y con punto (`35.50`), cambiar categoría (solo aparecen las habilitadas más "Otros"), destinatario, fecha usando el botón **Calendario** y descripción, y tocar **Guardar cambios** | El monto inválido muestra error sin guardar; al guardar, el botón grande (≥ 64 dp) cierra el editor, la fecha elegida en el calendario coincide exactamente con el día elegido (sin correrse por UTC-4), el gasto aparece con la etiqueta **Corregido** y persiste tras cerrar y abrir la app | |
+| L6 | Tocar **Borrar** en un gasto, cancelar primero y confirmar después | Al cancelar sigue en la lista; al confirmar desaparece de **Mis gastos**, mientras la captura original sigue en *Ajustes → Capturas* | |
+| L7 | En **Ajustes → Capturas**, revisar una captura fallida (`FAILED`) y tocar **Reintentar** | Debajo de "Error al procesar" aparece el motivo en palabras simples (sin códigos raros ni datos personales); al tocar **Reintentar** vuelve a "Sin procesar" y WorkManager la procesa con internet | |
+| L8 | En **Ajustes → Capturas**, tocar **Reprocesar** en una captura `DONE` cuyos gastos **no** fueron editados ni borrados | No pide confirmación: se pone en cola directo y actualiza sus gastos | |
+| L9 | En **Ajustes → Capturas**, tocar **Reprocesar** en una captura `DONE` donde editaste un gasto en L5 (o borraste uno en L6); confirmar y salir de la pantalla enseguida con **Volver** | Antes de ejecutar pide confirmación explicando que tus gastos corregidos se conservan y puede quedar algún duplicado; al confirmar sigue corriendo aunque salgas de la pantalla, conserva el gasto editado y agrega el nuevo resultado de la IA | |
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.

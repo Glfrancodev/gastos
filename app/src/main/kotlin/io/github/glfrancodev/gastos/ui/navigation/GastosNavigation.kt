@@ -15,6 +15,7 @@ import io.github.glfrancodev.gastos.ui.captures.CapturesRoute
 import io.github.glfrancodev.gastos.ui.categories.CategoriesSettingsRoute
 import io.github.glfrancodev.gastos.ui.categories.CategoryOnboardingRoute
 import io.github.glfrancodev.gastos.ui.diagnostics.DiagnosticsRoute
+import io.github.glfrancodev.gastos.ui.expenses.ExpensesRoute
 import io.github.glfrancodev.gastos.ui.export.ExportRoute
 import io.github.glfrancodev.gastos.ui.home.HomeRoute
 import io.github.glfrancodev.gastos.ui.settings.AiSettingsRoute
@@ -29,6 +30,7 @@ import io.github.glfrancodev.gastos.ui.setup.SetupWizardRoute
  */
 private enum class GastosDestination {
     HOME,
+    EXPENSES,
     CATEGORY_ONBOARDING,
     SETTINGS,
     SETUP_WIZARD,
@@ -51,8 +53,8 @@ private val BackStackSaver =
     )
 
 /**
- * Root navigation graph for Inicio, elección inicial de categorías y Ajustes (Asistente de
- * instalación, Bancas, Categorías, Capturas, Inteligencia artificial, Exportar capturas,
+ * Root navigation graph for Inicio, Mis gastos, elección inicial de categorías y Ajustes (Asistente
+ * de instalación, Bancas, Categorías, Capturas, Inteligencia artificial, Exportar capturas,
  * Diagnóstico avanzado).
  */
 @Composable
@@ -97,6 +99,7 @@ internal fun GastosNavigationHost(
         GastosDestination.HOME ->
             HomeRoute(
                 onOpenSettings = { navigateTo(GastosDestination.SETTINGS) },
+                onOpenExpenses = { navigateTo(GastosDestination.EXPENSES) },
                 onNeedsCategoriesOnboarding = {
                     if (!onboardingCompletedInSession) {
                         replaceRoot(GastosDestination.CATEGORY_ONBOARDING)
@@ -106,6 +109,8 @@ internal fun GastosNavigationHost(
                 setupPreferencesStore = setupPreferencesStore,
                 modifier = modifier
             )
+
+        GastosDestination.EXPENSES -> ExpensesRoute(onBack = ::navigateBack, modifier = modifier)
 
         GastosDestination.CATEGORY_ONBOARDING ->
             CategoryOnboardingRoute(
@@ -172,6 +177,9 @@ private fun SubScreen(
 
         GastosDestination.DIAGNOSTICS -> DiagnosticsRoute(onBack = onBack, modifier = modifier)
 
-        GastosDestination.HOME, GastosDestination.CATEGORY_ONBOARDING, GastosDestination.SETTINGS -> Unit
+        GastosDestination.HOME,
+        GastosDestination.EXPENSES,
+        GastosDestination.CATEGORY_ONBOARDING,
+        GastosDestination.SETTINGS -> Unit
     }
 }

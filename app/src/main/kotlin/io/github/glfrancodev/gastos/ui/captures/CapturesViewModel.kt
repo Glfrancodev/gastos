@@ -8,12 +8,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.CaptureStatus
+import io.github.glfrancodev.gastos.data.ExpenseRepository
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileStore
+import io.github.glfrancodev.gastos.data.InvalidCaptureTransitionException
+import io.github.glfrancodev.gastos.processing.ProcessingTrigger
+import io.github.glfrancodev.gastos.processing.ReprocessResult
 import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import io.github.glfrancodev.gastos.settings.KnownBankApps
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +40,32 @@ sealed interface CaptureOrigin {
     data class Bank(val displayName: String) : CaptureOrigin
 }
 
+/** Aviso transitorio tras reintentar o reprocesar una captura en Ajustes → Capturas. */
+sealed interface CapturesNotice {
+    data object QueuedForProcessing : CapturesNotice
+
+    data object ReprocessCompleted : CapturesNotice
+
+    data class ReprocessBlocked(val errorCode: String) : CapturesNotice
+
+    data class ReprocessWillRetry(val errorCode: String?) : CapturesNotice
+
+    data class ReprocessFailed(val errorCode: String?) : CapturesNotice
+
+    data object ReprocessUnavailable : CapturesNotice
+}
+
+/** Acciones de procesamiento que usa [CapturesViewModel] (cola normal y reproceso manual). */
+class CaptureProcessingActions(
+    private val processingTrigger: ProcessingTrigger,
+    private val reprocessNow: suspend (String) -> ReprocessResult,
+    val reprocessScope: CoroutineScope
+) {
+    fun requestProcessing() = processingTrigger.requestProcessing()
+
+    suspend fun reprocessWithOverwrite(captureId: String): ReprocessResult = reprocessNow(captureId)
+}
+
 /** UI model for a single saved capture row. */
 data class CaptureItemUi(
     val id: String,
@@ -44,14 +75,24 @@ data class CaptureItemUi(
     val hasAudio: Boolean,
     val audioDurationSeconds: Int?,
     val status: CaptureStatus,
-    val isPlaying: Boolean
+    val isPlaying: Boolean,
+    val lastError: String? = null,
+    val isReprocessing: Boolean = false
 )
 
 /** UI state of Ajustes → Capturas. */
 data class CapturesUiState(
     val items: List<CaptureItemUi> = emptyList(),
     val isLoading: Boolean = true,
-    val playbackError: Boolean = false
+    val playbackError: Boolean = false,
+    val pendingOverwriteReprocessId: String? = null,
+    val notice: CapturesNotice? = null
+)
+
+private data class ReprocessUiState(
+    val reprocessingIds: Set<String> = emptySet(),
+    val pendingOverwriteId: String? = null,
+    val notice: CapturesNotice? = null
 )
 
 /**
@@ -79,18 +120,21 @@ fun formatAudioDurationSeconds(durationMs: Long): Int? {
 
 /**
  * Coordinates the saved captures list, per-package bank app name resolution, single-track audio
- * playback and cascade deletion for Ajustes → Capturas.
+ * playback, retry/reprocess flows, and cascade deletion for Ajustes → Capturas.
  */
 class CapturesViewModel(
     private val captureRepository: CaptureRepository,
+    private val expenseRepository: ExpenseRepository,
     private val fileStore: FileStore,
     private val appLabelResolver: AppLabelResolver,
-    private val audioPlayer: CaptureAudioPlayer
+    private val processingActions: CaptureProcessingActions,
+    private val audioPlayer: CaptureAudioPlayer = MediaPlayerCaptureAudioPlayer()
 ) : ViewModel() {
     private val resolvedAppNames = MutableStateFlow<Map<String, String>>(emptyMap())
     private val attemptedPackages = mutableSetOf<String>()
     private val playingCaptureId = MutableStateFlow<String?>(null)
     private val playbackError = MutableStateFlow(false)
+    private val reprocessState = MutableStateFlow(ReprocessUiState())
     private var latestCapturesById: Map<String, Capture> = emptyMap()
 
     val uiState: StateFlow<CapturesUiState> =
@@ -98,8 +142,9 @@ class CapturesViewModel(
             captureRepository.observeAll().onEach(::onCapturesChanged),
             resolvedAppNames,
             playingCaptureId,
-            playbackError
-        ) { captures, appNames, playingId, hasError ->
+            playbackError,
+            reprocessState
+        ) { captures, appNames, playingId, hasError, reprocess ->
             CapturesUiState(
                 items =
                     captures.map { capture ->
@@ -111,11 +156,15 @@ class CapturesViewModel(
                             hasAudio = capture.audioFile != null,
                             audioDurationSeconds = formatAudioDurationSeconds(capture.audioDurationMs),
                             status = capture.status,
-                            isPlaying = playingId == capture.id
+                            isPlaying = playingId == capture.id,
+                            lastError = capture.lastError,
+                            isReprocessing = capture.id in reprocess.reprocessingIds
                         )
                     },
                 isLoading = false,
-                playbackError = hasError
+                playbackError = hasError,
+                pendingOverwriteReprocessId = reprocess.pendingOverwriteId,
+                notice = reprocess.notice
             )
         }.stateIn(
             scope = viewModelScope,
@@ -176,10 +225,70 @@ class CapturesViewModel(
         playbackError.value = false
     }
 
+    fun onDismissNotice() {
+        reprocessState.update { it.copy(notice = null) }
+    }
+
+    /** Reintenta una captura en `FAILED`: reinicia sus intentos y encola la cola de procesamiento. */
+    fun onRetryCapture(captureId: String) {
+        viewModelScope.launch {
+            requeueAndRequestProcessing(captureId)
+        }
+    }
+
+    /**
+     * Inicia el reproceso de una captura en `DONE`. Si no tiene gastos editados ni borrados por la
+     * usuaria, la vuelve a encolar directo; si tiene cambios, pide confirmación primero.
+     */
+    fun onRequestReprocess(captureId: String) {
+        if (captureId in reprocessState.value.reprocessingIds) return
+        viewModelScope.launch {
+            if (expenseRepository.hasUserChanges(captureId)) {
+                reprocessState.update { it.copy(pendingOverwriteId = captureId) }
+            } else {
+                requeueAndRequestProcessing(captureId)
+            }
+        }
+    }
+
+    fun onDismissReprocessConfirmation() {
+        reprocessState.update { it.copy(pendingOverwriteId = null) }
+    }
+
+    /**
+     * Reprocesa manualmente una captura confirmada por la usuaria (sobrescribiendo los gastos no
+     * editados y conservando los corregidos). Corre en el scope de proceso para no cortarse si se
+     * sale de la pantalla.
+     */
+    fun onConfirmReprocessWithOverwrite(captureId: String) {
+        reprocessState.update {
+            it.copy(
+                pendingOverwriteId = null,
+                reprocessingIds = it.reprocessingIds + captureId,
+                notice = null
+            )
+        }
+        processingActions.reprocessScope.launch {
+            val result =
+                try {
+                    processingActions.reprocessWithOverwrite(captureId)
+                } finally {
+                    reprocessState.update { it.copy(reprocessingIds = it.reprocessingIds - captureId) }
+                }
+            if (result is ReprocessResult.WillRetry) {
+                processingActions.requestProcessing()
+            }
+            reprocessState.update { it.copy(notice = result.toNotice()) }
+        }
+    }
+
     /** Deletes [captureId] and its files in cascade, stopping playback first if it was active. */
     fun onDeleteCapture(captureId: String) {
         if (playingCaptureId.value == captureId) {
             stopAudio()
+        }
+        if (reprocessState.value.pendingOverwriteId == captureId) {
+            reprocessState.update { it.copy(pendingOverwriteId = null) }
         }
         viewModelScope.launch {
             captureRepository.delete(captureId)
@@ -189,6 +298,32 @@ class CapturesViewModel(
     override fun onCleared() {
         stopAudio()
         super.onCleared()
+    }
+
+    private suspend fun requeueAndRequestProcessing(captureId: String) {
+        val requeued =
+            try {
+                captureRepository.requeue(captureId)
+                true
+            } catch (_: NoSuchElementException) {
+                false
+            } catch (_: InvalidCaptureTransitionException) {
+                false
+            }
+        if (requeued) {
+            processingActions.requestProcessing()
+            reprocessState.update { it.copy(notice = CapturesNotice.QueuedForProcessing) }
+        } else {
+            reprocessState.update { it.copy(notice = CapturesNotice.ReprocessUnavailable) }
+        }
+    }
+
+    private fun ReprocessResult.toNotice(): CapturesNotice = when (this) {
+        ReprocessResult.Completed -> CapturesNotice.ReprocessCompleted
+        is ReprocessResult.Blocked -> CapturesNotice.ReprocessBlocked(code)
+        is ReprocessResult.WillRetry -> CapturesNotice.ReprocessWillRetry(code)
+        is ReprocessResult.Failed -> CapturesNotice.ReprocessFailed(code)
+        ReprocessResult.Unavailable -> CapturesNotice.ReprocessUnavailable
     }
 
     private fun onCapturesChanged(captures: List<Capture>) {
@@ -240,16 +375,18 @@ class CapturesViewModel(
 
         fun factory(
             captureRepository: CaptureRepository,
+            expenseRepository: ExpenseRepository,
             fileStore: FileStore,
             appLabelResolver: AppLabelResolver,
-            audioPlayer: CaptureAudioPlayer = MediaPlayerCaptureAudioPlayer()
+            processingActions: CaptureProcessingActions
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CapturesViewModel(
                     captureRepository = captureRepository,
+                    expenseRepository = expenseRepository,
                     fileStore = fileStore,
                     appLabelResolver = appLabelResolver,
-                    audioPlayer = audioPlayer
+                    processingActions = processingActions
                 )
             }
         }

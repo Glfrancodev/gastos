@@ -48,6 +48,9 @@ import okhttp3.OkHttpClient
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
+    /** Alcance del proceso para acciones que deben seguir si se sale de la pantalla (p. ej. reprocesar). */
+    val applicationScope: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+
     val database: GastosDatabase by lazy { GastosDatabase.create(appContext) }
     val fileStore: FileStore by lazy { DiskFileStore(appContext.filesDir) }
     val captureRepository: CaptureRepository by lazy {
