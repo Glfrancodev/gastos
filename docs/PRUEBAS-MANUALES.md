@@ -303,6 +303,18 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | C6 | En **Ajustes → Categorías**, desactivar otra categoría, volver a activar *Ropa*, intentar desactivar *Otros*, cerrar la app y volver a entrar | Los cambios persisten (ninguna categoría se borra), *Otros* no se puede desactivar y el contador de categorías activas coincide | |
 | C7 | **Instalación limpia:** borrar los datos de Gastos (o reinstalar) y abrir la app | Vuelve a redirigir a **"Elegí tus categorías"** con las 7 categorías de D12 sembradas por `onCreate` sin duplicados, todas premarcadas | |
 
+## F4 · OCR
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32** y en el **Tecno Spark 20 Pro** (gama baja). ML Kit no corre en Robolectric ni en el CI, así que la precisión real sobre comprobantes bolivianos, el funcionamiento sin conexión y el consumo de memoria con R8 activado se validan acá.
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| O1 | **OCR sin conexión (modelo empaquetado):** activar **modo avión** en el celular, sacar una captura sobre un comprobante (o sobre una imagen de comprobante abierta en la galería marcada temporalmente como banca para que `screenText` quede vacío) y exportar desde **Ajustes → Exportar capturas** | El export termina sin internet ni descargas de Google Play Services; al abrir `captures.json` en la compu, la captura sin `screenText` trae `ocrText` con el monto, la fecha y el destinatario legibles | |
+| O2 | **Prioridad al texto directo:** sobre una banca donde accesibilidad sí lee el texto (`screenText` completo), exportar las capturas y revisar `captures.json` | La captura conserva `screenText` y deja `ocrText` en `null` (el OCR no corre cuando ya hay texto directo) | |
+| O3 | **Captura en efectivo:** hacer una captura sobre WhatsApp (sin imagen) y exportar | En `captures.json`, `screenshotFile`, `screenText` y `ocrText` quedan en `null` | |
+| O4 | **R8 y memoria en gama baja (Tecno):** con el APK de release (`v1.0.0-beta.N`, con R8 activado) y al menos 10 capturas con comprobantes sin `screenText`, exportar (o procesar con el worker cuando esté activo) | No se cierra por `OutOfMemoryError` ni por clases removidas por R8; los montos con comas y puntos bolivianos (`1.250,00` / `25,50`) se leen con precisión | |
+| O5 | **Cancelación:** iniciar una exportación con varias capturas que requieran OCR y tocar **Volver** mientras dice "Armando el zip…" | Se cancela sin colgarse y no queda un zip parcial en `cache/exports` | |
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.

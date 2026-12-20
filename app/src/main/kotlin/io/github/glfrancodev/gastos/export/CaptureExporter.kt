@@ -4,6 +4,10 @@ import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileNames
 import io.github.glfrancodev.gastos.data.FileStore
+import io.github.glfrancodev.gastos.processing.ocr.OcrDecision
+import io.github.glfrancodev.gastos.processing.ocr.OcrEngine
+import io.github.glfrancodev.gastos.processing.ocr.OcrPolicy
+import io.github.glfrancodev.gastos.processing.ocr.OcrResult
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -43,13 +47,18 @@ data class ExportResult(val file: File, val captureCount: Int, val missingFileCo
  * - [export], [delete] y [clearTemporaries] se serializan con un [Mutex]: no se pisan entre sí.
  * - Si un archivo referenciado no existe (o no se puede abrir), se omite sin romper la exportación y
  *   queda anotado en `missingFiles` de esa captura dentro del JSON.
+ * - Si se provee [ocrEngine], para las capturas con imagen que todavía no tienen `screenText` ni
+ *   `ocrText` (ver [OcrPolicy]), corre el OCR local en el celular y escribe el resultado en
+ *   `captures.json` (necesario para el arnés de evaluación antes de cargar la API key); si el OCR
+ *   falla en una imagen, no rompe la exportación y deja `ocrText` en `null`.
  * - Corre en [ioDispatcher] y es cancelable; si falla o se cancela, borra el zip parcial.
  */
 class CaptureExporter(
     private val fileStore: FileStore,
     private val exportDirectory: File,
     private val clock: Clock = Clock.systemUTC(),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ocrEngine: OcrEngine? = null
 ) {
     private val lock = Mutex()
 
@@ -122,7 +131,8 @@ class CaptureExporter(
                 if (capture.audioFile != null) missing += "audio"
             }
             missingTotal += missing.size
-            rows.put(capture.toJson(missing))
+            val exportedCapture = resolveOcrForExport(capture, screenshotPresent = "screenshot" !in missing)
+            rows.put(exportedCapture.toJson(missing))
         }
         val root =
             JSONObject()
@@ -138,6 +148,17 @@ class CaptureExporter(
         zip.write(root.toString(JSON_INDENT).toByteArray(Charsets.UTF_8))
         zip.closeEntry()
         return missingTotal
+    }
+
+    private suspend fun resolveOcrForExport(capture: Capture, screenshotPresent: Boolean): Capture {
+        val engine = ocrEngine
+        val decision = if (engine != null && screenshotPresent) OcrPolicy.evaluate(capture) else null
+        if (engine == null || decision !is OcrDecision.Run) return capture
+        val imageFile = fileStore.resolve(FileKind.SCREENSHOT, decision.screenshotFile)
+        return when (val result = engine.recognize(imageFile)) {
+            is OcrResult.Success -> capture.copy(ocrText = result.text.trim())
+            is OcrResult.Failure -> capture
+        }
     }
 
     /** @return `true` si el archivo quedó en el zip (o ya estaba); `false` si no hay nombre o falta. */

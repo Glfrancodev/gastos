@@ -15,6 +15,10 @@ import io.github.glfrancodev.gastos.data.CaptureStatus
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileStore
+import io.github.glfrancodev.gastos.processing.ocr.FakeOcrEngine
+import io.github.glfrancodev.gastos.processing.ocr.OcrEngine
+import io.github.glfrancodev.gastos.processing.ocr.OcrError
+import io.github.glfrancodev.gastos.processing.ocr.OcrResult
 import java.io.File
 import java.io.IOException
 import java.time.Clock
@@ -85,12 +89,15 @@ class CaptureExporterTest {
         return store
     }
 
-    private fun exporter(store: FileStore, dispatcher: kotlinx.coroutines.CoroutineDispatcher? = null) =
-        if (dispatcher == null) {
-            CaptureExporter(store, exportDir(), clock)
-        } else {
-            CaptureExporter(store, exportDir(), clock, dispatcher)
-        }
+    private fun exporter(
+        store: FileStore,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
+        ocrEngine: OcrEngine? = null
+    ) = if (dispatcher == null) {
+        CaptureExporter(store, exportDir(), clock, ocrEngine = ocrEngine)
+    } else {
+        CaptureExporter(store, exportDir(), clock, dispatcher, ocrEngine)
+    }
 
     private fun readJson(zip: File): JSONObject = ZipFile(zip).use {
         JSONObject(it.getInputStream(it.getEntry("captures.json")).readBytes().toString(Charsets.UTF_8))
@@ -348,5 +355,93 @@ class CaptureExporterTest {
     @Test
     fun exportDirectoryMatchesTheFileProviderPath() {
         assertThat(CaptureExporter.directoryIn(File("/cache"))).isEqualTo(File("/cache/exports"))
+    }
+
+    @Test
+    fun exportComputesMissingOcrTextLocallyForScreenshotsWithoutScreenText() = runTest {
+        val store =
+            store(
+                filesRoot,
+                FileKind.SCREENSHOT to "needs-ocr.png",
+                FileKind.SCREENSHOT to "has-screen.png",
+                FileKind.SCREENSHOT to "has-ocr.png",
+                FileKind.AUDIO to "cash.m4a"
+            )
+        val needsOcr = Capture(id = "c1", createdAt = 1_000L, screenshotFile = "needs-ocr.png")
+        val hasScreen =
+            Capture(
+                id = "c2",
+                createdAt = 2_000L,
+                screenshotFile = "has-screen.png",
+                screenText = "Monto Bs 30,00"
+            )
+        val hasOcr =
+            Capture(
+                id = "c3",
+                createdAt = 3_000L,
+                screenshotFile = "has-ocr.png",
+                ocrText = "Bs 90,00 ya guardado"
+            )
+        val cash = Capture(id = "c4", createdAt = 4_000L, audioFile = "cash.m4a")
+        val missingFile = Capture(id = "c5", createdAt = 5_000L, screenshotFile = "missing.png")
+        val ocrEngine = FakeOcrEngine(OcrResult.Success("  Bs 45,00\nMercado  "))
+
+        val result = exporter(
+            store,
+            ocrEngine = ocrEngine
+        ).export(listOf(needsOcr, hasScreen, hasOcr, cash, missingFile))
+
+        assertThat(result.missingFileCount).isEqualTo(1)
+        assertThat(
+            ocrEngine.recognizedFiles
+        ).containsExactlyInAnyOrder(store.resolve(FileKind.SCREENSHOT, "needs-ocr.png"))
+        val rows = readJson(result.file).getJSONArray("captures")
+        assertThat(rows.getJSONObject(0).getString("ocrText")).isEqualTo("Bs 45,00\nMercado")
+        assertThat(rows.getJSONObject(1).isNull("ocrText")).isTrue()
+        assertThat(rows.getJSONObject(2).getString("ocrText")).isEqualTo("Bs 90,00 ya guardado")
+        assertThat(rows.getJSONObject(3).isNull("ocrText")).isTrue()
+        assertThat(rows.getJSONObject(4).isNull("ocrText")).isTrue()
+    }
+
+    @Test
+    fun ocrFailureDuringExportDoesNotBreakExportAndLeavesOcrTextNull() = runTest {
+        val store = store(filesRoot, FileKind.SCREENSHOT to "c1.png")
+        val capture = Capture(id = "c1", createdAt = 1_000L, screenshotFile = "c1.png")
+        val ocrEngine = FakeOcrEngine(OcrResult.Failure(OcrError.InvalidImage))
+
+        val result = exporter(store, ocrEngine = ocrEngine).export(listOf(capture))
+
+        assertThat(result.captureCount).isEqualTo(1)
+        assertThat(result.missingFileCount).isEqualTo(0)
+        val row = readJson(result.file).getJSONArray("captures").getJSONObject(0)
+        assertThat(row.isNull("ocrText")).isTrue()
+    }
+
+    @Test
+    fun cancellationDuringOcrDeletesPartialExportZip() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val store = store(filesRoot, FileKind.SCREENSHOT to "c1.png")
+        val capture = Capture(id = "c1", createdAt = 1_000L, screenshotFile = "c1.png")
+        lateinit var job: Job
+        val ocrEngine =
+            FakeOcrEngine {
+                job.cancel()
+                throw CancellationException("cancelled during ocr")
+            }
+        var cancelled = false
+        job =
+            launch(dispatcher, start = CoroutineStart.LAZY) {
+                try {
+                    exporter(store, dispatcher, ocrEngine).export(listOf(capture))
+                } catch (e: CancellationException) {
+                    cancelled = true
+                    throw e
+                }
+            }
+        job.start()
+        job.join()
+
+        assertThat(cancelled).isTrue()
+        assertThat(exportDir().listFiles()!!.toList()).isEmpty()
     }
 }

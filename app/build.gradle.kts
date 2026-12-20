@@ -29,6 +29,11 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionName = appVersionName
         versionCode = appVersionCode
+        // Solo ABIs ARM de celulares reales (64 y 32 bits): evita ~23 MB de bibliotecas x86/x86_64
+        // de ML Kit pensadas solo para emuladores.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -111,6 +116,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.mlkit.text.recognition)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
