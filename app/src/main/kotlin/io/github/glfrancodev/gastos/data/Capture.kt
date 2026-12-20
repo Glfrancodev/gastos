@@ -1,5 +1,6 @@
 package io.github.glfrancodev.gastos.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -38,7 +39,13 @@ data class Capture(
     val attempts: Int = 0,
     val lastError: String? = null,
     /** Cuándo pasó a `PROCESSING` (milisegundos desde epoch); sirve para recuperar las colgadas. */
-    val processingStartedAt: Long? = null
+    val processingStartedAt: Long? = null,
+    /**
+     * `true` si la usuaria editó o borró algún gasto de esta captura. Mientras esté en `true`, el
+     * procesamiento automático no inserta gastos nuevos (no duplica ni resucita lo que ella
+     * corrigió); solo un reproceso manual confirmado lo pisa (ver [ExpenseRepository.completeWithExpenses]).
+     */
+    @ColumnInfo(defaultValue = "0") val expensesModifiedByUser: Boolean = false
 ) {
     /** Fecha y hora de la captura en `America/La_Paz`. */
     val createdAtLocal: ZonedDateTime

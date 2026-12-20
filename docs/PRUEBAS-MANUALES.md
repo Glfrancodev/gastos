@@ -315,6 +315,15 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | O4 | **R8 y memoria en gama baja (Tecno):** con el APK de release (`v1.0.0-beta.N`, con R8 activado) y al menos 10 capturas con comprobantes sin `screenText`, medir la memoria con `adb shell dumpsys meminfo io.github.glfrancodev.gastos` antes, durante y después de exportar (o procesar con el worker); luego exportar una segunda vez | No se cierra por `OutOfMemoryError` ni por clases removidas por R8; se ve el progreso "Leyendo comprobantes N/M…", los montos con comas y puntos bolivianos (`1.250,00` / `25,50`) se leen bien, tras terminar el lote la memoria nativa baja al liberarse el reconocedor (`release()`) y la segunda exportación ya no repite el OCR | |
 | O5 | **Cancelación:** iniciar una exportación con varias capturas que requieran OCR y tocar **Volver** mientras dice "Armando el zip…" | Se cancela sin colgarse y no queda un zip parcial en `cache/exports` | |
 
+## F4 · Modelo de gasto
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32**. Los tests de Robolectric ya cubren la migración 2→3 y las reglas de reproceso; acá solo se verifica la actualización sobre una base real.
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| G1 | **Actualización desde `v0.5.0-…` (migración 2→3):** en un celular con una versión que ya tenga categorías (la primera con la tabla `categories`) y capturas guardadas, instalar la nueva encima sin desinstalar y abrir la app | No se cierra ni pierde datos: las capturas y sus archivos siguen en **Ajustes → Capturas** y las categorías elegidas se conservan. (Hasta que llegue la lista de gastos, la tabla nueva no se ve; si hace falta, `adb shell run-as io.github.glfrancodev.gastos.debug sqlite3 databases/gastos.db ".tables"` muestra `expenses`; `run-as` solo funciona con el APK de debug, no con el de release.) | |
+| G2 | **Actualización desde `v0.4.0` (cadena 1→3):** igual que C1, pero desde una instalación de `v0.4.0` con capturas | La app abre, las capturas siguen y aparece la elección de categorías | |
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.

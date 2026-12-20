@@ -18,6 +18,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
+import assertk.assertions.isNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
@@ -38,7 +39,7 @@ class GastosDatabaseMigrationTest {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun version1SchemaMatchesCurrentEntitiesAndPreservesData() = runBlocking {
+    fun version1SchemaMatchesCurrentEntitiesAndPreservesData(): Unit = runBlocking {
         val dbName = "migration-v1-test.db"
 
         helper.createDatabase(dbName, 1).use { db ->
@@ -63,7 +64,7 @@ class GastosDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate1To2PreservesCapturesAndSeedsLiteralD12Categories() = runBlocking {
+    fun migrate1To2PreservesCapturesAndSeedsLiteralD12Categories(): Unit = runBlocking {
         val dbName = "migration-1-to-2-test.db"
 
         helper.createDatabase(dbName, 1).use { db ->
@@ -91,7 +92,53 @@ class GastosDatabaseMigrationTest {
     }
 
     @Test
-    fun freshInstallSeedsLiteralD12CategoriesWithoutDuplicatesAndPreservesEditsOnReopen() = runBlocking {
+    fun migrate2To3KeepsCapturesAndCategoriesAndCreatesWorkingExpensesTable(): Unit = runBlocking {
+        val dbName = "migration-2-to-3-test.db"
+
+        helper.createDatabase(dbName, 2).use { db ->
+            insertSampleV1Captures(db)
+            EXPECTED_D12_CATEGORIES.forEach { category ->
+                val values = ContentValues().apply {
+                    put("id", category.id)
+                    put("name", category.name)
+                    put("enabled", if (category.enabled) 1 else 0)
+                    put("sortOrder", category.sortOrder)
+                }
+                db.insert("categories", SQLiteDatabase.CONFLICT_ABORT, values)
+            }
+        }
+
+        helper.runMigrationsAndValidate(dbName, 3, true, GastosMigrations.MIGRATION_2_3).close()
+
+        val roomDb = GastosDatabase.builder(context, dbName).build()
+        helper.closeWhenFinished(roomDb)
+
+        assertThat(roomDb.captureDao().observeAll().first()).containsExactly(SAMPLE_BANK_CAPTURE, SAMPLE_CASH_CAPTURE)
+        assertThat(roomDb.categoryDao().observeAll().first()).isEqualTo(EXPECTED_D12_CATEGORIES)
+        assertThat(roomDb.expenseDao().observeAll().first()).isEmpty()
+
+        val expense = Expense(
+            id = "expense-1",
+            captureId = SAMPLE_BANK_CAPTURE.id,
+            amountCents = 125_050L,
+            occurredAt = SAMPLE_BANK_CAPTURE.createdAt,
+            payee = "Tienda",
+            categoryId = "casa",
+            paymentMethod = PaymentMethod.QR,
+            bankAppId = SAMPLE_BANK_CAPTURE.bankAppId,
+            description = "Compra",
+            confidence = 0.8
+        )
+        roomDb.expenseDao().insertAll(listOf(expense))
+        assertThat(roomDb.expenseDao().get(expense.id)).isEqualTo(expense)
+
+        // La FK de la tabla migrada está activa: cascada al borrar la captura.
+        roomDb.captureDao().delete(SAMPLE_BANK_CAPTURE.id)
+        assertThat(roomDb.expenseDao().get(expense.id)).isNull()
+    }
+
+    @Test
+    fun freshInstallSeedsLiteralD12CategoriesWithoutDuplicatesAndPreservesEditsOnReopen(): Unit = runBlocking {
         val dbName = "fresh-install-categories.db"
 
         val firstOpen = GastosDatabase.builder(context, dbName).build()

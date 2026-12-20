@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 4 hechas en #26, #27, #28 y #29) |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 5 hechas en #26, #27, #28, #29 y #30) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -254,7 +254,10 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 - **Categoría:** si no encaja en ninguna habilitada, va a "Otros".
 - **Fecha:** `occurredAt` es `createdAt`, salvo que el comprobante o el audio indiquen otra fecha (`occurredDate`) dentro de los últimos 31 días y no futura.
 
-**Idempotencia y reproceso.** El procesamiento nunca duplica gastos. El "Reprocesar" manual (desde Capturas) reemplaza solo los gastos con `editedByUser = false` y conserva los editados.
+**Idempotencia y reproceso.** El procesamiento nunca duplica gastos.
+- **Marca en la captura:** `Capture.expensesModifiedByUser` pasa a `true` cuando la usuaria edita o borra un gasto de esa captura.
+- **Automático** (worker, reintentos, reprocesos masivos): guarda el resultado y pasa la captura a `DONE` en una sola transacción (`ExpenseRepository.completeWithExpenses`, solo si sigue en `PROCESSING`). Si la captura está marcada, **no inserta gastos** y solo la pasa a `DONE`: no duplica lo corregido ni resucita lo borrado.
+- **"Reprocesar" manual** (desde Capturas): si la captura está marcada, pide confirmación (`hasUserChanges`). Confirmado, borra los gastos con `editedByUser = false`, conserva los editados e inserta los nuevos (puede quedar un duplicado de un gasto ya corregido, que se borra con dos toques; nunca se pierde una edición).
 
 ### Concurrencia
 
@@ -832,6 +835,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Reglas de reproceso (conserva los editados).
    - Tests de migración.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #30 (2026-12-20). `GastosDatabase` sube a versión 3 (`3.json` exportado sin tocar `1.json` ni `2.json`) con `MIGRATION_2_3` (SQL literal congelado, igual al de Room: crea `expenses` y agrega `captures.expensesModifiedByUser INTEGER NOT NULL DEFAULT 0`). `Expense`: monto `amountCents` (`Long`), `occurredAt` en epoch ms (zona `Capture.ZONE`), `confidence` `Double` en 0–1, FK a `captures` con `CASCADE` y FK a `categories` sin acción (las categorías no se borran, solo se deshabilitan; el JOIN de la lista trae el nombre aunque esté deshabilitada). **Para las tareas 6, 7 y 10:** el worker guarda con `container.expenseRepository.completeWithExpenses(captureId, drafts)` (`ExpenseDraft`): una sola transacción que verifica `PROCESSING`, reemplaza los gastos y pasa la captura a `DONE`; devuelve `Saved` / `SkippedUserModified` (captura marcada: no inserta, solo `DONE`) / `NotProcessing` / `Deleted`, y revierte todo si una categoría no existe. `edit(id, ExpenseEdit)` y `delete(id)` marcan la captura; `hasUserChanges(captureId)` sirve a la tarea 10 para pedir confirmación, y el reproceso manual confirmado usa `overwriteUserChanges = true` (borra no editados, conserva editados, inserta nuevos). También `observeAll()` (con `categoryName`) y `observeByCapture(id)`. Montos > 0, `confidence` en 0–1 y fechas ≥ 0.
 6. **Rama `feat/f4-reglas-extraccion`.**
    - Prompt y esquema (`items[]`).
    - Reglas locales: el monto del comprobante gana, formatos de montos bolivianos, medio y banca determinísticos, "Otros", fecha dentro de 31 días.

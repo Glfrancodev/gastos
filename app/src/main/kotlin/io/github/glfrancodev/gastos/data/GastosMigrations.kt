@@ -87,6 +87,41 @@ object GastosMigrations {
             }
         }
 
+    /**
+     * Versión 2 → 3 (F4, `feat/f4-modelo-gasto`): crea la tabla `expenses` (vacía) con sus claves
+     * foráneas (`captureId` con `ON DELETE CASCADE`, `categoryId` sin acción) e índices, con SQL
+     * literal congelado que coincide con `3.json`, y agrega a `captures` la columna
+     * `expensesModifiedByUser` (`INTEGER NOT NULL DEFAULT 0`). Las capturas existentes quedan sin marca.
+     */
+    val MIGRATION_2_3: Migration =
+        object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `expenses` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`captureId` TEXT NOT NULL, " +
+                        "`amountCents` INTEGER NOT NULL, " +
+                        "`occurredAt` INTEGER NOT NULL, " +
+                        "`payee` TEXT, " +
+                        "`categoryId` TEXT NOT NULL, " +
+                        "`paymentMethod` TEXT NOT NULL, " +
+                        "`bankAppId` TEXT, " +
+                        "`description` TEXT NOT NULL, " +
+                        "`confidence` REAL NOT NULL, " +
+                        "`editedByUser` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`captureId`) REFERENCES `captures`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE NO ACTION )"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_captureId` ON `expenses` (`captureId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_categoryId` ON `expenses` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_occurredAt` ON `expenses` (`occurredAt`)")
+                db.execSQL("ALTER TABLE `captures` ADD COLUMN `expensesModifiedByUser` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
     /** Lista ordenada e inmutable de todas las migraciones manuales de [GastosDatabase]. */
-    val ALL: List<Migration> = listOf(MIGRATION_1_2)
+    val ALL: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
 }

@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * construir la base.
  */
 @Database(
-    entities = [Capture::class, Category::class],
+    entities = [Capture::class, Category::class, Expense::class],
     version = GastosDatabase.VERSION,
     exportSchema = true
 )
@@ -30,6 +30,8 @@ abstract class GastosDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
 
     abstract fun categoryDao(): CategoryDao
+
+    abstract fun expenseDao(): ExpenseDao
 
     override fun init(configuration: DatabaseConfiguration) {
         requireNoDestructiveMigration(configuration)
@@ -39,7 +41,7 @@ abstract class GastosDatabase : RoomDatabase() {
     companion object {
         const val FILE_NAME = "gastos.db"
         const val FIRST_VERSION = 1
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Siembra las categorías iniciales de D12 en instalaciones nuevas (`onCreate`). */
         internal val seedCategoriesCallback: Callback =

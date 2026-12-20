@@ -2,6 +2,7 @@ package io.github.glfrancodev.gastos.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -10,8 +11,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
+import assertk.assertions.isNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,12 +61,14 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         helper.closeWhenFinished(roomDb)
 
         assertMigratedData(roomDb, startVersion)
+        assertExpensesUsable(roomDb)
     }
 
     private fun seedDatabase(db: SupportSQLiteDatabase, version: Int) {
         when (version) {
             1 -> seedV1(db)
             2 -> seedV2(db)
+            3 -> seedV3(db)
             else -> error("Agregá datos ficticios de siembra para la versión $version")
         }
     }
@@ -72,6 +77,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         when (fromVersion) {
             1 -> assertV1DataSurvived(db)
             2 -> assertV2DataSurvived(db)
+            3 -> assertV3DataSurvived(db)
             else -> error("Agregá las expectativas de migración para la versión $fromVersion")
         }
     }
@@ -114,6 +120,45 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         }
     }
 
+    /** La tabla `expenses` migrada acepta gastos, hace cumplir la FK de categoría y cascadea. */
+    private suspend fun assertExpensesUsable(db: GastosDatabase) {
+        val captureId = db.captureDao().observeAll().first().first().id
+        val expense = Expense(
+            id = "usable-expense",
+            captureId = captureId,
+            amountCents = 1_000L,
+            occurredAt = 1_700_000_000_000L,
+            categoryId = "otros",
+            paymentMethod = PaymentMethod.CASH,
+            description = "usable",
+            confidence = 1.0
+        )
+        db.expenseDao().insertAll(listOf(expense))
+        assertThat(db.expenseDao().get(expense.id)).isEqualTo(expense)
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { db.expenseDao().insertAll(listOf(expense.copy(id = "bad-fk", categoryId = "no_existe"))) }
+        }
+        assertThat(db.captureDao().get(captureId)?.expensesModifiedByUser).isEqualTo(false)
+        db.captureDao().delete(captureId)
+        assertThat(db.expenseDao().get(expense.id)).isNull()
+    }
+
+    private fun seedV3(db: SupportSQLiteDatabase) {
+        seedV2(db)
+        val expenseValues = ContentValues().apply {
+            put("id", V3_EXPENSE_ID)
+            put("captureId", V2_CAPTURE_ID)
+            put("amountCents", 12_550L)
+            put("occurredAt", V2_CREATED_AT)
+            put("categoryId", "casa")
+            put("paymentMethod", "QR")
+            put("description", "Sample v3 expense")
+            put("confidence", 0.9)
+            put("editedByUser", 1)
+        }
+        db.insert("expenses", SQLiteDatabase.CONFLICT_ABORT, expenseValues)
+    }
+
     private suspend fun assertV1DataSurvived(db: GastosDatabase) {
         val capture = db.captureDao().get(V1_CAPTURE_ID)
         assertThat(capture).isNotNull()
@@ -136,7 +181,17 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         assertThat(categories.first { it.id == Category.OTHER_ID }.enabled).isEqualTo(true)
     }
 
+    private suspend fun assertV3DataSurvived(db: GastosDatabase) {
+        assertV2DataSurvived(db)
+        val expense = db.expenseDao().get(V3_EXPENSE_ID)
+        assertThat(expense).isNotNull()
+        assertThat(expense?.amountCents).isEqualTo(12_550L)
+        assertThat(expense?.paymentMethod).isEqualTo(PaymentMethod.QR)
+        assertThat(expense?.editedByUser).isEqualTo(true)
+    }
+
     companion object {
+        private const val V3_EXPENSE_ID = "v3-seed-expense"
         private const val V1_CAPTURE_ID = "v1-seed-capture"
         private const val V1_CREATED_AT = 1_700_000_010_000L
         private const val V2_CAPTURE_ID = "v2-seed-capture"
