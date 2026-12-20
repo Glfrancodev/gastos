@@ -5,6 +5,7 @@ import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.CaptureStatus
 import io.github.glfrancodev.gastos.data.CategoryRepository
+import io.github.glfrancodev.gastos.data.InvalidCaptureTransitionException
 import io.github.glfrancodev.gastos.processing.extraction.MalformedExtractionException
 import io.github.glfrancodev.gastos.processing.ocr.OcrEngine
 import io.github.glfrancodev.gastos.processing.openai.OpenAiException
@@ -43,6 +44,24 @@ sealed interface BatchResult {
      * capturas recién hechas que esperan [CaptureProcessor.SETTLE_MS] por si llega su audio tarde.
      */
     data class Ran(val completed: Int, val failed: Int, val retry: Boolean, val settling: Boolean) : BatchResult
+}
+
+/** Resultado de un reproceso manual inmediato ([CaptureProcessor.reprocessNow]). */
+sealed interface ReprocessResult {
+    /** La captura quedó procesada en `DONE` (conservando los gastos ya corregidos por la usuaria). */
+    data object Completed : ReprocessResult
+
+    /** No se pudo reprocesar porque falta configuración o OpenAI rechazó la cuenta o el pedido. */
+    data class Blocked(val code: String) : ReprocessResult
+
+    /** Falló por un error pasajero (red, límite, servidor, JSON); quedó en `PENDING` para reintentar. */
+    data class WillRetry(val code: String?) : ReprocessResult
+
+    /** Falló de forma definitiva y quedó en `FAILED`. */
+    data class Failed(val code: String?) : ReprocessResult
+
+    /** La captura ya no existe o no estaba disponible para reprocesar. */
+    data object Unavailable : ReprocessResult
 }
 
 /**
@@ -94,6 +113,43 @@ class CaptureProcessor(
         }
     }
 
+    /**
+     * Reprocesa manualmente [captureId] bajo el mismo candado que [processPending], pasando
+     * `overwriteUserChanges = true` para volver a extraer aunque la captura tenga gastos editados o
+     * borrados por la usuaria (conservando los editados y reemplazando los no editados).
+     */
+    suspend fun reprocessNow(captureId: String): ReprocessResult = mutex.withLock {
+        captureRepository.recoverStuckProcessing(olderThanMs = 0)
+        blockedReason()?.let { return@withLock ReprocessResult.Blocked(it) }
+        val capture = startForManualReprocess(captureId) ?: return@withLock ReprocessResult.Unavailable
+        val config = ProcessingConfig(settings.aiSettings(), categoryRepository.getEnabled())
+        try {
+            processOne(capture, config, overwriteUserChanges = true).toReprocessResult()
+        } finally {
+            withContext(NonCancellable) { ocrEngine.release() }
+        }
+    }
+
+    private suspend fun startForManualReprocess(captureId: String): Capture? {
+        val current = captureRepository.get(captureId) ?: return null
+        val requeued =
+            if (current.status == CaptureStatus.DONE || current.status == CaptureStatus.FAILED) {
+                tryRequeue(captureId)
+            } else {
+                true
+            }
+        return if (requeued) captureRepository.tryStartProcessing(captureId) else null
+    }
+
+    private suspend fun tryRequeue(captureId: String): Boolean = try {
+        captureRepository.requeue(captureId)
+        true
+    } catch (_: NoSuchElementException) {
+        false
+    } catch (_: InvalidCaptureTransitionException) {
+        false
+    }
+
     private suspend fun blockedReason(): String? = when {
         !settings.hasApiKey() -> MISSING_API_KEY
         !settings.categoriesChosen() -> CATEGORIES_NOT_CHOSEN
@@ -104,12 +160,12 @@ class CaptureProcessor(
         val tally = Tally()
         for (pending in captures) {
             val capture = captureRepository.tryStartProcessing(pending.id) ?: continue
-            when (val outcome = processOne(capture, config)) {
+            when (val outcome = processOne(capture, config, overwriteUserChanges = false)) {
                 CaptureResult.Completed -> tally.completed++
 
-                CaptureResult.Failed -> tally.failed++
+                is CaptureResult.Failed -> tally.failed++
 
-                CaptureResult.Released -> tally.retry = true
+                is CaptureResult.Released -> tally.retry = true
 
                 CaptureResult.Skipped -> Unit
 
@@ -127,9 +183,9 @@ class CaptureProcessor(
     private sealed interface CaptureResult {
         data object Completed : CaptureResult
 
-        data object Failed : CaptureResult
+        data class Failed(val errorCode: String?) : CaptureResult
 
-        data object Released : CaptureResult
+        data class Released(val errorCode: String?) : CaptureResult
 
         data object Skipped : CaptureResult
 
@@ -137,14 +193,26 @@ class CaptureProcessor(
          * Cortar la corrida: con [blockedCode] es un bloqueo (la cuenta o un pedido rechazado) que espera el
          * próximo disparador; sin él, reintentar con backoff.
          */
-        data class Stop(val blockedCode: String?) : CaptureResult
+        data class Stop(val blockedCode: String?, val errorCode: String?) : CaptureResult
+    }
+
+    private fun CaptureResult.toReprocessResult(): ReprocessResult = when (this) {
+        CaptureResult.Completed -> ReprocessResult.Completed
+        CaptureResult.Skipped -> ReprocessResult.Unavailable
+        is CaptureResult.Failed -> ReprocessResult.Failed(errorCode)
+        is CaptureResult.Released -> ReprocessResult.WillRetry(errorCode)
+        is CaptureResult.Stop -> blockedCode?.let(ReprocessResult::Blocked) ?: ReprocessResult.WillRetry(errorCode)
     }
 
     // SQLiteConstraintException/IllegalArgumentException: un gasto que la base rechaza (no debería pasar)
     // marca la captura como fallida en vez de dejarla girando. Otros errores de SQLite (disco lleno, base
     // bloqueada) cortan la corrida: la captura se recupera en la próxima.
-    private suspend fun processOne(capture: Capture, config: ProcessingConfig): CaptureResult = try {
-        when (val outcome = stages.run(capture, config)) {
+    private suspend fun processOne(
+        capture: Capture,
+        config: ProcessingConfig,
+        overwriteUserChanges: Boolean
+    ): CaptureResult = try {
+        when (val outcome = stages.run(capture, config, overwriteUserChanges)) {
             StageOutcome.Completed -> CaptureResult.Completed
             StageOutcome.Gone -> CaptureResult.Skipped
             is StageOutcome.Failed -> retryOrFail(capture, outcome.code, outcome.retryable)
@@ -168,7 +236,7 @@ class CaptureProcessor(
         is OpenAiException.Unauthorized,
         is OpenAiException.QuotaExceeded -> {
             release(capture, error.code, refundAttempt = true)
-            CaptureResult.Stop(blockedCode = error.code)
+            CaptureResult.Stop(blockedCode = error.code, errorCode = error.code)
         }
 
         // Límite de velocidad, red, timeout o caída del servidor: no es culpa de la captura. Se devuelve
@@ -178,7 +246,7 @@ class CaptureProcessor(
         is OpenAiException.Timeout,
         is OpenAiException.Server -> {
             release(capture, error.code, refundAttempt = true)
-            CaptureResult.Stop(blockedCode = null)
+            CaptureResult.Stop(blockedCode = null, errorCode = error.code)
         }
 
         // Pedido rechazado (HTTP 4xx): casi siempre es la configuración (modelo mal escrito, esfuerzo que
@@ -186,9 +254,9 @@ class CaptureProcessor(
         // los ajustes es uno), sin reintentos automáticos que quemen las demás. Si fuera de esta captura,
         // al quinto intento pasa a FAILED y la cola sigue.
         is OpenAiException.BadRequest ->
-            when (retryOrFail(capture, error.code, retryable = true)) {
-                CaptureResult.Failed -> CaptureResult.Failed
-                else -> CaptureResult.Stop(blockedCode = error.code)
+            when (val result = retryOrFail(capture, error.code, retryable = true)) {
+                is CaptureResult.Failed -> result
+                else -> CaptureResult.Stop(blockedCode = error.code, errorCode = error.code)
             }
 
         else -> retryOrFail(capture, error.code, error.retryable)
@@ -198,10 +266,10 @@ class CaptureProcessor(
     private suspend fun retryOrFail(capture: Capture, code: String, retryable: Boolean): CaptureResult =
         if (retryable && capture.attempts < MAX_ATTEMPTS) {
             release(capture, code, refundAttempt = false)
-            CaptureResult.Released
+            CaptureResult.Released(code)
         } else {
             withContext(NonCancellable) { captureRepository.fail(capture.id, code) }
-            CaptureResult.Failed
+            CaptureResult.Failed(code)
         }
 
     /** Siempre termina, aunque el trabajo se esté cancelando: nunca deja la captura en `PROCESSING`. */

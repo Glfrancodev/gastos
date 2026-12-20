@@ -44,18 +44,19 @@ class CapturesScreenTest {
             screenshotFile = null,
             hasAudio = true,
             audioDurationSeconds = 4,
-            status = CaptureStatus.PENDING,
+            status = CaptureStatus.DONE,
             isPlaying = true
         ),
         CaptureItemUi(
-            id = "cap-no-audio",
+            id = "cap-failed",
             formattedDateTime = "19/12/2026 · 11:00",
             origin = CaptureOrigin.Bank("Yape Bolivia"),
             screenshotFile = null,
             hasAudio = false,
             audioDurationSeconds = null,
-            status = CaptureStatus.PENDING,
-            isPlaying = false
+            status = CaptureStatus.FAILED,
+            isPlaying = false,
+            lastError = "audio_unreadable"
         )
     )
 
@@ -88,7 +89,7 @@ class CapturesScreenTest {
     }
 
     @Test
-    fun displaysBankAndCashCapturesWithTalkBackDescriptionsAndAudioControls() {
+    fun displaysBankAndCashCapturesWithAudioControls() {
         var toggledAudioId: String? = null
         var dismissedError = false
         var backCalled = false
@@ -97,7 +98,7 @@ class CapturesScreenTest {
 
         composeRule.setContent {
             CapturesScreen(
-                state = CapturesUiState(items = sampleItems(), isLoading = false, playbackError = true),
+                state = CapturesUiState(items = sampleItems().take(2), isLoading = false, playbackError = true),
                 onTogglePlayAudio = { toggledAudioId = it },
                 onDeleteCapture = {},
                 onDismissPlaybackError = { dismissedError = true },
@@ -129,19 +130,78 @@ class CapturesScreenTest {
             .onNodeWithContentDescription("Borrar captura de Altoke (BancoSol), 19/12/2026 · 15:30")
             .assertIsDisplayed()
 
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Efectivo"))
-        composeRule.onNodeWithText("Efectivo").assertIsDisplayed()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Detener"))
         composeRule
             .onNodeWithContentDescription("Detener audio de Efectivo, 19/12/2026 · 12:15")
             .performClick()
         assertThat(toggledAudioId).isEqualTo("cap-cash")
 
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Sin audio"))
-        composeRule.onNodeWithText("Sin audio").assertIsDisplayed()
-
         composeRule.onNodeWithText("Volver").performClick()
         assertThat(backCalled).isTrue()
+    }
+
+    @Test
+    fun displaysDoneAndFailedCapturesWithReprocessAndRetryActions() {
+        var retriedId: String? = null
+        var reprocessedId: String? = null
+
+        composeRule.setContent {
+            CapturesScreen(
+                state = CapturesUiState(items = sampleItems().drop(1), isLoading = false),
+                onTogglePlayAudio = {},
+                onRetryCapture = { retriedId = it },
+                onRequestReprocess = { reprocessedId = it },
+                onDeleteCapture = {},
+                onDismissPlaybackError = {},
+                onBack = {}
+            )
+        }
+
+        composeRule.onNodeWithText("Efectivo").assertIsDisplayed()
+        composeRule.onNodeWithText("Procesada").assertIsDisplayed()
+        composeRule.onNodeWithText("Reprocesar").performClick()
+        assertThat(reprocessedId).isEqualTo("cap-cash")
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Error al procesar"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("No se pudo leer el archivo de audio."))
+        composeRule.onNodeWithText("No se pudo leer el archivo de audio.").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Reintentar"))
+        composeRule.onNodeWithText("Reintentar").performClick()
+        assertThat(retriedId).isEqualTo("cap-failed")
+    }
+
+    @Test
+    fun reprocessConfirmationDialogShowsExplanationAndTriggersConfirmOrDismiss() {
+        var confirmedId: String? = null
+        var dismissed = false
+
+        composeRule.setContent {
+            CapturesScreen(
+                state =
+                    CapturesUiState(
+                        items = sampleItems().take(1),
+                        isLoading = false,
+                        pendingOverwriteReprocessId = "cap-bank",
+                        notice = CapturesNotice.ReprocessBlocked("missing_api_key")
+                    ),
+                onTogglePlayAudio = {},
+                onConfirmReprocessWithOverwrite = { confirmedId = it },
+                onDismissReprocessConfirmation = { dismissed = true },
+                onDeleteCapture = {},
+                onDismissPlaybackError = {},
+                onBack = {}
+            )
+        }
+
+        composeRule.onNodeWithText("¿Reprocesar esta captura?").assertIsDisplayed()
+        composeRule.onNodeWithText("tus gastos corregidos se conservan", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("duplicado", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Cancelar").performClick()
+        assertThat(dismissed).isTrue()
+        assertThat(confirmedId).isNull()
+
+        composeRule.onNodeWithText("Reprocesar").performClick()
+        assertThat(confirmedId).isEqualTo("cap-bank")
     }
 
     @Test

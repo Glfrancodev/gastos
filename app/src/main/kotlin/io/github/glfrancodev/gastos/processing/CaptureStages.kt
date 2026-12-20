@@ -65,12 +65,21 @@ class CaptureStages(
      * @throws io.github.glfrancodev.gastos.processing.extraction.MalformedExtractionException si la
      *   respuesta no trae `items`.
      */
-    suspend fun run(capture: Capture, config: ProcessingConfig): StageOutcome =
+    suspend fun run(capture: Capture, config: ProcessingConfig, overwriteUserChanges: Boolean = false): StageOutcome =
         // La usuaria ya corrigió o borró gastos de esta captura: el automático no los toca (plan, sección 3),
-        // así que no se paga OpenAI para descartar el resultado. Solo se cierra la captura.
-        if (capture.expensesModifiedByUser) complete(capture, emptyList()) else runStages(capture, config)
+        // así que no se paga OpenAI para descartar el resultado. Solo se cierra la captura, salvo en un
+        // reproceso manual confirmado (overwriteUserChanges = true).
+        if (capture.expensesModifiedByUser && !overwriteUserChanges) {
+            complete(capture, emptyList(), overwriteUserChanges = false)
+        } else {
+            runStages(capture, config, overwriteUserChanges)
+        }
 
-    private suspend fun runStages(capture: Capture, config: ProcessingConfig): StageOutcome {
+    private suspend fun runStages(
+        capture: Capture,
+        config: ProcessingConfig,
+        overwriteUserChanges: Boolean
+    ): StageOutcome {
         val afterOcr =
             when (val ocr = runOcr(capture)) {
                 is Step.Next -> ocr.capture
@@ -81,7 +90,7 @@ class CaptureStages(
                 is Step.Next -> transcription.capture
                 is Step.Stop -> return transcription.outcome
             }
-        return extract(afterTranscription, config)
+        return extract(afterTranscription, config, overwriteUserChanges)
     }
 
     /** Resultado intermedio: seguir con la captura actualizada o cortar con un resultado. */
@@ -150,7 +159,11 @@ class CaptureStages(
         return file.takeIf { it.isFile }
     }
 
-    private suspend fun extract(capture: Capture, config: ProcessingConfig): StageOutcome {
+    private suspend fun extract(
+        capture: Capture,
+        config: ProcessingConfig,
+        overwriteUserChanges: Boolean
+    ): StageOutcome {
         val drafts =
             if (ExtractionPrompt.hasContent(capture)) {
                 val request =
@@ -164,17 +177,24 @@ class CaptureStages(
             } else {
                 emptyList()
             }
-        return complete(capture, drafts)
+        return complete(capture, drafts, overwriteUserChanges)
     }
 
     /** Guarda los gastos y cierra la captura; si la extracción ya se pagó, aunque el trabajo se cancele. */
-    private suspend fun complete(capture: Capture, drafts: List<ExpenseDraft>): StageOutcome =
-        when (withContext(NonCancellable) { expenseRepository.completeWithExpenses(capture.id, drafts) }) {
-            is CompleteWithExpensesResult.Saved, is CompleteWithExpensesResult.SkippedUserModified ->
-                StageOutcome.Completed
-
-            is CompleteWithExpensesResult.NotProcessing, CompleteWithExpensesResult.Deleted -> StageOutcome.Gone
+    private suspend fun complete(
+        capture: Capture,
+        drafts: List<ExpenseDraft>,
+        overwriteUserChanges: Boolean
+    ): StageOutcome = when (
+        withContext(NonCancellable) {
+            expenseRepository.completeWithExpenses(capture.id, drafts, overwriteUserChanges)
         }
+    ) {
+        is CompleteWithExpensesResult.Saved, is CompleteWithExpensesResult.SkippedUserModified ->
+            StageOutcome.Completed
+
+        is CompleteWithExpensesResult.NotProcessing, CompleteWithExpensesResult.Deleted -> StageOutcome.Gone
+    }
 
     companion object {
         /** El archivo de audio de la captura no existe o su nombre no es válido. */

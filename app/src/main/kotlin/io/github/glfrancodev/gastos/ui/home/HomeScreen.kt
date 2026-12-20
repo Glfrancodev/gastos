@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -50,6 +51,7 @@ import io.github.glfrancodev.gastos.ui.setup.startActivitySafely
 import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 private val PrimaryActionMinHeight = 64.dp
+private val SecondaryActionMinHeight = 56.dp
 
 /**
  * Ruta de Inicio conectada a [HomeViewModel]. Refresca el estado en `ON_RESUME`, redirige a la
@@ -61,6 +63,7 @@ fun HomeRoute(
     onOpenSettings: () -> Unit,
     onNeedsCategoriesOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenExpenses: () -> Unit = {},
     readinessChecker: CaptureReadinessChecker? = null,
     setupPreferencesStore: SetupPreferencesStore? = null
 ) {
@@ -92,6 +95,7 @@ fun HomeRoute(
     HomeScreen(
         state = state,
         onPrimaryAction = { action -> openSystemSettingsFor(context, action) },
+        onOpenExpenses = onOpenExpenses,
         onOpenSettings = onOpenSettings,
         modifier = modifier
     )
@@ -100,8 +104,8 @@ fun HomeRoute(
 /**
  * Pantalla de Inicio sin estado para la usuaria principal: muestra "Todo listo ✓" cuando el botón
  * flotante está activo, un aviso claro si el botón se apagó, o qué falta configurar, siempre con
- * una sola acción principal grande (≥ 64 dp). Lo técnico vive detrás del engranaje en la barra
- * superior.
+ * una acción principal grande (≥ 64 dp) y acceso a Mis gastos. Lo técnico vive detrás del engranaje
+ * en la barra superior.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,7 +113,8 @@ fun HomeScreen(
     state: HomeUiState,
     onPrimaryAction: (HomePrimaryAction) -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenExpenses: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier,
@@ -140,17 +145,19 @@ fun HomeScreen(
             when (val readiness = state.readiness) {
                 HomeReadiness.Loading -> Text(stringResource(R.string.home_loading))
 
-                HomeReadiness.Ready -> ReadyContent()
+                HomeReadiness.Ready -> ReadyContent(onOpenExpenses = onOpenExpenses)
 
                 HomeReadiness.ServiceTurnedOff ->
                     ServiceTurnedOffContent(
-                        onPrimaryAction = { onPrimaryAction(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS) }
+                        onPrimaryAction = { onPrimaryAction(HomePrimaryAction.OPEN_ACCESSIBILITY_SETTINGS) },
+                        onOpenExpenses = onOpenExpenses
                     )
 
                 is HomeReadiness.NeedsAttention ->
                     NeedsAttentionContent(
                         readiness = readiness,
-                        onPrimaryAction = { onPrimaryAction(readiness.primaryAction) }
+                        onPrimaryAction = { onPrimaryAction(readiness.primaryAction) },
+                        onOpenExpenses = onOpenExpenses
                     )
             }
         }
@@ -158,7 +165,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ReadyContent(modifier: Modifier = Modifier) {
+private fun ReadyContent(onOpenExpenses: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -176,11 +183,25 @@ private fun ReadyContent(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center
         )
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onOpenExpenses,
+            modifier = Modifier.fillMaxWidth().heightIn(min = PrimaryActionMinHeight)
+        ) {
+            Text(
+                text = stringResource(R.string.home_action_open_expenses),
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
     }
 }
 
 @Composable
-private fun ServiceTurnedOffContent(onPrimaryAction: () -> Unit, modifier: Modifier = Modifier) {
+private fun ServiceTurnedOffContent(
+    onPrimaryAction: () -> Unit,
+    onOpenExpenses: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -208,6 +229,15 @@ private fun ServiceTurnedOffContent(onPrimaryAction: () -> Unit, modifier: Modif
                 style = MaterialTheme.typography.titleLarge
             )
         }
+        OutlinedButton(
+            onClick = onOpenExpenses,
+            modifier = Modifier.fillMaxWidth().heightIn(min = SecondaryActionMinHeight)
+        ) {
+            Text(
+                text = stringResource(R.string.home_action_open_expenses),
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
     }
 }
 
@@ -215,6 +245,7 @@ private fun ServiceTurnedOffContent(onPrimaryAction: () -> Unit, modifier: Modif
 private fun NeedsAttentionContent(
     readiness: HomeReadiness.NeedsAttention,
     onPrimaryAction: () -> Unit,
+    onOpenExpenses: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val actionLabelRes =
@@ -255,6 +286,15 @@ private fun NeedsAttentionContent(
             Text(
                 text = stringResource(actionLabelRes),
                 style = MaterialTheme.typography.titleLarge
+            )
+        }
+        OutlinedButton(
+            onClick = onOpenExpenses,
+            modifier = Modifier.fillMaxWidth().heightIn(min = SecondaryActionMinHeight)
+        ) {
+            Text(
+                text = stringResource(R.string.home_action_open_expenses),
+                style = MaterialTheme.typography.titleMedium
             )
         }
     }

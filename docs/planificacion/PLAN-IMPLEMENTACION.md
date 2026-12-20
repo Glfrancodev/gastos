@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 8 hechas en #26, #27, #28, #29, #30, #31, #32 y #33) |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 8 y 10 hechas en #26–#34; falta tarea 9 ADR 0006 tras correr el arnés) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -248,7 +248,7 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 - Definitivos de la captura (negativa del modelo, respuesta incompleta, imagen o audio ilegibles sin otra fuente): `FAILED`.
 - Si WorkManager corta el trabajo, la captura en curso vuelve a `PENDING` devolviendo el intento; lo que ya se pagó (la transcripción, el resultado de la extracción) se guarda igual.
 - Una captura con gastos corregidos por la usuaria se cierra sin llamar a OpenAI.
-- "Reintentar" a mano (`requeue`) pone los intentos en cero.
+- "Reintentar" a mano (`requeue`) pone los intentos en cero y borra el último error. Si un "Reprocesar" confirmado (con gastos corregidos) no se puede hacer en el momento, la usuaria lo vuelve a pedir: el worker cierra la captura sin pisar sus correcciones.
 
 **Recuperación.** Al empezar, toda captura en `PROCESSING` vuelve a `PENDING`: la corrida tiene un candado y la app un solo proceso, así que una captura en `PROCESSING` solo puede haber quedado de un proceso muerto (HiOS lo mató a mitad de una llamada o se reinició el celular). `CaptureRepository.recoverStuckProcessing` conserva la ventana de 10 minutos para otros usos.
 
@@ -875,6 +875,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
     - "Ver captura", "escuchar audio" y "qué entendió la IA" (transcripción).
     - En Ajustes → Capturas: reprocesar y reintentar las fallidas.
     - `🔎 Neon`.
+    - ✅ Hecho en #34 (2026-12-20). Pantalla **Mis gastos** (`ui/expenses/`, accesible desde Inicio) con lista más nueva arriba, monto en Bs (`Long` centavos, parseo con coma o punto reutilizando `BolivianAmount.parseCents`), categoría (solo habilitadas más "Otros", conservando la histórica si fue desactivada), destinatario, fecha (escrita y `DatePicker` en `America/La_Paz` sin corrimiento UTC), descripción, borrado con confirmación y vistas "Ver captura" (`FileStoreThumbnailLoader`), "Escuchar audio" (`CaptureAudioPlayer`) y "Qué entendió la IA" (`transcriptText`). *Ajustes → Capturas* muestra el estado y `lastError` en palabras simples, **Reintentar** (`FAILED`) y **Reprocesar** (`DONE`, directo si `hasUserChanges` es falso y con confirmación si la usuaria corrigió o borró gastos). `CaptureProcessor.reprocessNow` corre bajo el mismo `Mutex` que `processPending` en `AppContainer.applicationScope` pasando `overwriteUserChanges = true` a `CaptureStages` y devolviendo `ReprocessResult` a la UI.
 
 **Checklist: Agente**
 - [ ] Cobertura ≥ 80 % en `processing/` (Kover verificado en CI).
@@ -1109,5 +1110,7 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - El esquema de extracción pide dos montos como texto (`receiptAmount` y `spokenAmount`) en vez de `amount`, para que la prioridad del comprobante y la conversión a centavos sean código con tests (sección 3).
 - 2026-12-20 — Ajustes de F4 · tarea 7 (#32):
   - El procesamiento también se frena sin categorías elegidas, espera 2 minutos a las capturas nuevas (audio tardío) y tiene una política de errores explícita con tope de 5 intentos (sección 3).
+- 2026-12-20 — F4 · tarea 10 (#34):
+  - Pantalla **Mis gastos** accesible desde Inicio (lista, edición con `editedByUser`, borrado con confirmación, captura/audio/transcripción) y acciones **Reintentar** / **Reprocesar** en *Ajustes → Capturas* con `CaptureProcessor.reprocessNow` (mismo `Mutex` que `processPending`, `overwriteUserChanges = true`, ejecutado en `AppContainer.applicationScope`).
 - 2026-12-20 — F4 · tarea 8 (#33):
   - Arnés JVM `:app:evaluateExtraction` fuera del CI (sin módulos nuevos), documentado en `docs/PRUEBAS-MANUALES.md` y `docs/privacidad/README.md`, con reporte numérico en `app/build/reports/evaluation/latest.md` y emparejamiento óptimo 1 a 1 por muestra.

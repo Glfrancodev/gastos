@@ -103,6 +103,29 @@ class MainActivityTest {
     }
 
     @Test
+    fun opensExpensesFromHomeAndComesBack() {
+        completeCategoriesOnboarding()
+
+        val openExpenses = composeRule.activity.getString(R.string.home_action_open_expenses)
+        val expensesTitle = composeRule.activity.getString(R.string.expenses_title)
+        val emptyExpenses = composeRule.activity.getString(R.string.expenses_empty_title)
+        val back = composeRule.activity.getString(R.string.settings_back)
+        val homeTitle = composeRule.activity.getString(R.string.home_title)
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(openExpenses).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(openExpenses).performScrollTo().performClick()
+        composeRule.onNodeWithText(expensesTitle).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(emptyExpenses).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(emptyExpenses).assertIsDisplayed()
+        composeRule.onNodeWithText(back).performClick()
+        composeRule.onNodeWithText(homeTitle).assertIsDisplayed()
+    }
+
+    @Test
     fun opensSetupWizardFromSettingsThenBankAppsAndReturnsStepByStep() {
         completeCategoriesOnboarding()
 

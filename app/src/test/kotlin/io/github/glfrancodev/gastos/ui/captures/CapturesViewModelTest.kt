@@ -1,7 +1,6 @@
 package io.github.glfrancodev.gastos.ui.captures
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
@@ -11,18 +10,28 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import io.github.glfrancodev.gastos.R
 import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.CaptureDraft
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.CaptureStatus
+import io.github.glfrancodev.gastos.data.ExpenseDraft
+import io.github.glfrancodev.gastos.data.ExpenseEdit
+import io.github.glfrancodev.gastos.data.ExpenseRepository
 import io.github.glfrancodev.gastos.data.FakeFileStore
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.GastosDatabase
+import io.github.glfrancodev.gastos.data.PaymentMethod
+import io.github.glfrancodev.gastos.processing.CaptureProcessor
+import io.github.glfrancodev.gastos.processing.CaptureStages
+import io.github.glfrancodev.gastos.processing.ReprocessResult
 import io.github.glfrancodev.gastos.settings.AppLabelResolver
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -68,6 +77,21 @@ class CapturesFormattingTest {
         assertThat(formatAudioDurationSeconds(7_200L)).isEqualTo(7)
         assertThat(formatAudioDurationSeconds(7_600L)).isEqualTo(8)
     }
+
+    @Test
+    fun mapsCaptureErrorCodesToSimpleMessages() {
+        assertThat(captureErrorMessageRes(CaptureProcessor.MISSING_API_KEY))
+            .isEqualTo(R.string.captures_error_missing_api_key)
+        assertThat(captureErrorMessageRes(CaptureProcessor.CATEGORIES_NOT_CHOSEN))
+            .isEqualTo(R.string.captures_error_categories_not_chosen)
+        assertThat(captureErrorMessageRes(CaptureStages.AUDIO_FILE_MISSING))
+            .isEqualTo(R.string.captures_error_audio_missing)
+        assertThat(captureErrorMessageRes("unauthorized")).isEqualTo(R.string.captures_error_unauthorized)
+        assertThat(captureErrorMessageRes("network")).isEqualTo(R.string.captures_error_network)
+        assertThat(captureErrorMessageRes("ocr_invalid_image")).isEqualTo(R.string.captures_error_ocr_invalid_image)
+        assertThat(captureErrorMessageRes("something_unknown")).isEqualTo(R.string.captures_error_unknown)
+        assertThat(captureErrorMessageRes(null)).isEqualTo(R.string.captures_error_unknown)
+    }
 }
 
 private class FakeCaptureAudioPlayer : CaptureAudioPlayer {
@@ -102,17 +126,28 @@ class CapturesViewModelTest {
     private lateinit var database: GastosDatabase
     private lateinit var fileStore: FakeFileStore
     private lateinit var repository: CaptureRepository
+    private lateinit var expenseRepository: ExpenseRepository
     private lateinit var audioPlayer: FakeCaptureAudioPlayer
+    private lateinit var reprocessScope: CoroutineScope
+    private var processingRequests = 0
+    private val reprocessCalls = mutableListOf<String>()
+    private var nextReprocessResult: ReprocessResult = ReprocessResult.Completed
+    private var reprocessFailure: Exception? = null
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        database =
-            Room.inMemoryDatabaseBuilder(context, GastosDatabase::class.java).allowMainThreadQueries().build()
+        database = GastosDatabase.inMemoryBuilder(context).allowMainThreadQueries().build()
         fileStore = FakeFileStore()
         repository = CaptureRepository(database, fileStore)
+        expenseRepository = ExpenseRepository(database)
         audioPlayer = FakeCaptureAudioPlayer()
+        reprocessScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        processingRequests = 0
+        reprocessCalls.clear()
+        nextReprocessResult = ReprocessResult.Completed
+        reprocessFailure = null
     }
 
     @After
@@ -126,12 +161,23 @@ class CapturesViewModelTest {
         onResolve: (String) -> Unit = {}
     ): CapturesViewModel = CapturesViewModel(
         captureRepository = repository,
+        expenseRepository = expenseRepository,
         fileStore = fileStore,
         appLabelResolver =
             AppLabelResolver { pkg ->
                 onResolve(pkg)
                 labels[pkg]
             },
+        processingActions =
+            CaptureProcessingActions(
+                processingTrigger = { processingRequests += 1 },
+                reprocessNow = { id ->
+                    reprocessCalls += id
+                    reprocessFailure?.let { throw it }
+                    nextReprocessResult
+                },
+                reprocessScope = reprocessScope
+            ),
         audioPlayer = audioPlayer
     )
 
@@ -302,6 +348,136 @@ class CapturesViewModelTest {
 
         viewModel.uiState.first { it.items.isEmpty() }
         assertThat(audioPlayer.stopCount).isEqualTo(stopsBeforeDelete + 1)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun retryFailedCaptureRequeuesResetsAttemptsAndRequestsProcessing() = runTest(testDispatcher) {
+        repository.create(CaptureDraft(id = "c1", screenText = "Bs 10"))
+        repository.startProcessing("c1")
+        repository.fail("c1", "refusal")
+        val viewModel = createViewModel()
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        val failedState = viewModel.uiState.first { it.items.firstOrNull()?.status == CaptureStatus.FAILED }
+        assertThat(failedState.items.single().lastError).isEqualTo("refusal")
+
+        viewModel.onRetryCapture("c1")
+        assertThat(viewModel.uiState.first { it.notice == CapturesNotice.QueuedForProcessing }.notice)
+            .isEqualTo(CapturesNotice.QueuedForProcessing)
+
+        val updated = checkNotNull(repository.get("c1"))
+        assertThat(updated.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(updated.attempts).isEqualTo(0)
+        assertThat(processingRequests).isEqualTo(1)
+
+        viewModel.onDismissNotice()
+        assertThat(viewModel.uiState.first { it.notice == null }.notice).isNull()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun reprocessWithoutUserChangesRequeuesDirectlyWithoutConfirmation() = runTest(testDispatcher) {
+        repository.create(CaptureDraft(id = "c1", screenText = "Bs 25,50"))
+        repository.startProcessing("c1")
+        expenseRepository.completeWithExpenses(
+            "c1",
+            listOf(
+                ExpenseDraft(
+                    amountCents = 2_550L,
+                    occurredAt = 1_000L,
+                    categoryId = "mercado_comida",
+                    paymentMethod = PaymentMethod.QR,
+                    description = "pan",
+                    confidence = 0.9
+                )
+            )
+        )
+        val viewModel = createViewModel()
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.items.firstOrNull()?.status == CaptureStatus.DONE }
+
+        viewModel.onRequestReprocess("c1")
+        viewModel.uiState.first {
+            it.items.firstOrNull()?.status == CaptureStatus.PENDING &&
+                it.notice == CapturesNotice.QueuedForProcessing
+        }
+
+        assertThat(viewModel.uiState.value.pendingOverwriteReprocessId).isNull()
+        assertThat(checkNotNull(repository.get("c1")).status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(processingRequests).isEqualTo(1)
+        assertThat(reprocessCalls).isEmpty()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun reprocessWithUserChangesAsksConfirmationThenRunsOnApplicationScope() = runTest(testDispatcher) {
+        repository.create(CaptureDraft(id = "c1", screenText = "Bs 25,50"))
+        repository.startProcessing("c1")
+        expenseRepository.completeWithExpenses(
+            "c1",
+            listOf(
+                ExpenseDraft(
+                    amountCents = 2_550L,
+                    occurredAt = 1_000L,
+                    categoryId = "mercado_comida",
+                    paymentMethod = PaymentMethod.QR,
+                    description = "pan",
+                    confidence = 0.9
+                )
+            )
+        )
+        val saved = expenseRepository.getByCapture("c1").single()
+        expenseRepository.edit(
+            saved.id,
+            ExpenseEdit(3_000L, "casa", payee = null, occurredAt = 1_000L, description = "corregido")
+        )
+        val viewModel = createViewModel()
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.uiState.first { it.items.firstOrNull()?.status == CaptureStatus.DONE }
+
+        viewModel.onRequestReprocess("c1")
+        val asking = viewModel.uiState.first { it.pendingOverwriteReprocessId == "c1" }
+        assertThat(asking.pendingOverwriteReprocessId).isEqualTo("c1")
+        assertThat(reprocessCalls).isEmpty()
+        assertThat(processingRequests).isEqualTo(0)
+
+        viewModel.onDismissReprocessConfirmation()
+        assertThat(viewModel.uiState.first { it.pendingOverwriteReprocessId == null }.pendingOverwriteReprocessId)
+            .isNull()
+
+        viewModel.onRequestReprocess("c1")
+        viewModel.uiState.first { it.pendingOverwriteReprocessId == "c1" }
+        nextReprocessResult = ReprocessResult.Completed
+        viewModel.onConfirmReprocessWithOverwrite("c1")
+        advanceUntilIdle()
+
+        assertThat(reprocessCalls).containsExactly("c1")
+        val doneNotice = viewModel.uiState.first { it.notice == CapturesNotice.ReprocessCompleted }
+        assertThat(doneNotice.pendingOverwriteReprocessId).isNull()
+
+        nextReprocessResult = ReprocessResult.Blocked(CaptureProcessor.MISSING_API_KEY)
+        viewModel.onConfirmReprocessWithOverwrite("c1")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.first { it.notice is CapturesNotice.ReprocessBlocked }.notice)
+            .isEqualTo(CapturesNotice.ReprocessBlocked(CaptureProcessor.MISSING_API_KEY))
+
+        nextReprocessResult = ReprocessResult.WillRetry("network")
+        viewModel.onConfirmReprocessWithOverwrite("c1")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.first { it.notice is CapturesNotice.ReprocessWillRetry }.notice)
+            .isEqualTo(CapturesNotice.ReprocessWillRetry("network"))
+        assertThat(processingRequests).isEqualTo(1)
+
+        // Un error inesperado (por ejemplo, SQLite sin espacio) no cierra la app: queda como fallido.
+        reprocessFailure = android.database.sqlite.SQLiteFullException("disk full")
+        viewModel.onConfirmReprocessWithOverwrite("c1")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.first { it.notice is CapturesNotice.ReprocessFailed }.notice)
+            .isEqualTo(CapturesNotice.ReprocessFailed(CaptureProcessor.INTERNAL_ERROR))
 
         collector.cancel()
     }

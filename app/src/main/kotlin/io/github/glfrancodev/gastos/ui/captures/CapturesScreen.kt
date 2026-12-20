@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,15 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,8 +41,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -62,7 +55,6 @@ import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 
 private val ThumbnailWidth = 72.dp
 private val ThumbnailHeight = 96.dp
-private val MinActionTouchHeight = 48.dp
 
 /** Ajustes → Capturas connected to [CapturesViewModel] and [FileStoreThumbnailLoader]. */
 @Composable
@@ -74,8 +66,15 @@ fun CapturesRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
         remember(container) {
             CapturesViewModel.factory(
                 captureRepository = container.captureRepository,
+                expenseRepository = container.expenseRepository,
                 fileStore = container.fileStore,
-                appLabelResolver = container.appLabelResolver
+                appLabelResolver = container.appLabelResolver,
+                processingActions =
+                    CaptureProcessingActions(
+                        processingTrigger = container.processingScheduler,
+                        reprocessNow = container.captureProcessor::reprocessNow,
+                        reprocessScope = container.applicationScope
+                    )
             )
         }
     val capturesViewModel: CapturesViewModel = viewModel(factory = factory)
@@ -95,8 +94,13 @@ fun CapturesRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     CapturesScreen(
         state = state,
         onTogglePlayAudio = capturesViewModel::onTogglePlayAudio,
+        onRetryCapture = capturesViewModel::onRetryCapture,
+        onRequestReprocess = capturesViewModel::onRequestReprocess,
+        onConfirmReprocessWithOverwrite = capturesViewModel::onConfirmReprocessWithOverwrite,
+        onDismissReprocessConfirmation = capturesViewModel::onDismissReprocessConfirmation,
         onDeleteCapture = capturesViewModel::onDeleteCapture,
         onDismissPlaybackError = capturesViewModel::onDismissPlaybackError,
+        onDismissNotice = capturesViewModel::onDismissNotice,
         onBack = onBack,
         peekThumbnail = { fileName -> thumbnailLoader.peekThumbnail(fileName, thumbWidthPx, thumbHeightPx) },
         loadThumbnail = { fileName -> thumbnailLoader.loadThumbnail(fileName, thumbWidthPx, thumbHeightPx) },
@@ -106,7 +110,8 @@ fun CapturesRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * Stateless screen listing saved captures with timestamp, bank or cash origin, downsampled
- * screenshot thumbnail, audio playback, status, and delete with confirmation.
+ * screenshot thumbnail, audio playback, processing status (with plain-Spanish error), retry /
+ * reprocess actions, and delete with confirmation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,36 +122,30 @@ fun CapturesScreen(
     onDismissPlaybackError: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryCapture: (captureId: String) -> Unit = {},
+    onRequestReprocess: (captureId: String) -> Unit = {},
+    onConfirmReprocessWithOverwrite: (captureId: String) -> Unit = {},
+    onDismissReprocessConfirmation: () -> Unit = {},
+    onDismissNotice: () -> Unit = {},
     peekThumbnail: (fileName: String) -> Bitmap? = { null },
     loadThumbnail: suspend (fileName: String) -> Bitmap? = { null }
 ) {
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
     pendingDeleteId?.let { idToDelete ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
-            title = { Text(stringResource(R.string.captures_delete_dialog_title)) },
-            text = { Text(stringResource(R.string.captures_delete_dialog_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteId = null
-                        onDeleteCapture(idToDelete)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.heightIn(min = MinActionTouchHeight)
-                ) {
-                    Text(stringResource(R.string.captures_delete))
-                }
+        DeleteCaptureDialog(
+            onConfirm = {
+                pendingDeleteId = null
+                onDeleteCapture(idToDelete)
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingDeleteId = null },
-                    modifier = Modifier.heightIn(min = MinActionTouchHeight)
-                ) {
-                    Text(stringResource(R.string.captures_delete_cancel))
-                }
-            }
+            onDismiss = { pendingDeleteId = null }
+        )
+    }
+
+    state.pendingOverwriteReprocessId?.let { idToReprocess ->
+        ReprocessOverwriteDialog(
+            onConfirm = { onConfirmReprocessWithOverwrite(idToReprocess) },
+            onDismiss = onDismissReprocessConfirmation
         )
     }
 
@@ -156,7 +155,7 @@ fun CapturesScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.captures_title)) },
                 navigationIcon = {
-                    TextButton(onClick = onBack, modifier = Modifier.heightIn(min = MinActionTouchHeight)) {
+                    TextButton(onClick = onBack, modifier = Modifier.heightIn(min = CaptureActionMinHeight)) {
                         Text(stringResource(R.string.settings_back))
                     }
                 }
@@ -165,11 +164,20 @@ fun CapturesScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (state.playbackError) {
-                PlaybackErrorBanner(onDismiss = onDismissPlaybackError)
+                CapturesBanner(
+                    message = stringResource(R.string.captures_audio_error),
+                    isError = true,
+                    onDismiss = onDismissPlaybackError
+                )
+            }
+            state.notice?.let { notice ->
+                CapturesNoticeBanner(notice = notice, onDismiss = onDismissNotice)
             }
             CapturesBody(
                 state = state,
                 onTogglePlayAudio = onTogglePlayAudio,
+                onRetryCapture = onRetryCapture,
+                onRequestReprocess = onRequestReprocess,
                 onRequestDelete = { pendingDeleteId = it },
                 peekThumbnail = peekThumbnail,
                 loadThumbnail = loadThumbnail
@@ -179,37 +187,11 @@ fun CapturesScreen(
 }
 
 @Composable
-private fun PlaybackErrorBanner(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.captures_audio_error),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = MinActionTouchHeight)) {
-                Text(
-                    text = stringResource(R.string.captures_dismiss_error),
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CapturesBody(
     state: CapturesUiState,
     onTogglePlayAudio: (captureId: String) -> Unit,
+    onRetryCapture: (captureId: String) -> Unit,
+    onRequestReprocess: (captureId: String) -> Unit,
     onRequestDelete: (captureId: String) -> Unit,
     peekThumbnail: (fileName: String) -> Bitmap?,
     loadThumbnail: suspend (fileName: String) -> Bitmap?,
@@ -229,10 +211,7 @@ private fun CapturesBody(
         }
 
         state.items.isEmpty() -> {
-            Box(
-                modifier = modifier.fillMaxSize().padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -262,6 +241,8 @@ private fun CapturesBody(
                     CaptureCard(
                         item = item,
                         onTogglePlayAudio = { onTogglePlayAudio(item.id) },
+                        onRetry = { onRetryCapture(item.id) },
+                        onReprocess = { onRequestReprocess(item.id) },
                         onRequestDelete = { onRequestDelete(item.id) },
                         peekThumbnail = peekThumbnail,
                         loadThumbnail = loadThumbnail
@@ -276,6 +257,8 @@ private fun CapturesBody(
 private fun CaptureCard(
     item: CaptureItemUi,
     onTogglePlayAudio: () -> Unit,
+    onRetry: () -> Unit,
+    onReprocess: () -> Unit,
     onRequestDelete: () -> Unit,
     peekThumbnail: (fileName: String) -> Bitmap?,
     loadThumbnail: suspend (fileName: String) -> Bitmap?,
@@ -286,43 +269,81 @@ private fun CaptureCard(
             CaptureOrigin.Cash -> stringResource(R.string.captures_cash)
             is CaptureOrigin.Bank -> origin.displayName
         }
+    val effectiveStatus = if (item.isReprocessing) CaptureStatus.PROCESSING else item.status
 
     OutlinedCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                if (item.screenshotFile != null) {
-                    CaptureThumbnail(
-                        fileName = item.screenshotFile,
-                        peekThumbnail = peekThumbnail,
-                        loadThumbnail = loadThumbnail
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(text = originText, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = item.formattedDateTime,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    StatusBadge(status = item.status)
-                }
-            }
+            CaptureCardHeader(
+                item = item,
+                originText = originText,
+                effectiveStatus = effectiveStatus,
+                peekThumbnail = peekThumbnail,
+                loadThumbnail = loadThumbnail
+            )
             CaptureActionsRow(
                 item = item,
+                effectiveStatus = effectiveStatus,
                 originLabel = originText,
                 onTogglePlayAudio = onTogglePlayAudio,
+                onRetry = onRetry,
+                onReprocess = onReprocess,
                 onRequestDelete = onRequestDelete
             )
+        }
+    }
+}
+
+@Composable
+private fun CaptureCardHeader(
+    item: CaptureItemUi,
+    originText: String,
+    effectiveStatus: CaptureStatus,
+    peekThumbnail: (fileName: String) -> Bitmap?,
+    loadThumbnail: suspend (fileName: String) -> Bitmap?,
+    modifier: Modifier = Modifier
+) {
+    val showErrorDetail =
+        effectiveStatus == CaptureStatus.FAILED ||
+            (effectiveStatus == CaptureStatus.PENDING && item.lastError != null)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (item.screenshotFile != null) {
+            CaptureThumbnail(
+                fileName = item.screenshotFile,
+                peekThumbnail = peekThumbnail,
+                loadThumbnail = loadThumbnail
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(text = originText, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = item.formattedDateTime,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            CaptureStatusBadge(status = effectiveStatus)
+            if (showErrorDetail) {
+                Text(
+                    text = stringResource(captureErrorMessageRes(item.lastError)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                        if (effectiveStatus == CaptureStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                )
+            }
         }
     }
 }
@@ -387,113 +408,6 @@ private fun CaptureThumbnail(
     }
 }
 
-@Composable
-private fun StatusBadge(status: CaptureStatus, modifier: Modifier = Modifier) {
-    val labelRes =
-        when (status) {
-            CaptureStatus.PENDING -> R.string.captures_status_pending
-            CaptureStatus.PROCESSING -> R.string.captures_status_processing
-            CaptureStatus.DONE -> R.string.captures_status_done
-            CaptureStatus.FAILED -> R.string.captures_status_failed
-        }
-    val containerColor =
-        when (status) {
-            CaptureStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
-            CaptureStatus.DONE -> MaterialTheme.colorScheme.primaryContainer
-            CaptureStatus.PENDING, CaptureStatus.PROCESSING -> MaterialTheme.colorScheme.secondaryContainer
-        }
-    val contentColor =
-        when (status) {
-            CaptureStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
-            CaptureStatus.DONE -> MaterialTheme.colorScheme.onPrimaryContainer
-            CaptureStatus.PENDING, CaptureStatus.PROCESSING -> MaterialTheme.colorScheme.onSecondaryContainer
-        }
-
-    Surface(
-        modifier = modifier,
-        color = containerColor,
-        shape = RoundedCornerShape(6.dp)
-    ) {
-        Text(
-            text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun CaptureActionsRow(
-    item: CaptureItemUi,
-    originLabel: String,
-    onTogglePlayAudio: () -> Unit,
-    onRequestDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val deleteDescription = stringResource(R.string.captures_delete_cd, originLabel, item.formattedDateTime)
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (item.hasAudio) {
-            val label =
-                when {
-                    item.isPlaying -> stringResource(R.string.captures_stop_audio)
-
-                    item.audioDurationSeconds != null ->
-                        stringResource(R.string.captures_play_audio_duration, item.audioDurationSeconds)
-
-                    else -> stringResource(R.string.captures_play_audio)
-                }
-            val audioDescription =
-                when {
-                    item.isPlaying ->
-                        stringResource(R.string.captures_stop_audio_cd, originLabel, item.formattedDateTime)
-
-                    item.audioDurationSeconds != null ->
-                        stringResource(
-                            R.string.captures_play_audio_duration_cd,
-                            originLabel,
-                            item.formattedDateTime,
-                            item.audioDurationSeconds
-                        )
-
-                    else ->
-                        stringResource(R.string.captures_play_audio_cd, originLabel, item.formattedDateTime)
-                }
-            FilledTonalButton(
-                onClick = onTogglePlayAudio,
-                modifier =
-                    Modifier
-                        .heightIn(min = MinActionTouchHeight)
-                        .semantics { contentDescription = audioDescription }
-            ) {
-                Text(label)
-            }
-        } else {
-            Text(
-                text = stringResource(R.string.captures_no_audio),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        TextButton(
-            onClick = onRequestDelete,
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            modifier =
-                Modifier
-                    .heightIn(min = MinActionTouchHeight)
-                    .semantics { contentDescription = deleteDescription }
-        ) {
-            Text(stringResource(R.string.captures_delete))
-        }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun CapturesScreenPreview() {
@@ -510,7 +424,7 @@ private fun CapturesScreenPreview() {
                                 screenshotFile = "cap-1.png",
                                 hasAudio = true,
                                 audioDurationSeconds = 7,
-                                status = CaptureStatus.PENDING,
+                                status = CaptureStatus.DONE,
                                 isPlaying = false
                             ),
                             CaptureItemUi(
@@ -520,8 +434,9 @@ private fun CapturesScreenPreview() {
                                 screenshotFile = null,
                                 hasAudio = true,
                                 audioDurationSeconds = 4,
-                                status = CaptureStatus.PENDING,
-                                isPlaying = true
+                                status = CaptureStatus.FAILED,
+                                isPlaying = true,
+                                lastError = "audio_unreadable"
                             )
                         ),
                     isLoading = false

@@ -27,18 +27,25 @@ class HomeScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun readyStateShowsTodoListoAndSettingsGear() {
+    fun readyStateShowsTodoListoExpensesActionAndSettingsGear() {
         var settingsOpened = false
+        var expensesOpened = false
         composeRule.setContent {
             HomeScreen(
                 state = HomeUiState(readiness = HomeReadiness.Ready),
                 onPrimaryAction = {},
+                onOpenExpenses = { expensesOpened = true },
                 onOpenSettings = { settingsOpened = true }
             )
         }
 
         composeRule.onNodeWithText("Todo listo ✓").assertIsDisplayed()
         composeRule.onNodeWithText("El botón está activo", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Ver mis gastos")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+            .performClick()
+        assertThat(expensesOpened).isTrue()
         composeRule.onNodeWithContentDescription("Ajustes").performClick()
         assertThat(settingsOpened).isTrue()
     }
