@@ -10,7 +10,9 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isTrue
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.text.Text
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -42,7 +44,6 @@ class MlKitOcrEngineTest {
         val engine =
             MlKitOcrEngine(
                 ioDispatcher = dispatcher,
-                defaultDispatcher = dispatcher,
                 maxDimensionPx = OcrBitmapDecoder.DEFAULT_MAX_DIMENSION_PX,
                 maxPixels = OcrBitmapDecoder.DEFAULT_MAX_PIXELS,
                 recognizerFactory = {
@@ -78,7 +79,6 @@ class MlKitOcrEngineTest {
         val engine =
             MlKitOcrEngine(
                 ioDispatcher = dispatcher,
-                defaultDispatcher = dispatcher,
                 maxDimensionPx = 100,
                 maxPixels = 10_000,
                 recognizerFactory = {
@@ -111,7 +111,6 @@ class MlKitOcrEngineTest {
         val engine =
             MlKitOcrEngine(
                 ioDispatcher = dispatcher,
-                defaultDispatcher = dispatcher,
                 maxDimensionPx = OcrBitmapDecoder.DEFAULT_MAX_DIMENSION_PX,
                 maxPixels = OcrBitmapDecoder.DEFAULT_MAX_PIXELS,
                 recognizerFactory = {
@@ -145,7 +144,6 @@ class MlKitOcrEngineTest {
             val engine =
                 MlKitOcrEngine(
                     ioDispatcher = dispatcher,
-                    defaultDispatcher = dispatcher,
                     maxDimensionPx = OcrBitmapDecoder.DEFAULT_MAX_DIMENSION_PX,
                     maxPixels = OcrBitmapDecoder.DEFAULT_MAX_PIXELS,
                     recognizerFactory = {
@@ -170,22 +168,30 @@ class MlKitOcrEngineTest {
     }
 
     @Test
-    fun cancellationWhileInFlightPropagatesAndRecyclesOnlyWhenTaskFinishes() = runTest {
+    fun cancellationWhileInFlightSerializesNextRecognitionAndRecyclesWhenTaskFinishes() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val png = writeGeneratedPng("inflight.png", width = 64, height = 64)
-        var inFlightBitmap: Bitmap? = null
-        var completeLater: ((Result<String>) -> Unit)? = null
+        val png1 = writeGeneratedPng("first.png", width = 64, height = 64)
+        val png2 = writeGeneratedPng("second.png", width = 64, height = 64)
+        var firstBitmap: Bitmap? = null
+        var completeFirst: ((Result<String>) -> Unit)? = null
+        var calls = 0
         val engine =
             MlKitOcrEngine(
                 ioDispatcher = dispatcher,
-                defaultDispatcher = dispatcher,
                 maxDimensionPx = OcrBitmapDecoder.DEFAULT_MAX_DIMENSION_PX,
                 maxPixels = OcrBitmapDecoder.DEFAULT_MAX_PIXELS,
                 recognizerFactory = {
                     object : BitmapTextRecognizer {
                         override fun recognize(bitmap: Bitmap, onComplete: (Result<String>) -> Unit) {
-                            inFlightBitmap = bitmap
-                            completeLater = onComplete
+                            calls++
+                            if (calls == 1) {
+                                firstBitmap = bitmap
+                                completeFirst = onComplete
+                            } else {
+                                // El primero ya tiene que haber reciclado su bitmap antes de empezar el segundo.
+                                assertThat(firstBitmap!!.isRecycled).isTrue()
+                                onComplete(Result.success("segundo"))
+                            }
                         }
 
                         override fun close() = Unit
@@ -194,30 +200,92 @@ class MlKitOcrEngineTest {
             )
 
         var caughtCancellation = false
-        val job =
+        val job1 =
             launch(dispatcher) {
                 try {
-                    engine.recognize(png)
+                    engine.recognize(png1)
                 } catch (e: CancellationException) {
                     caughtCancellation = true
                     throw e
                 }
             }
         advanceUntilIdle()
-        val bitmap = requireNotNull(inFlightBitmap)
-        assertThat(bitmap.isRecycled).isFalse()
+        val bitmap1 = requireNotNull(firstBitmap)
+        assertThat(bitmap1.isRecycled).isFalse()
 
+        job1.cancel()
+        advanceUntilIdle()
+        assertThat(caughtCancellation).isTrue()
+        assertThat(bitmap1.isRecycled).isFalse()
+
+        // Un segundo reconocimiento espera al Mutex hasta que la tarea cancelada termine.
+        var secondResult: OcrResult? = null
+        val job2 = launch(dispatcher) { secondResult = engine.recognize(png2) }
+        advanceUntilIdle()
+        assertThat(calls).isEqualTo(1)
+        assertThat(secondResult).isEqualTo(null)
+
+        completeFirst!!.invoke(Result.success("tarde"))
+        advanceUntilIdle()
+        job2.join()
+
+        assertThat(bitmap1.isRecycled).isTrue()
+        assertThat(calls).isEqualTo(2)
+        assertThat(secondResult).isEqualTo(OcrResult.Success("segundo"))
+        engine.close()
+    }
+
+    @Test
+    fun releaseWaitsForInFlightTaskClosesNativeRecognizerAndAllowsNextBatch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val png = writeGeneratedPng("batch.png", width = 64, height = 64)
+        var created = 0
+        var closed = 0
+        var completeFirst: ((Result<String>) -> Unit)? = null
+        val engine =
+            MlKitOcrEngine(
+                ioDispatcher = dispatcher,
+                maxDimensionPx = OcrBitmapDecoder.DEFAULT_MAX_DIMENSION_PX,
+                maxPixels = OcrBitmapDecoder.DEFAULT_MAX_PIXELS,
+                recognizerFactory = {
+                    created++
+                    val instance = created
+                    object : BitmapTextRecognizer {
+                        override fun recognize(bitmap: Bitmap, onComplete: (Result<String>) -> Unit) {
+                            if (instance == 1) {
+                                completeFirst = onComplete
+                            } else {
+                                onComplete(Result.success("lote-2"))
+                            }
+                        }
+
+                        override fun close() {
+                            closed++
+                        }
+                    }
+                }
+            )
+
+        val job = launch(dispatcher) { engine.recognize(png) }
+        advanceUntilIdle()
         job.cancel()
         advanceUntilIdle()
 
-        assertThat(caughtCancellation).isTrue()
-        // Mientras la tarea nativa sigue usando el bitmap, NO se recicla antes de tiempo.
-        assertThat(bitmap.isRecycled).isFalse()
+        val releaseJob = launch(dispatcher) { engine.release() }
+        advanceUntilIdle()
+        // No se cierra mientras el primer reconocimiento sigue en vuelo.
+        assertThat(closed).isEqualTo(0)
 
-        // Cuando la tarea termina, se recicla sin fallar.
-        completeLater!!.invoke(Result.success("tarde"))
-        assertThat(bitmap.isRecycled).isTrue()
-        engine.close()
+        completeFirst!!.invoke(Result.success("tarde"))
+        advanceUntilIdle()
+        releaseJob.join()
+        assertThat(closed).isEqualTo(1)
+
+        // El siguiente lote vuelve a crear un reconocedor fresco y luego lo libera.
+        assertThat(engine.recognize(png)).isEqualTo(OcrResult.Success("lote-2"))
+        assertThat(created).isEqualTo(2)
+        engine.release()
+        assertThat(closed).isEqualTo(2)
     }
 
     @Test
@@ -228,7 +296,6 @@ class MlKitOcrEngineTest {
         val engine =
             MlKitOcrEngine(
                 ioDispatcher = dispatcher,
-                defaultDispatcher = dispatcher,
                 maxDimensionPx = OcrBitmapDecoder.DEFAULT_MAX_DIMENSION_PX,
                 maxPixels = OcrBitmapDecoder.DEFAULT_MAX_PIXELS,
                 recognizerFactory = {
@@ -251,6 +318,45 @@ class MlKitOcrEngineTest {
         val afterClose = engine.recognize(png)
         assertThat(afterClose).isInstanceOf(OcrResult.Failure::class)
         assertThat((afterClose as OcrResult.Failure).error).isEqualTo(OcrError.EngineFailure())
+    }
+
+    @Test
+    fun mlKitBitmapTextRecognizerMapsSuccessFailureAndCanceledTasks() = runTest {
+        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        try {
+            var closeCount = 0
+            val successRecognizer =
+                MlKitBitmapTextRecognizer(
+                    processBitmap = { Tasks.forResult(Text("Bs 55,00", emptyList<Text.TextBlock>())) },
+                    onClose = { closeCount++ }
+                )
+            var successResult: Result<String>? = null
+            successRecognizer.recognize(bitmap) { successResult = it }
+            assertThat(successResult?.getOrNull()).isEqualTo("Bs 55,00")
+            successRecognizer.close()
+            assertThat(closeCount).isEqualTo(1)
+
+            val mlKitError = MlKitException("boom", MlKitException.UNAVAILABLE)
+            val failureRecognizer =
+                MlKitBitmapTextRecognizer(
+                    processBitmap = { Tasks.forException(mlKitError) },
+                    onClose = {}
+                )
+            var failureResult: Result<String>? = null
+            failureRecognizer.recognize(bitmap) { failureResult = it }
+            assertThat(failureResult?.exceptionOrNull()).isEqualTo(mlKitError)
+
+            val canceledRecognizer =
+                MlKitBitmapTextRecognizer(
+                    processBitmap = { Tasks.forCanceled() },
+                    onClose = {}
+                )
+            var canceledResult: Result<String>? = null
+            canceledRecognizer.recognize(bitmap) { canceledResult = it }
+            assertThat(canceledResult?.exceptionOrNull()).isNotNull().isInstanceOf(CancellationException::class)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun writeGeneratedPng(name: String, width: Int, height: Int): File {

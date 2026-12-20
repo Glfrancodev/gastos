@@ -49,7 +49,12 @@ class AppContainer(context: Context) {
         CaptureOcrProcessor(captureRepository, fileStore, ocrEngine)
     }
     val captureExporter: CaptureExporter by lazy {
-        CaptureExporter(fileStore, CaptureExporter.directoryIn(appContext.cacheDir), ocrEngine = ocrEngine)
+        CaptureExporter(
+            fileStore = fileStore,
+            exportDirectory = CaptureExporter.directoryIn(appContext.cacheDir),
+            ocrEngine = ocrEngine,
+            persistOcrText = { id, text -> captureRepository.saveOcrTextIfAbsent(id, text) }
+        )
     }
     val bankAppsRepository: BankAppsRepository by lazy { BankAppsRepository.from(appContext) }
     val buttonPositionStore: ButtonPositionStore by lazy { ButtonPositionStore.from(appContext) }

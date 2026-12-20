@@ -117,6 +117,35 @@ class CaptureRepository(
     /** Guarda el resultado del OCR; solo mientras la captura se procesa. */
     suspend fun saveOcrText(id: String, text: String): Capture = updateWhileProcessing(id) { it.copy(ocrText = text) }
 
+    /**
+     * Guarda `ocrText` de forma atómica si la captura existe y sigue en `PROCESSING`, distinguiendo
+     * borrado concurrente de cambio de estado (devolviendo la fila real releída). Cualquier error
+     * real de la base (por ejemplo, base cerrada) se propaga.
+     */
+    suspend fun saveOcrTextWhileProcessing(id: String, text: String): SaveOcrWhileProcessingResult =
+        database.withTransaction {
+            val current = dao.get(id)
+            when {
+                current == null -> SaveOcrWhileProcessingResult.Deleted
+
+                current.status != CaptureStatus.PROCESSING -> SaveOcrWhileProcessingResult.NotProcessing(current)
+
+                else -> {
+                    val updated = current.copy(ocrText = text)
+                    dao.update(updated)
+                    SaveOcrWhileProcessingResult.Saved(updated)
+                }
+            }
+        }
+
+    /**
+     * Guarda [text] como `ocrText` en cualquier estado, solo si la columna todavía es `null`
+     * (actualización atómica en SQL; no falla si la fila se borró). Usado por el export para no
+     * repetir el OCR en exportaciones siguientes ni en el worker.
+     * @return `true` si se escribió `ocrText`; `false` si ya existía o la captura no existe.
+     */
+    suspend fun saveOcrTextIfAbsent(id: String, text: String): Boolean = dao.setOcrTextIfAbsent(id, text) > 0
+
     /** Guarda la transcripción; solo mientras la captura se procesa. */
     suspend fun saveTranscript(id: String, text: String): Capture =
         updateWhileProcessing(id) { it.copy(transcriptText = text) }
@@ -139,23 +168,10 @@ class CaptureRepository(
     suspend fun delete(id: String): Boolean {
         val capture = database.withTransaction { dao.get(id)?.also { dao.delete(id) } } ?: return false
         withContext(NonCancellable) {
-            capture.screenshotFile?.let { deleteQuietly(FileKind.SCREENSHOT, it) }
-            capture.audioFile?.let { deleteQuietly(FileKind.AUDIO, it) }
+            capture.screenshotFile?.let { fileStore.deleteQuietly(FileKind.SCREENSHOT, it) }
+            capture.audioFile?.let { fileStore.deleteQuietly(FileKind.AUDIO, it) }
         }
         return true
-    }
-
-    /** Un archivo que no se puede borrar no impide borrar el otro ni la captura. */
-    private suspend fun deleteQuietly(kind: FileKind, name: String) {
-        try {
-            fileStore.delete(kind, name)
-        } catch (_: IOException) {
-            // Orphan file: the row is already gone.
-        } catch (_: SecurityException) {
-            // Same as above.
-        } catch (_: IllegalArgumentException) {
-            // Invalid stored name: nothing to delete.
-        }
     }
 
     private suspend fun transition(id: String, change: (Capture) -> Capture): Capture = database.withTransaction {
@@ -192,10 +208,6 @@ class CaptureRepository(
         )
     }
 
-    /** Fila creada por un audio que llegó antes que el guardado del gesto. */
-    private fun Capture.isAudioOnlyPending(): Boolean = status == CaptureStatus.PENDING &&
-        sourcePackage == null && bankAppId == null && screenshotFile == null && screenText == null
-
     private suspend fun requireCapture(id: String): Capture =
         dao.get(id) ?: throw NoSuchElementException("Capture not found")
 
@@ -203,6 +215,35 @@ class CaptureRepository(
         /** Una captura en `PROCESSING` más de 10 minutos se da por colgada (plan, sección 3). */
         const val STUCK_AFTER_MS = 10 * 60 * 1000L
     }
+}
+
+/** Un archivo que no se puede borrar no impide borrar el otro ni la captura. */
+private suspend fun FileStore.deleteQuietly(kind: FileKind, name: String) {
+    try {
+        delete(kind, name)
+    } catch (_: IOException) {
+        // Orphan file: the row is already gone.
+    } catch (_: SecurityException) {
+        // Same as above.
+    } catch (_: IllegalArgumentException) {
+        // Invalid stored name: nothing to delete.
+    }
+}
+
+/** Fila creada por un audio que llegó antes que el guardado del gesto. */
+private fun Capture.isAudioOnlyPending(): Boolean = status == CaptureStatus.PENDING &&
+    sourcePackage == null && bankAppId == null && screenshotFile == null && screenText == null
+
+/** Resultado atómico de [CaptureRepository.saveOcrTextWhileProcessing]. */
+sealed interface SaveOcrWhileProcessingResult {
+    /** La captura seguía en `PROCESSING` y `ocrText` quedó guardado. */
+    data class Saved(val capture: Capture) : SaveOcrWhileProcessingResult
+
+    /** La captura cambió de estado antes de guardar; [current] es la fila real releída. */
+    data class NotProcessing(val current: Capture) : SaveOcrWhileProcessingResult
+
+    /** La captura fue borrada antes de guardar `ocrText`. */
+    data object Deleted : SaveOcrWhileProcessingResult
 }
 
 /** Datos de una captura nueva. El estado, los intentos y los campos del procesamiento no se pasan. */

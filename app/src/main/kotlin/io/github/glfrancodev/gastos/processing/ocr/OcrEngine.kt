@@ -12,6 +12,13 @@ import java.io.File
 interface OcrEngine {
     /** Reconoce el texto de [imageFile] de forma local. */
     suspend fun recognize(imageFile: File): OcrResult
+
+    /**
+     * Libera los recursos nativos del reconocedor al terminar un lote (por ejemplo un export o una
+     * corrida del worker), para no dejar el pipeline residente en un proceso que sigue vivo por el
+     * servicio de accesibilidad. El siguiente llamado a [recognize] lo vuelve a inicializar.
+     */
+    suspend fun release() = Unit
 }
 
 /** Resultado de [OcrEngine.recognize]. */

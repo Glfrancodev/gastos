@@ -22,16 +22,16 @@ class OcrBitmapDecoderTest {
     val tmp = TemporaryFolder()
 
     @Test
-    fun calculateSampleSizeKeepsStandardPhoneScreenshotsAtFullResolution() {
-        // Samsung A32 (1080x2400) y Tecno Spark 20 Pro (1080x2460)
+    fun calculateSampleSizeKeepsStandardAndQhdPhoneScreenshotsAtFullResolution() {
+        // Samsung A32 (1080x2400), Tecno Spark 20 Pro (1080x2460) y QHD+ (1440x3200 = 4,61 MP)
         assertThat(OcrBitmapDecoder.calculateSampleSize(1_080, 2_400)).isEqualTo(1)
         assertThat(OcrBitmapDecoder.calculateSampleSize(1_080, 2_460)).isEqualTo(1)
+        assertThat(OcrBitmapDecoder.calculateSampleSize(1_440, 3_200)).isEqualTo(1)
         assertThat(OcrBitmapDecoder.calculateSampleSize(720, 1_600)).isEqualTo(1)
     }
 
     @Test
     fun calculateSampleSizeDownsamplesOversizedDimensionsAndPixels() {
-        assertThat(OcrBitmapDecoder.calculateSampleSize(1_440, 3_200)).isEqualTo(2)
         assertThat(OcrBitmapDecoder.calculateSampleSize(2_560, 2_560)).isEqualTo(2)
         assertThat(OcrBitmapDecoder.calculateSampleSize(4_000, 3_000)).isEqualTo(2)
         assertThat(OcrBitmapDecoder.calculateSampleSize(6_000, 4_000)).isEqualTo(4)

@@ -13,16 +13,22 @@ internal sealed interface BitmapDecodeResult {
 
 /**
  * Decodifica imágenes de comprobantes en dos pasadas (`inJustDecodeBounds` + `inSampleSize`) para
- * acotar la memoria en celulares de gama baja sin perder nitidez en capturas 1080p típicas
- * (1080×2400 / 1080×2460 entran sin reducir, mientras que imágenes muy grandes se reducen por
- * potencias de 2). Quien llama es responsable de reciclar el [Bitmap].
+ * acotar la memoria en celulares de gama baja sin perder nitidez en capturas reales:
+ * - El tope de 5 MP (~19 MiB en `ARGB_8888`, reciclado al terminar) y 3200 px en el lado mayor deja
+ *   en 1:1 las capturas 1080p (1080×2400 en A32, 1080×2460 en Tecno Spark 20 Pro) y QHD+
+ *   (1440×3200, 4,61 MP), evitando que un `inSampleSize = 2` borronee comas o puntos en montos
+ *   bolivianos.
+ * - Imágenes más grandes (por ejemplo fotos de cámara de 12 MP o capturas desplazables muy largas)
+ *   se reducen por potencias de 2 hasta quedar dentro de ambos topes.
+ *
+ * Quien llama es responsable de reciclar el [Bitmap].
  */
 internal object OcrBitmapDecoder {
-    /** Lado máximo permitido antes de reducir por potencias de 2. */
-    const val DEFAULT_MAX_DIMENSION_PX = 2_560
+    /** Lado máximo permitido antes de reducir por potencias de 2 (cubre capturas QHD+ de 1440×3200). */
+    const val DEFAULT_MAX_DIMENSION_PX = 3_200
 
-    /** Tope de píxeles (~12 MiB en ARGB_8888) para proteger la RAM en gama baja. */
-    const val DEFAULT_MAX_PIXELS = 3_000_000
+    /** Tope de píxeles (5 MP ≈ 19 MiB en `ARGB_8888`) para acotar RAM sin reducir capturas de pantalla. */
+    const val DEFAULT_MAX_PIXELS = 5_000_000
 
     private const val MAX_SAMPLE_SIZE = 1 shl 16
 

@@ -86,7 +86,7 @@ El orden de los extras se decide al terminar el MVP.
 | Base de datos | Room + KSP, con esquema exportado | Migraciones con tests desde F3 |
 | Preferencias | DataStore (Preferences) | La API key se cifra con Android Keystore (AES-GCM) antes de guardarla |
 | Trabajo en segundo plano | WorkManager | Cola de procesamiento con red y reintentos |
-| OCR | ML Kit Text Recognition v2 (latín), **modelo empaquetado** | Funciona sin conexión desde la instalación (~3–5 MB) |
+| OCR | ML Kit Text Recognition v2 (latín), **modelo empaquetado** | Funciona sin conexión desde la instalación (+19,25 MiB en el APK de release con `arm64-v8a` + `armeabi-v7a`; sin bibliotecas `x86`/`x86_64`) |
 | HTTP / JSON | OkHttp + kotlinx.serialization | |
 | IA | OpenAI: `POST /v1/audio/transcriptions` (`gpt-4o-mini-transcribe`) y `POST /v1/responses` con salida JSON estricta | Modelo de texto: el más barato que pase el arnés. Candidatos: `gpt-5-nano`, `gpt-6-luna`, `gpt-5-mini`. Modelos y esfuerzo de razonamiento configurables |
 | Gráficos | **Compose `Canvas`**, sin librería | Barras simples y texto grande; sin dependencias ni licencias que revisar |
@@ -241,8 +241,9 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 **Recuperación.** Al empezar, toda captura en `PROCESSING` con `processingStartedAt` de hace más de 10 minutos vuelve a `PENDING`. Cubre el caso en que HiOS mató el proceso a mitad de una llamada.
 
 **Etapas reanudables:**
-1. OCR, solo si hay imagen, no hay `screenText` y `ocrText` está vacío.
-2. Transcripción, solo si hay audio y `transcriptText` está vacío.
+- **Convención `null` vs `""` (vale para `ocrText` y `transcriptText`):** `null` significa que la etapa todavía no corrió; `""` (cadena vacía) significa que ya corrió y no encontró texto (por ejemplo una captura en negro o un audio en silencio), así los reintentos de etapas posteriores no repiten trabajo.
+1. OCR, solo si hay imagen, no hay `screenText` (nulo o en blanco) y `ocrText` es `null`.
+2. Transcripción, solo si hay audio y `transcriptText` es `null`.
 3. Extracción en JSON con esquema estricto:
    - `items[]`, cada uno con `amount`, `payee?`, `category` (enum de habilitadas), `description`, `confidence` y `occurredDate?`.
    - La app completa medio de pago, banca y moneda.
@@ -438,7 +439,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - **La actualización encima de la versión anterior con datos reales**: la beta en tu A32 y, cuando pasa, la estable en el Tecno.
    - En dos etapas: antes del merge, prueba rápida opcional con el APK de debug del PR; las pruebas completas, en la beta de la fase (sección 5).
 4. **Evaluación de IA (F4).** Un arnés local, fuera del CI, que corre los `samples/` contra los modelos candidatos y reporta el acierto de monto y categoría.
-   - Formato: `samples/<captureId>/capture.json` (del export, con `screenText`, `ocrText` y `transcriptText` si existen), los archivos y un `expected.json` que etiquetás vos (`items: [{amountCents, category, payee?}]`).
+   - Formato: `samples/<captureId>/capture.json` (del export `captures.json` con `formatVersion = 1`, que incluye `screenText`, `ocrText` —`null` si no corrió, `""` si corrió sin texto—, `transcriptText` y el campo opcional `ocrError` con el código de error si falló el OCR local durante el export), los archivos y un `expected.json` que etiquetás vos (`items: [{amountCents, category, payee?}]`).
 
 ### Criterios
 
@@ -825,7 +826,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - OCR con ML Kit empaquetado cuando hay imagen y no hay texto directo.
    - El export de F3 pasa a incluir el `ocrText` calculado en el celular.
    - `🔎 Neon`.
-   - ✅ Hecho en #29 (2026-12-20). `com.google.mlkit:text-recognition:16.0.1` (modelo latino empaquetado) detrás de `OcrEngine` / `MlKitOcrEngine` (decodificación acotada a 2560 px y 3M píxeles con `OcrBitmapDecoder`, cancelable, reciclado garantizado del `Bitmap` tras completar la tarea subyacente). `OcrPolicy` corre solo si hay imagen, `screenText` está ausente o en blanco y `ocrText` es `null`; `CaptureOcrProcessor` ejecuta la etapa 1 y guarda `ocrText` de forma atómica con `CaptureRepository.saveOcrText`, devolviendo `CaptureOcrOutcome.Failed` con `OcrError` (`code`, `retryable`) sin romper el flujo ni cambiar el estado. `CaptureExporter` recibe `OcrEngine` para completar `ocrText` localmente al exportar capturas pendientes (para el arnés de la tarea 8 antes de cargar la API key) y conserva el `ocrText` ya persistido (`formatVersion = 1` sin cambios). **Para la tarea 7:** el worker llama a `container.captureOcrProcessor.process(capture)` en la etapa 1 y decide `releaseForRetry`/`fail` según `error.retryable` y `error.code`.
+   - ✅ Hecho en #29 (2026-12-20). `com.google.mlkit:text-recognition:16.0.1` (modelo latino empaquetado; +19,25 MiB en release con `arm64-v8a` + `armeabi-v7a`) detrás de `OcrEngine` / `MlKitOcrEngine` (decodificación acotada a 5 MP y 3200 px con `OcrBitmapDecoder`, `Mutex` para serializar reconocimientos incluso tras cancelación, `release()` por lote para liberar el pipeline nativo y reciclado garantizado del `Bitmap`). `OcrPolicy` corre solo si hay imagen, `screenText` está ausente o en blanco y `ocrText` es `null`; `CaptureOcrProcessor` ejecuta la etapa 1 con `CaptureRepository.saveOcrTextWhileProcessing` (distingue `CAPTURE_DELETED` de `NOT_PROCESSING` con el estado real releído y propaga errores de base cerrada) y devuelve `CaptureOcrOutcome.Failed` con `OcrError` (`code`, `retryable`). `CaptureExporter` recibe `OcrEngine` + `CaptureRepository.saveOcrTextIfAbsent` (persiste el OCR calculado para que futuros exports y el worker no lo repitan, libera el motor al terminar el lote, reporta progreso en `ExportScreen` y anota `ocrError` opcional + `ExportResult.ocrFailureCount`, manteniendo `formatVersion = 1`). **Para la tarea 7:** el worker llama a `container.captureOcrProcessor.process(capture)` en la etapa 1, decide `releaseForRetry`/`fail` según `error.retryable` y `error.code`, y llama a `container.ocrEngine.release()` en `finally` al terminar el lote.
 5. **Rama `feat/f4-modelo-gasto`.**
    - `Expense` con su migración, FK a `Capture` con cascada y DAOs.
    - Reglas de reproceso (conserva los editados).
@@ -1081,3 +1082,6 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - Tareas técnicas hechas: migraciones (#21), pasos de HiOS y aviso de servicio apagado (#23), exportar capturas (#24).
   - La semana de uso en el Tecno, los `fix/f3-…`, el ADR 0005 con Económico y Yape y la actualización de `docs/USO.md` con lo aprendido pasan a la beta de `v1.0.0`.
   - En F4 todavía no hay capturas de la usuaria principal: el set de evaluación arranca con las muestras que cargues vos al frenar en el arnés (`feat/f4-arnes-evaluacion`).
+- 2026-12-20 — Ajustes de F4 · tarea 4 (#29):
+  - Tamaño real de ML Kit Text Recognition v2 empaquetado medido en `assembleRelease`: **+19,25 MiB** con `arm64-v8a` + `armeabi-v7a` (22,53 MiB total frente a 3,28 MiB base; sin filtro de ABIs era 44,72 MiB por incluir `x86` y `x86_64`). Se reemplaza la estimación inicial "~3–5 MB" en la sección 2.
+  - Fijada la convención `null` vs `""` en la sección 3 para `ocrText` y `transcriptText` (`null` = etapa no ejecutada; `""` = ejecutada sin texto legible).

@@ -14,7 +14,10 @@ enum class OcrSkipReason {
     ALREADY_HAS_OCR_TEXT,
 
     /** La captura no está en `PROCESSING` (o cambió de estado mientras corría el OCR). */
-    NOT_PROCESSING
+    NOT_PROCESSING,
+
+    /** La captura fue borrada mientras corría el OCR. */
+    CAPTURE_DELETED
 }
 
 /** Decisión pura sobre si una [Capture] necesita pasar por OCR local. */

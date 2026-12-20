@@ -10,6 +10,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import io.github.glfrancodev.gastos.data.CaptureDraft
@@ -234,7 +235,7 @@ class CaptureOcrProcessorTest {
     }
 
     @Test
-    fun captureDeletedOrReleasedWhileOcrRunsDoesNotCrash() = runTest {
+    fun captureDeletedWhileOcrRunsReturnsCaptureDeleted() = runTest {
         fileStore.write(FileKind.SCREENSHOT, "c1.png", byteArrayOf(1, 2, 3))
         repository.create(CaptureDraft(id = "c1", screenshotFile = "c1.png"))
         val processing = repository.startProcessing("c1")
@@ -247,12 +248,12 @@ class CaptureOcrProcessorTest {
 
         val outcome = processor.process(processing)
 
-        assertThat(outcome).isEqualTo(CaptureOcrOutcome.Skipped(processing, OcrSkipReason.NOT_PROCESSING))
+        assertThat(outcome).isEqualTo(CaptureOcrOutcome.Skipped(capture = null, reason = OcrSkipReason.CAPTURE_DELETED))
         assertThat(repository.get("c1")).isNull()
     }
 
     @Test
-    fun captureReleasedToPendingWhileOcrRunsDoesNotOverwrite() = runTest {
+    fun captureReleasedToPendingWhileOcrRunsReturnsReReadCaptureAndDoesNotOverwrite() = runTest {
         fileStore.write(FileKind.SCREENSHOT, "c1.png", byteArrayOf(1, 2, 3))
         repository.create(CaptureDraft(id = "c1", screenshotFile = "c1.png"))
         val processing = repository.startProcessing("c1")
@@ -265,8 +266,29 @@ class CaptureOcrProcessorTest {
 
         val outcome = processor.process(processing)
 
-        assertThat(outcome).isEqualTo(CaptureOcrOutcome.Skipped(processing, OcrSkipReason.NOT_PROCESSING))
-        assertThat(repository.get("c1")?.status).isEqualTo(CaptureStatus.PENDING)
-        assertThat(repository.get("c1")?.ocrText).isNull()
+        val actual = repository.get("c1")!!
+        assertThat(
+            outcome
+        ).isEqualTo(CaptureOcrOutcome.Skipped(capture = actual, reason = OcrSkipReason.NOT_PROCESSING))
+        assertThat(actual.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(actual.lastError).isEqualTo("stuck")
+        assertThat(actual.ocrText).isNull()
+    }
+
+    @Test
+    fun closedDatabasePropagatesInsteadOfSilentSkip() = runTest {
+        fileStore.write(FileKind.SCREENSHOT, "c1.png", byteArrayOf(1, 2, 3))
+        repository.create(CaptureDraft(id = "c1", screenshotFile = "c1.png"))
+        val processing = repository.startProcessing("c1")
+        val engine =
+            FakeOcrEngine {
+                database.close()
+                OcrResult.Success("Bs 50,00")
+            }
+        val processor = CaptureOcrProcessor(repository, fileStore, engine)
+
+        val error = runCatching { processor.process(processing) }.exceptionOrNull()
+
+        assertThat(error).isNotNull().isInstanceOf(IllegalStateException::class)
     }
 }

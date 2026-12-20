@@ -376,4 +376,43 @@ class CaptureRepositoryTest {
         assertThat(again.bankAppId).isEqualTo("com.bank")
         assertThat(repository.get("g")?.sourcePackage).isEqualTo("com.bank")
     }
+
+    @Test
+    fun saveOcrTextIfAbsentWritesInAnyStatusOnlyWhenNullAndIgnoresMissingRow() = runBlocking {
+        val pendingId = repository.create(CaptureDraft(id = "p", screenshotFile = "p.png")).id
+        val doneId = repository.create(CaptureDraft(id = "d", screenshotFile = "d.png")).id
+        repository.startProcessing(doneId)
+        repository.complete(doneId)
+
+        assertThat(repository.saveOcrTextIfAbsent(pendingId, "Bs 45,00")).isTrue()
+        assertThat(repository.get(pendingId)?.ocrText).isEqualTo("Bs 45,00")
+        // No sobrescribe un ocrText ya guardado.
+        assertThat(repository.saveOcrTextIfAbsent(pendingId, "otro")).isFalse()
+        assertThat(repository.get(pendingId)?.ocrText).isEqualTo("Bs 45,00")
+
+        // Cadena vacía ("corrió sin texto") tampoco se sobrescribe.
+        assertThat(repository.saveOcrTextIfAbsent(doneId, "")).isTrue()
+        assertThat(repository.get(doneId)?.ocrText).isEqualTo("")
+        assertThat(repository.saveOcrTextIfAbsent(doneId, "nuevo")).isFalse()
+        assertThat(repository.get(doneId)?.ocrText).isEqualTo("")
+
+        // Si la fila se borró, no falla y devuelve false.
+        assertThat(repository.saveOcrTextIfAbsent("inexistente", "x")).isFalse()
+    }
+
+    @Test
+    fun saveOcrTextWhileProcessingDistinguishesSavedNotProcessingAndDeleted() = runBlocking {
+        val id = repository.create(CaptureDraft(id = "c1", screenshotFile = "c1.png")).id
+
+        val whilePending = repository.saveOcrTextWhileProcessing(id, "x")
+        assertThat(whilePending).isEqualTo(SaveOcrWhileProcessingResult.NotProcessing(repository.get(id)!!))
+
+        repository.startProcessing(id)
+        val saved = repository.saveOcrTextWhileProcessing(id, "Bs 80,00")
+        assertThat(saved).isEqualTo(SaveOcrWhileProcessingResult.Saved(repository.get(id)!!))
+        assertThat(repository.get(id)?.ocrText).isEqualTo("Bs 80,00")
+
+        repository.delete(id)
+        assertThat(repository.saveOcrTextWhileProcessing(id, "tarde")).isEqualTo(SaveOcrWhileProcessingResult.Deleted)
+    }
 }

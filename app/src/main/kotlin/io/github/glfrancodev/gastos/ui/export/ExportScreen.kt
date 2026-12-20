@@ -156,18 +156,25 @@ private fun PrivacyWarning() {
 
 @Composable
 private fun ExportActions(state: ExportUiState, onExport: () -> Unit) {
-    val exporting = state.phase is ExportPhase.Exporting
-    val busy = exporting || state.phase is ExportPhase.ReadyToShare || state.phase is ExportPhase.Sharing
+    val phase = state.phase
+    val exporting = phase is ExportPhase.Exporting
+    val busy = exporting || phase is ExportPhase.ReadyToShare || phase is ExportPhase.Sharing
     val hasCaptures = (state.captureCount ?: 0) > 0
     Button(
         onClick = onExport,
         enabled = hasCaptures && !busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchHeight)
     ) {
-        if (exporting) {
+        if (phase is ExportPhase.Exporting) {
+            val label =
+                if (phase.ocrTotal > 0) {
+                    stringResource(R.string.export_ocr_progress, phase.ocrCurrent, phase.ocrTotal)
+                } else {
+                    stringResource(R.string.export_in_progress)
+                }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(ProgressSize), strokeWidth = 2.dp)
-                Text(stringResource(R.string.export_in_progress))
+                Text(label)
             }
         } else {
             Text(stringResource(R.string.export_action))
@@ -212,7 +219,7 @@ private fun ExportScreenPreview() {
 private fun ExportScreenExportingPreview() {
     GastosTheme {
         ExportScreen(
-            state = ExportUiState(captureCount = 12, phase = ExportPhase.Exporting, omittedFiles = 2),
+            state = ExportUiState(captureCount = 12, phase = ExportPhase.Exporting(), omittedFiles = 2),
             onExport = {},
             onBack = {}
         )

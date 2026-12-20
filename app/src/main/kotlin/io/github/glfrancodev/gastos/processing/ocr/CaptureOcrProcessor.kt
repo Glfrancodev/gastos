@@ -6,14 +6,19 @@ import io.github.glfrancodev.gastos.data.CaptureStatus
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileNames
 import io.github.glfrancodev.gastos.data.FileStore
+import io.github.glfrancodev.gastos.data.SaveOcrWhileProcessingResult
 
 /** Resultado de ejecutar la etapa de OCR sobre una [Capture]. */
 sealed interface CaptureOcrOutcome {
     /** El OCR corrió y `ocrText` quedó guardado de forma atómica en Room. */
     data class Completed(val capture: Capture) : CaptureOcrOutcome
 
-    /** No hizo falta correr el OCR (o la captura ya no estaba en `PROCESSING`). */
-    data class Skipped(val capture: Capture, val reason: OcrSkipReason) : CaptureOcrOutcome
+    /**
+     * No hizo falta correr el OCR, la captura cambió de estado (en cuyo caso [capture] refleja la
+     * fila real releída) o la captura fue borrada ([reason] == [OcrSkipReason.CAPTURE_DELETED] y
+     * [capture] == `null`).
+     */
+    data class Skipped(val capture: Capture?, val reason: OcrSkipReason) : CaptureOcrOutcome
 
     /**
      * El OCR falló sin romper nada: la captura queda intacta (`ocrText` sigue en `null`) y [error]
@@ -25,12 +30,15 @@ sealed interface CaptureOcrOutcome {
 /**
  * Etapa 1 reanudable del procesamiento (plan, sección 3 · ADR 0003): decide con [OcrPolicy] si una
  * captura en `PROCESSING` necesita OCR, pasa el archivo local al [OcrEngine] y guarda `ocrText` de
- * forma atómica mediante [CaptureRepository.saveOcrText].
+ * forma atómica mediante [CaptureRepository.saveOcrTextWhileProcessing].
  *
  * - La imagen solo va al motor local ([OcrEngine]); este componente no tiene acceso a red.
  * - Si el OCR falla, no cambia el estado de la captura ni lanza excepción: devuelve
  *   [CaptureOcrOutcome.Failed] para que el worker (F4 tarea 7) decida reintentar (`releaseForRetry`)
  *   o marcar fallo (`fail`), o seguir con el audio si existe.
+ * - Distingue borrado concurrente ([OcrSkipReason.CAPTURE_DELETED]) de cambio de estado
+ *   ([OcrSkipReason.NOT_PROCESSING] con el estado real releído), y deja propagar errores reales de
+ *   la base (por ejemplo base cerrada).
  * - Si la corrutina se cancela, relanza [kotlinx.coroutines.CancellationException] sin escribir en la base.
  */
 class CaptureOcrProcessor(
@@ -40,24 +48,23 @@ class CaptureOcrProcessor(
 ) {
     suspend fun process(capture: Capture): CaptureOcrOutcome {
         val decision = OcrPolicy.evaluate(capture)
-        val outcome =
-            when {
-                decision is OcrDecision.Skip -> CaptureOcrOutcome.Skipped(capture, decision.reason)
+        return when {
+            decision is OcrDecision.Skip -> CaptureOcrOutcome.Skipped(capture, decision.reason)
 
-                capture.status != CaptureStatus.PROCESSING ->
-                    CaptureOcrOutcome.Skipped(capture, OcrSkipReason.NOT_PROCESSING)
+            capture.status != CaptureStatus.PROCESSING ->
+                CaptureOcrOutcome.Skipped(capture, OcrSkipReason.NOT_PROCESSING)
 
-                else -> runOcr(capture, (decision as OcrDecision.Run).screenshotFile)
-            }
-        return outcome
+            else -> runOcr(capture, (decision as OcrDecision.Run).screenshotFile)
+        }
     }
 
     private suspend fun runOcr(capture: Capture, screenshotFile: String): CaptureOcrOutcome {
-        val imageFile = resolveScreenshotOrNull(screenshotFile)
-            ?: return CaptureOcrOutcome.Failed(capture, OcrError.FileMissing)
+        val imageFile =
+            resolveScreenshotOrNull(screenshotFile)
+                ?: return CaptureOcrOutcome.Failed(capture, OcrError.FileMissing)
         return when (val result = ocrEngine.recognize(imageFile)) {
             is OcrResult.Failure -> CaptureOcrOutcome.Failed(capture, result.error)
-            is OcrResult.Success -> persistOcrText(capture, result.text.trim())
+            is OcrResult.Success -> persistOcrText(capture.id, result.text.trim())
         }
     }
 
@@ -71,11 +78,14 @@ class CaptureOcrProcessor(
         }
     }
 
-    private suspend fun persistOcrText(capture: Capture, normalizedText: String): CaptureOcrOutcome = try {
-        CaptureOcrOutcome.Completed(captureRepository.saveOcrText(capture.id, normalizedText))
-    } catch (_: NoSuchElementException) {
-        CaptureOcrOutcome.Skipped(capture, OcrSkipReason.NOT_PROCESSING)
-    } catch (_: IllegalStateException) {
-        CaptureOcrOutcome.Skipped(capture, OcrSkipReason.NOT_PROCESSING)
-    }
+    private suspend fun persistOcrText(captureId: String, normalizedText: String): CaptureOcrOutcome =
+        when (val saved = captureRepository.saveOcrTextWhileProcessing(captureId, normalizedText)) {
+            is SaveOcrWhileProcessingResult.Saved -> CaptureOcrOutcome.Completed(saved.capture)
+
+            is SaveOcrWhileProcessingResult.NotProcessing ->
+                CaptureOcrOutcome.Skipped(saved.current, OcrSkipReason.NOT_PROCESSING)
+
+            SaveOcrWhileProcessingResult.Deleted ->
+                CaptureOcrOutcome.Skipped(capture = null, reason = OcrSkipReason.CAPTURE_DELETED)
+        }
 }
