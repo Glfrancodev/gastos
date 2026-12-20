@@ -21,17 +21,22 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 
 /** Estado de UI de la pantalla de Inicio. */
-data class HomeUiState(val readiness: HomeReadiness)
+data class HomeUiState(val readiness: HomeReadiness, val needsCategoriesOnboarding: Boolean = false)
 
 private data class ReadinessInputs(
     val snapshot: DeviceReadinessSnapshot,
     val serviceConnected: Boolean,
-    val accessibilityWasEverEnabled: Boolean
+    val accessibilityWasEverEnabled: Boolean,
+    val categoriesOnboardingCompleted: Boolean
 )
 
 /**
  * Expone el estado en vivo del botón flotante para [HomeScreen]:
- * - arranca en [HomeReadiness.Loading] hasta leer la marca de [SetupPreferencesStore] (sin parpadeo);
+ * - arranca en [HomeReadiness.Loading] hasta leer las marcas de [SetupPreferencesStore] (sin
+ *   parpadeo);
+ * - si la usuaria todavía no eligió sus categorías iniciales (`categoriesOnboardingCompleted` en
+ *   `false`), emite `needsCategoriesOnboarding = true` en [HomeReadiness.Loading] para que Inicio
+ *   redirija a la pantalla de categorías antes de mostrar avisos;
  * - refresca al volver a la pantalla (`ON_RESUME`) y reacciona a [CaptureDiagnostics.serviceConnected];
  * - si el servicio figura habilitado en Ajustes pero no conecta dentro de [serviceConnectionGraceMs],
  *   muestra [HomeReadiness.ServiceTurnedOff] (caso típico cuando HiOS mata el proceso sin apagar el
@@ -50,16 +55,20 @@ class HomeViewModel(
         combine(
             refreshCounter,
             serviceConnected,
-            setupPreferencesStore.accessibilityWasEverEnabled
-        ) { _, connected, wasEverEnabled ->
+            setupPreferencesStore.accessibilityWasEverEnabled,
+            setupPreferencesStore.categoriesOnboardingCompleted
+        ) { _, connected, wasEverEnabled, categoriesCompleted ->
             ReadinessInputs(
                 snapshot = readinessChecker.check(),
                 serviceConnected = connected,
-                accessibilityWasEverEnabled = wasEverEnabled
+                accessibilityWasEverEnabled = wasEverEnabled,
+                categoriesOnboardingCompleted = categoriesCompleted
             )
         }.flatMapLatest { inputs ->
             flow {
-                if (inputs.snapshot.accessibilityEnabled && !inputs.serviceConnected) {
+                if (!inputs.categoriesOnboardingCompleted) {
+                    emit(HomeUiState(readiness = HomeReadiness.Loading, needsCategoriesOnboarding = true))
+                } else if (inputs.snapshot.accessibilityEnabled && !inputs.serviceConnected) {
                     // Mientras dura la gracia no se sabe si el servicio va a conectar: no se muestra
                     // "Todo listo ✓" para no pasar después a "El botón se apagó".
                     emit(HomeUiState(readiness = HomeReadiness.Loading))
@@ -71,7 +80,7 @@ class HomeViewModel(
             }
         }.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS, replayExpirationMillis = 0L),
             initialValue = HomeUiState(readiness = HomeReadiness.Loading)
         )
 

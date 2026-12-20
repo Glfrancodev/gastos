@@ -5,6 +5,7 @@ import android.content.Context
 import io.github.glfrancodev.gastos.capture.AndroidCaptureReadinessChecker
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.data.CaptureRepository
+import io.github.glfrancodev.gastos.data.CategoryRepository
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
@@ -39,6 +40,7 @@ class AppContainer(context: Context) {
     val database: GastosDatabase by lazy { GastosDatabase.create(appContext) }
     val fileStore: FileStore by lazy { DiskFileStore(appContext.filesDir) }
     val captureRepository: CaptureRepository by lazy { CaptureRepository(database, fileStore) }
+    val categoryRepository: CategoryRepository by lazy { CategoryRepository(database) }
     val captureExporter: CaptureExporter by lazy {
         CaptureExporter(fileStore, CaptureExporter.directoryIn(appContext.cacheDir))
     }

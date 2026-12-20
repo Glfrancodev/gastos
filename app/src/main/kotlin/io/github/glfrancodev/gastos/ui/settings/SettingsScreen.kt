@@ -30,13 +30,14 @@ private val BackButtonMinHeight = 48.dp
 
 /**
  * Settings screen (plan, section 3) with shortcuts to the installation wizard, bank apps,
- * captures, export, and advanced diagnostics.
+ * categories, captures, artificial intelligence, export, and advanced diagnostics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onOpenSetupWizard: () -> Unit,
     onOpenBankApps: () -> Unit,
+    onOpenCategories: () -> Unit,
     onOpenCaptures: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenExport: () -> Unit,
@@ -72,6 +73,11 @@ fun SettingsScreen(
                 listOf(
                     Shortcut(R.string.settings_setup_title, R.string.settings_setup_subtitle, onOpenSetupWizard),
                     Shortcut(R.string.settings_bank_apps_title, R.string.settings_bank_apps_subtitle, onOpenBankApps),
+                    Shortcut(
+                        R.string.settings_categories_title,
+                        R.string.settings_categories_subtitle,
+                        onOpenCategories
+                    ),
                     Shortcut(R.string.settings_captures_title, R.string.settings_captures_subtitle, onOpenCaptures),
                     Shortcut(R.string.settings_ai_title, R.string.settings_ai_subtitle, onOpenAiSettings),
                     Shortcut(R.string.settings_export_title, R.string.settings_export_subtitle, onOpenExport),
@@ -116,6 +122,7 @@ private fun SettingsScreenPreview() {
         SettingsScreen(
             onOpenSetupWizard = {},
             onOpenBankApps = {},
+            onOpenCategories = {},
             onOpenCaptures = {},
             onOpenAiSettings = {},
             onOpenExport = {},

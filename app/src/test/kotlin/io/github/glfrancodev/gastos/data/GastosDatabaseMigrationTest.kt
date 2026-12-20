@@ -13,6 +13,7 @@ import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
+import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
@@ -58,6 +59,59 @@ class GastosDatabaseMigrationTest {
         assertThat(stored).containsExactly(SAMPLE_BANK_CAPTURE, SAMPLE_CASH_CAPTURE)
         assertThat(roomDb.captureDao().get(SAMPLE_BANK_CAPTURE.id)).isEqualTo(SAMPLE_BANK_CAPTURE)
         assertThat(roomDb.captureDao().get(SAMPLE_CASH_CAPTURE.id)).isEqualTo(SAMPLE_CASH_CAPTURE)
+        assertThat(roomDb.categoryDao().getAll()).isEqualTo(DefaultCategories.ALL)
+    }
+
+    @Test
+    fun migrate1To2PreservesCapturesAndSeedsDefaultCategories() = runBlocking {
+        val dbName = "migration-1-to-2-test.db"
+
+        helper.createDatabase(dbName, 1).use { db ->
+            insertSampleV1Captures(db)
+        }
+
+        helper.runMigrationsAndValidate(
+            dbName,
+            2,
+            true,
+            GastosMigrations.MIGRATION_1_2
+        ).use { migratedDb ->
+            // Verificar que volver a correr la siembra es idempotente y no duplica filas.
+            DefaultCategories.seedInto(migratedDb)
+        }
+
+        val roomDb = GastosDatabase.builder(context, dbName).build()
+        helper.closeWhenFinished(roomDb)
+
+        val storedCaptures = roomDb.captureDao().observeAll().first()
+        assertThat(storedCaptures).containsExactly(SAMPLE_BANK_CAPTURE, SAMPLE_CASH_CAPTURE)
+
+        val storedCategories = roomDb.categoryDao().getAll()
+        assertThat(storedCategories).isEqualTo(DefaultCategories.ALL)
+    }
+
+    @Test
+    fun freshInstallSeedsDefaultCategoriesWithoutDuplicatesAndPreservesEditsOnReopen() = runBlocking {
+        val dbName = "fresh-install-categories.db"
+
+        val firstOpen = GastosDatabase.builder(context, dbName).build()
+        try {
+            assertThat(firstOpen.categoryDao().getAll()).isEqualTo(DefaultCategories.ALL)
+            firstOpen.categoryDao().updateEnabled("ropa", false)
+        } finally {
+            firstOpen.close()
+        }
+
+        // Reabrir la misma base no debe volver a sembrar ni sobrescribir los cambios.
+        val secondOpen = GastosDatabase.builder(context, dbName).build()
+        helper.closeWhenFinished(secondOpen)
+
+        val categories = secondOpen.categoryDao().getAll()
+        assertThat(categories.size).isEqualTo(DefaultCategories.ALL.size)
+        assertThat(secondOpen.categoryDao().get("ropa")?.enabled).isEqualTo(false)
+        assertThat(secondOpen.categoryDao().get(Category.OTHER_ID)?.enabled).isEqualTo(true)
+        assertThat(categories.map { it.id }.distinct().size).isEqualTo(categories.size)
+        assertThat(categories.any { it.id == "ropa" && it.enabled }).isFalse()
     }
 
     /**

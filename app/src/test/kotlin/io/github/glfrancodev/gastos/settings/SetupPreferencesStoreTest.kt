@@ -27,6 +27,7 @@ class SetupPreferencesStoreTest {
 
         assertThat(store.microphoneDenied.first()).isFalse()
         assertThat(store.accessibilityWasEverEnabled.first()).isFalse()
+        assertThat(store.categoriesOnboardingCompleted.first()).isFalse()
 
         store.setMicrophoneDenied(true)
         assertThat(store.microphoneDenied.first()).isTrue()
@@ -40,6 +41,40 @@ class SetupPreferencesStoreTest {
         // Idempotente en llamadas repetidas.
         store.markAccessibilityEnabled()
         assertThat(store.accessibilityWasEverEnabled.first()).isTrue()
+
+        store.markCategoriesOnboardingCompleted()
+        assertThat(store.categoriesOnboardingCompleted.first()).isTrue()
+
+        // Idempotente en llamadas repetidas.
+        store.markCategoriesOnboardingCompleted()
+        assertThat(store.categoriesOnboardingCompleted.first()).isTrue()
+    }
+
+    @Test
+    fun categoriesOnboardingStartsFalseEvenWhenPreviousInstallHadAccessibilityMarker() = runTest {
+        val file = File(tempFolder.root, "upgrade_from_f3.preferences_pb")
+
+        // Simula una instalación de F3 (v0.4.0) que ya tenía accesibilidad activa, sin marca de categorías.
+        val v04Scope = CoroutineScope(backgroundScope.coroutineContext + Job())
+        val v04Store = SetupPreferencesStore(createSettingsDataStore(v04Scope) { file })
+        v04Store.markAccessibilityEnabled()
+        v04Scope.cancel()
+        advanceUntilIdle()
+
+        // Al abrir v0.5.0, la marca de accesibilidad sigue en true pero el onboarding de categorías arranca en false.
+        val v05Scope = CoroutineScope(backgroundScope.coroutineContext + Job())
+        val v05Store = SetupPreferencesStore(createSettingsDataStore(v05Scope) { file })
+        assertThat(v05Store.accessibilityWasEverEnabled.first()).isTrue()
+        assertThat(v05Store.categoriesOnboardingCompleted.first()).isFalse()
+
+        v05Store.markCategoriesOnboardingCompleted()
+        assertThat(v05Store.categoriesOnboardingCompleted.first()).isTrue()
+        v05Scope.cancel()
+        advanceUntilIdle()
+
+        // Reabrir conserva el indicador en true.
+        val reopenedStore = SetupPreferencesStore(createSettingsDataStore(backgroundScope) { file })
+        assertThat(reopenedStore.categoriesOnboardingCompleted.first()).isTrue()
     }
 
     @Test
@@ -75,5 +110,6 @@ class SetupPreferencesStoreTest {
 
         assertThat(store.microphoneDenied.first()).isFalse()
         assertThat(store.accessibilityWasEverEnabled.first()).isFalse()
+        assertThat(store.categoriesOnboardingCompleted.first()).isFalse()
     }
 }

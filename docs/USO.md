@@ -22,7 +22,9 @@ Guía práctica para quien instala y configura la app en el celular, y para expl
 
 ## 2. Configurar el celular con el asistente (una sola vez)
 
-Abrí **Gastos**, tocá el ícono de engranaje (arriba a la derecha, **Ajustes**) y entrá en **Asistente de instalación**.
+La primera vez que abrís **Gastos** (también al actualizar desde una versión anterior), te pide **Elegí tus categorías** con 7 categorías sugeridas ya marcadas (*Mercado/comida*, *Casa*, *Transporte*, *Salud*, *Servicios (luz, agua, internet)*, *Ropa* y *Otros*). Desmarcá las que no uses y tocá **Listo**. *Otros* queda siempre activa para los gastos que no encajen en las demás. Después podés cambiarlas en cualquier momento en **Ajustes → Categorías** (se desactivan sin borrarse, así que los gastos anteriores conservan su categoría).
+
+Después, en **Gastos**, tocá el ícono de engranaje (arriba a la derecha, **Ajustes**) y entrá en **Asistente de instalación**.
 
 Seguí los pasos en orden:
 
@@ -89,7 +91,7 @@ Para ver lo que se fue guardando:
    - **Escuchar** para reproducir el audio grabado y **Detener** para frenarlo,
    - **Borrar** (pide confirmación) para eliminar la captura junto con su imagen y su audio del celular.
 
-Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas**, **Inteligencia artificial** (solo para quien instala la app: ahí se carga la API key de OpenAI, ver abajo), **Exportar capturas** (ver abajo) y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
+Desde **Ajustes** también tenés accesos directos al **Asistente de instalación**, **Bancas**, **Categorías** (para activar o desactivar categorías sin borrarlas), **Inteligencia artificial** (solo para quien instala la app: ahí se carga la API key de OpenAI, ver abajo), **Exportar capturas** (ver abajo) y **Diagnóstico avanzado** (para verificar qué devolvió la última captura sobre una banca).
 
 ### Cargar la API key de OpenAI (para vos, no para la usuaria principal)
 

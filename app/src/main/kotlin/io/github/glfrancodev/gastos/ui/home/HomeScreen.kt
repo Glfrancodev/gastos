@@ -23,8 +23,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,12 +52,14 @@ import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 private val PrimaryActionMinHeight = 64.dp
 
 /**
- * Ruta de Inicio conectada a [HomeViewModel]. Refresca el estado en `ON_RESUME` y abre los ajustes
- * de Android que correspondan cuando se toca la acción principal.
+ * Ruta de Inicio conectada a [HomeViewModel]. Refresca el estado en `ON_RESUME`, redirige a la
+ * elección inicial de categorías si todavía no se completó y abre los ajustes de Android que
+ * correspondan cuando se toca la acción principal.
  */
 @Composable
 fun HomeRoute(
     onOpenSettings: () -> Unit,
+    onNeedsCategoriesOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
     readinessChecker: CaptureReadinessChecker? = null,
     setupPreferencesStore: SetupPreferencesStore? = null
@@ -76,6 +80,13 @@ fun HomeRoute(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         homeViewModel.refresh()
+    }
+
+    val currentOnNeedsCategoriesOnboarding by rememberUpdatedState(onNeedsCategoriesOnboarding)
+    LaunchedEffect(state.needsCategoriesOnboarding) {
+        if (state.needsCategoriesOnboarding) {
+            currentOnNeedsCategoriesOnboarding()
+        }
     }
 
     HomeScreen(

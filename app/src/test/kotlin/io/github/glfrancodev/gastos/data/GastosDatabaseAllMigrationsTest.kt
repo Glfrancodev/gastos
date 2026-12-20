@@ -62,6 +62,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
     private fun seedDatabase(db: SupportSQLiteDatabase, version: Int) {
         when (version) {
             1 -> seedV1(db)
+            2 -> seedV2(db)
             else -> error("Agregá datos ficticios de siembra para la versión $version")
         }
     }
@@ -69,6 +70,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
     private suspend fun assertMigratedData(db: GastosDatabase, fromVersion: Int) {
         when (fromVersion) {
             1 -> assertV1DataSurvived(db)
+            2 -> assertV2DataSurvived(db)
             else -> error("Agregá las expectativas de migración para la versión $fromVersion")
         }
     }
@@ -89,6 +91,21 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         db.insert("captures", SQLiteDatabase.CONFLICT_ABORT, values)
     }
 
+    private fun seedV2(db: SupportSQLiteDatabase) {
+        val captureValues = ContentValues().apply {
+            put("id", V2_CAPTURE_ID)
+            put("createdAt", V2_CREATED_AT)
+            put("audioFile", "$V2_CAPTURE_ID.m4a")
+            put("audioDurationMs", 1_800L)
+            put("status", "DONE")
+            put("attempts", 1)
+        }
+        db.insert("captures", SQLiteDatabase.CONFLICT_ABORT, captureValues)
+
+        DefaultCategories.seedInto(db)
+        db.execSQL("UPDATE `categories` SET `enabled` = 0 WHERE `id` = 'ropa'")
+    }
+
     private suspend fun assertV1DataSurvived(db: GastosDatabase) {
         val capture = db.captureDao().get(V1_CAPTURE_ID)
         assertThat(capture).isNotNull()
@@ -96,11 +113,26 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         assertThat(capture?.bankAppId).isEqualTo("com.example.bank")
         assertThat(capture?.audioFile).isEqualTo("$V1_CAPTURE_ID.m4a")
         assertThat(capture?.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(db.categoryDao().getAll()).isEqualTo(DefaultCategories.ALL)
+    }
+
+    private suspend fun assertV2DataSurvived(db: GastosDatabase) {
+        val capture = db.captureDao().get(V2_CAPTURE_ID)
+        assertThat(capture).isNotNull()
+        assertThat(capture?.createdAt).isEqualTo(V2_CREATED_AT)
+        assertThat(capture?.status).isEqualTo(CaptureStatus.DONE)
+
+        val categories = db.categoryDao().getAll()
+        assertThat(categories.size).isEqualTo(DefaultCategories.ALL.size)
+        assertThat(db.categoryDao().get("ropa")?.enabled).isEqualTo(false)
+        assertThat(db.categoryDao().get(Category.OTHER_ID)?.enabled).isEqualTo(true)
     }
 
     companion object {
         private const val V1_CAPTURE_ID = "v1-seed-capture"
         private const val V1_CREATED_AT = 1_700_000_010_000L
+        private const val V2_CAPTURE_ID = "v2-seed-capture"
+        private const val V2_CREATED_AT = 1_700_000_020_000L
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "fromVersion={0}")

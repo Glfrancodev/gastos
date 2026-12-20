@@ -1,6 +1,7 @@
 package io.github.glfrancodev.gastos.data
 
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Migraciones manuales de Room para [GastosDatabase], registradas en [GastosDatabase.builder].
@@ -33,15 +34,27 @@ import androidx.room.migration.Migration
  */
 object GastosMigrations {
     /**
-     * Lista ordenada e inmutable de todas las migraciones manuales de [GastosDatabase].
-     *
-     * Por ahora está vacía porque solo existe la versión 1. Cuando toque sumar una migración
-     * manual, registrala acá en orden de versión:
-     * ```kotlin
-     * val ALL: List<Migration> = listOf(
-     *     MIGRATION_1_2
-     * )
-     * ```
+     * Versión 1 → 2 (F4, `feat/f4-categorias`): crea la tabla `categories` y siembra las
+     * categorías sugeridas de D12 desde [DefaultCategories].
      */
-    val ALL: List<Migration> = emptyList()
+    val MIGRATION_1_2: Migration =
+        object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `categories` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                DefaultCategories.seedInto(db)
+            }
+        }
+
+    /** Lista ordenada e inmutable de todas las migraciones manuales de [GastosDatabase]. */
+    val ALL: List<Migration> = listOf(MIGRATION_1_2)
 }

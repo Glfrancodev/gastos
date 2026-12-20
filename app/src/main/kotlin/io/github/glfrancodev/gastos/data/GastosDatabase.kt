@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.DatabaseConfiguration
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Base de datos principal de la app.
@@ -20,9 +21,15 @@ import androidx.room.RoomDatabase
  * destructivas para que un `fallbackToDestructiveMigration*` accidental falle al instante al
  * construir la base.
  */
-@Database(entities = [Capture::class], version = GastosDatabase.VERSION, exportSchema = true)
+@Database(
+    entities = [Capture::class, Category::class],
+    version = GastosDatabase.VERSION,
+    exportSchema = true
+)
 abstract class GastosDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
+
+    abstract fun categoryDao(): CategoryDao
 
     override fun init(configuration: DatabaseConfiguration) {
         requireNoDestructiveMigration(configuration)
@@ -32,14 +39,28 @@ abstract class GastosDatabase : RoomDatabase() {
     companion object {
         const val FILE_NAME = "gastos.db"
         const val FIRST_VERSION = 1
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /** Siembra las categorías iniciales de D12 en instalaciones nuevas (`onCreate`). */
+        internal val seedCategoriesCallback: Callback =
+            object : Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    super.onCreate(db)
+                    DefaultCategories.seedInto(db)
+                }
+            }
 
         fun create(context: Context): GastosDatabase = builder(context, FILE_NAME).build()
 
         internal fun builder(context: Context, name: String = FILE_NAME): Builder<GastosDatabase> =
             Room.databaseBuilder(context.applicationContext, GastosDatabase::class.java, name).apply {
                 GastosMigrations.ALL.forEach { addMigrations(it) }
+                addCallback(seedCategoriesCallback)
             }
+
+        internal fun inMemoryBuilder(context: Context): Builder<GastosDatabase> =
+            Room.inMemoryDatabaseBuilder(context.applicationContext, GastosDatabase::class.java)
+                .addCallback(seedCategoriesCallback)
 
         private fun requireNoDestructiveMigration(configuration: DatabaseConfiguration) {
             require(configuration.requireMigration) {

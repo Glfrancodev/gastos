@@ -3,6 +3,7 @@ package io.github.glfrancodev.gastos.ui.home
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isTrue
 import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.capture.DeviceReadinessSnapshot
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
@@ -43,12 +44,48 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun redirectsToCategoriesOnboardingUntilCompletedWithoutFlashingReadiness() = runTest(testDispatcher) {
+        val store =
+            SetupPreferencesStore(
+                createSettingsDataStore(backgroundScope) { File(tempFolder.root, "onboarding_redirect.preferences_pb") }
+            )
+        // Aunque el servicio figure activo (actualización desde F3), falta elegir categorías.
+        store.markAccessibilityEnabled()
+        val viewModel =
+            HomeViewModel(
+                readinessChecker =
+                    CaptureReadinessChecker {
+                        DeviceReadinessSnapshot(accessibilityEnabled = true, microphoneGranted = true)
+                    },
+                setupPreferencesStore = store,
+                serviceConnected = MutableStateFlow(true)
+            )
+        assertThat(viewModel.uiState.value.readiness).isEqualTo(HomeReadiness.Loading)
+        assertThat(viewModel.uiState.value.needsCategoriesOnboarding).isFalse()
+
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        val redirectState = viewModel.uiState.first { it.needsCategoriesOnboarding }
+        assertThat(redirectState.needsCategoriesOnboarding).isTrue()
+        assertThat(redirectState.readiness).isEqualTo(HomeReadiness.Loading)
+
+        // Al completar la elección de categorías, Inicio muestra el estado real sin redirigir.
+        store.markCategoriesOnboardingCompleted()
+        val readyState = viewModel.uiState.first { it.readiness == HomeReadiness.Ready }
+        assertThat(readyState.needsCategoriesOnboarding).isFalse()
+        assertThat(readyState.readiness).isEqualTo(HomeReadiness.Ready)
+
+        collector.cancel()
+    }
+
+    @Test
     fun startsInLoadingThenShowsNeedsAttentionAndReactsToServiceConnectionWithoutWritingStore() =
         runTest(testDispatcher) {
             val store =
                 SetupPreferencesStore(
                     createSettingsDataStore(backgroundScope) { File(tempFolder.root, "home.preferences_pb") }
                 )
+            store.markCategoriesOnboardingCompleted()
             var snapshot = DeviceReadinessSnapshot(accessibilityEnabled = false, microphoneGranted = false)
             val serviceConnected = MutableStateFlow(false)
 
@@ -111,6 +148,7 @@ class HomeViewModelTest {
             SetupPreferencesStore(
                 createSettingsDataStore(backgroundScope) { File(tempFolder.root, "persisted.preferences_pb") }
             )
+        store.markCategoriesOnboardingCompleted()
         store.markAccessibilityEnabled()
 
         val viewModel =
@@ -138,6 +176,7 @@ class HomeViewModelTest {
             SetupPreferencesStore(
                 createSettingsDataStore(backgroundScope) { File(tempFolder.root, "grace_ok.preferences_pb") }
             )
+        store.markCategoriesOnboardingCompleted()
         val serviceConnected = MutableStateFlow(false)
         val viewModel =
             HomeViewModel(
@@ -179,6 +218,7 @@ class HomeViewModelTest {
                 SetupPreferencesStore(
                     createSettingsDataStore(backgroundScope) { File(tempFolder.root, "grace_expired.preferences_pb") }
                 )
+            store.markCategoriesOnboardingCompleted()
             val serviceConnected = MutableStateFlow(false)
             val viewModel =
                 HomeViewModel(
