@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 5 hechas en #26, #27, #28, #29 y #30) |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 6 hechas en #26, #27, #28, #29, #30 y #31) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -245,11 +245,12 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 1. OCR, solo si hay imagen, no hay `screenText` (nulo o en blanco) y `ocrText` es `null`.
 2. Transcripción, solo si hay audio y `transcriptText` es `null`.
 3. Extracción en JSON con esquema estricto:
-   - `items[]`, cada uno con `amount`, `payee?`, `category` (enum de habilitadas), `description`, `confidence` y `occurredDate?`.
+   - `items[]`, cada uno con `receiptAmount?` y `spokenAmount?` (los montos **como texto**, tal como figuran en el comprobante y como se dijeron en el audio), `payee?`, `category` (enum de habilitadas más "Otros"), `description`, `confidence` y `occurredDate?`.
+   - Dos montos en vez de un `amount`: así la regla "el comprobante gana" y la conversión a centavos quedan en código y no en manos del modelo (`processing/extraction/`).
    - La app completa medio de pago, banca y moneda.
 
 **Reglas locales:**
-- **Monto:** el que se lee en el comprobante le gana al dicho en el audio.
+- **Monto:** el que se lee en el comprobante le gana al dicho en el audio, si de verdad figura en el texto del comprobante (con 2 decimales, con `.-` o junto a `Bs`/`BOB`: una fecha, una hora, un número de operación o un monto en dólares no cuentan). Si no figura, se usa el del audio (solo si hay transcripción); si tampoco hay, se usa el del comprobante sin verificar con la confianza bajada a 0,5 como máximo.
 - **Formato de montos:** se toleran formatos bolivianos (`1.250,00` y `1,250.00`), y el monto se pasa a centavos en código, con tests.
 - **Categoría:** si no encaja en ninguna habilitada, va a "Otros".
 - **Fecha:** `occurredAt` es `createdAt`, salvo que el comprobante o el audio indiquen otra fecha (`occurredDate`) dentro de los últimos 31 días y no futura.
@@ -841,6 +842,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Reglas locales: el monto del comprobante gana, formatos de montos bolivianos, medio y banca determinísticos, "Otros", fecha dentro de 31 días.
    - Tests.
    - `🧠 Opus 5.5 high` (por qué: la precisión de montos y categorías es el valor del producto).
+   - ✅ Hecho en #31 (2026-12-20). En `processing/extraction/`, sin APIs de Android (lo reusa el arnés). `ExtractionPrompt.request(capture, categories, model, effort)` arma el `ExtractionRequest`: instrucciones en español con las categorías habilitadas (más "Otros"), datos entre `<<<` y `>>>` con la orden de ignorar pedidos que vengan adentro, fecha de la captura en La Paz, origen (QR o efectivo), texto del comprobante (`screenText` o, si está en blanco, `ocrText`; hasta 6.000 caracteres) y transcripción (hasta 2.000), esquema estricto `gastos_items` y tope de 2.000 tokens de salida. `ExtractionPrompt.hasContent(capture)` dice si hay algo que mandar. `ExtractionRules.assemble(output, capture, categories)` devuelve `ExtractionOutcome(drafts, droppedItems)`: monto con `BolivianAmount` (formatos `1.250,00`, `1,250.00`, `1.250`, `25,5`, `Bs`, `BOB`, `25.-`, espacio duro o apóstrofo de miles; nunca adivina un monto ambiguo: rechaza `25 50`, `0.500`, `25-` y `$`; tope Bs 1.000.000), verificación del monto del comprobante solo contra números con 2 decimales, con `.-` o junto a la moneda (nunca junto a `$`, `$us` o `USD`), monto dicho solo si hay transcripción, delimitadores `<<<`/`>>>` neutralizados dentro de los datos, categoría desconocida o deshabilitada → "Otros", medio y banca desde la captura, confianza acotada a 0–1, fecha dentro de los 31 días anteriores, hasta 10 ítems por captura y textos recortados. Si falta `items`, lanza `MalformedExtractionException`. **Para la tarea 7:** si `hasContent` es falso no se llama a OpenAI; con 0 borradores, `completeWithExpenses(captureId, emptyList())` deja la captura "sin gasto"; `MalformedExtractionException` cuenta como error reintentable de extracción.
 7. **Rama `feat/f4-processing-worker`.**
    - `ProcessingWorker` con cola única, disparadores, red requerida y backoff.
    - Etapas reanudables, recuperación de `PROCESSING` colgadas y comportamiento sin API key.
@@ -1089,3 +1091,5 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
 - 2026-12-20 — Ajustes de F4 · tarea 4 (#29):
   - Tamaño real de ML Kit Text Recognition v2 empaquetado medido en `assembleRelease`: **+19,25 MiB** con `arm64-v8a` + `armeabi-v7a` (22,53 MiB total frente a 3,28 MiB base; sin filtro de ABIs era 44,72 MiB por incluir `x86` y `x86_64`). Se reemplaza la estimación inicial "~3–5 MB" en la sección 2.
   - Fijada la convención `null` vs `""` en la sección 3 para `ocrText` y `transcriptText` (`null` = etapa no ejecutada; `""` = ejecutada sin texto legible).
+- 2026-12-20 — Ajuste de F4 · tarea 6 (#31):
+  - El esquema de extracción pide dos montos como texto (`receiptAmount` y `spokenAmount`) en vez de `amount`, para que la prioridad del comprobante y la conversión a centavos sean código con tests (sección 3).

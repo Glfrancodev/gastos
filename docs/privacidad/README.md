@@ -54,7 +54,7 @@ Se completa en F4 (envíos de capturas a OpenAI) y F5 (retención).
 
 | Servicio | Qué recibe | Política | Desde |
 |---|---|---|---|
-| OpenAI (`api.openai.com`) | **Audio** del gasto (`POST /v1/audio/transcriptions`) y **texto** del comprobante más la transcripción (`POST /v1/responses`, con `store: false`). **Nunca la imagen.** La API key va solo en el encabezado `Authorization`; ni la key ni el contenido de los pedidos se escriben en logs. *Hoy solo sale la llamada de "Probar conexión" (texto fijo); el procesamiento de capturas llega con el worker de F4.* | [Uso de datos de la API de OpenAI](https://developers.openai.com/api/docs/guides/your-data) | F4 |
+| OpenAI (`api.openai.com`) | **Audio** del gasto (`POST /v1/audio/transcriptions`) y **texto** del comprobante más la transcripción (`POST /v1/responses`, con `store: false`). El pedido de extracción lleva solo: la fecha de la captura, si fue pago con QR o efectivo, el texto del comprobante (`screenText` u `ocrText`, hasta 6.000 caracteres), la transcripción (hasta 2.000) y los nombres de las categorías habilitadas. No lleva el identificador de la banca ni de la app que estaba en pantalla. **Nunca la imagen.** La API key va solo en el encabezado `Authorization`; ni la key ni el contenido de los pedidos se escriben en logs. *Hoy solo sale la llamada de "Probar conexión" (texto fijo); el procesamiento de capturas llega con el worker de F4.* | [Uso de datos de la API de OpenAI](https://developers.openai.com/api/docs/guides/your-data) | F4 |
 
 ## Marco legal
 
