@@ -11,6 +11,7 @@ import io.github.glfrancodev.gastos.processing.openai.TokenUsage
 import io.github.glfrancodev.gastos.processing.openai.TranscriptionRequest
 import java.io.File
 import java.time.Clock
+import kotlinx.coroutines.delay
 
 /**
  * Orquesta una corrida del arnés de evaluación reusando el código de producción:
@@ -21,10 +22,18 @@ import java.time.Clock
  * - **Transcripción:** corre una sola vez por muestra (se comparte entre todos los modelos de
  *   extracción comparados en la misma corrida), salvo que `reuseExportTranscript` esté activo y la
  *   muestra ya traiga `transcriptText`.
+ *   Si la transcripción falla y el export trae `transcriptText`, se usa ese (cuenta como reusada).
+ * - **Errores pasajeros** (límite de velocidad, servidor, timeout, red): cada llamada se reintenta
+ *   tras las esperas de [retryDelaysMs], para que un corte no cuente como desacierto del modelo. Si
+ *   igual falla, el código queda en el reporte.
  * - **Errores de cuenta** (`missing_api_key`, `invalid_api_key_format`, `unauthorized`,
  *   `insufficient_quota`): cortan la corrida enseguida para no insistir con pedidos rechazados.
  */
-class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock: Clock = Clock.systemUTC()) {
+class EvaluationRunner(
+    private val openAiClient: OpenAiClient,
+    private val clock: Clock = Clock.systemUTC(),
+    private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS
+) {
     suspend fun run(
         loaded: LoadedSamples,
         config: EvaluationConfig,
@@ -148,7 +157,7 @@ class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock
         state: TranscriptionAccumulator
     ): Capture = try {
         val request = TranscriptionRequest.withLanguageHint(audioFile, transcriptionModel)
-        val result = openAiClient.transcribe(request)
+        val result = withRetries { openAiClient.transcribe(request) }
         state.transcribedCount++
         state.totalAudioDurationMs += sample.capture.audioDurationMs.coerceAtLeast(0L)
         state.tokens += result.usage
@@ -156,7 +165,24 @@ class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock
     } catch (e: OpenAiException) {
         state.recordError(e.code)
         if (isFatalAccountError(e)) state.abortedErrorCode = e.code
+        if (sample.capture.transcriptText != null) state.reusedCount++
         sample.capture
+    }
+
+    /** Corre [call] y lo reintenta ante errores pasajeros, una vez por cada espera de [retryDelaysMs]. */
+    private suspend fun <T> withRetries(call: suspend () -> T): T {
+        for (waitMs in retryDelaysMs) {
+            try {
+                return call()
+            } catch (e: OpenAiException) {
+                if (!isTransient(e)) throw e
+                delay(
+                    (e as? OpenAiException.RateLimited)?.retryAfter?.inWholeMilliseconds?.coerceAtLeast(waitMs)
+                        ?: waitMs
+                )
+            }
+        }
+        return call()
     }
 
     private suspend fun evaluateAllModels(
@@ -210,7 +236,7 @@ class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock
             reasoningEffort = reasoningEffort
         )
         return try {
-            val response = openAiClient.extract(request)
+            val response = withRetries { openAiClient.extract(request) }
             val assembled = ExtractionRules.assemble(response.output, capture, prepared.sample.categories)
             SingleExtractionOutcome(
                 drafts = assembled.drafts,
@@ -235,17 +261,20 @@ class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock
         }
     }
 
-    private fun EvaluationSample.isQrWithText(): Boolean =
-        capture.bankAppId != null && ExtractionPrompt.receiptText(capture) != null
-
-    private fun EvaluationSample.isCashAudio(): Boolean =
-        capture.bankAppId == null && (audioFile != null || capture.audioFile != null || capture.transcriptText != null)
-
     private fun isFatalAccountError(error: OpenAiException): Boolean = when (error) {
         is OpenAiException.MissingApiKey,
         is OpenAiException.InvalidApiKeyFormat,
         is OpenAiException.Unauthorized,
         is OpenAiException.QuotaExceeded -> true
+
+        else -> false
+    }
+
+    private fun isTransient(error: OpenAiException): Boolean = when (error) {
+        is OpenAiException.RateLimited,
+        is OpenAiException.Server,
+        is OpenAiException.Timeout,
+        is OpenAiException.Network -> true
 
         else -> false
     }
@@ -307,14 +336,11 @@ class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock
             missingItems += match.missingItems
             extraItems += match.extraItems
 
-            val isQrWithText = sample.capture.bankAppId != null && ExtractionPrompt.receiptText(sample.capture) != null
-            if (isQrWithText) {
+            if (sample.isQrWithText()) {
                 qrExpected += match.expectedCount
                 qrMatched += match.amountMatches
             }
-            val isCashAudio = sample.capture.bankAppId == null &&
-                (sample.audioFile != null || sample.capture.audioFile != null || sample.capture.transcriptText != null)
-            if (isCashAudio) {
+            if (sample.isCashAudio()) {
                 cashExpected += match.expectedCount
                 cashMatched += match.amountMatches
             }
@@ -357,5 +383,16 @@ class EvaluationRunner(private val openAiClient: OpenAiClient, private val clock
     companion object {
         const val AUDIO_FILE_MISSING_ERROR = "audio_file_missing"
         const val MALFORMED_EXTRACTION_ERROR = "malformed_extraction"
+
+        /** Esperas entre reintentos ante errores pasajeros (dos reintentos). */
+        val DEFAULT_RETRY_DELAYS_MS = listOf(2_000L, 10_000L)
     }
 }
+
+/** Comprobante QR con texto: lo que mide la meta de monto en QR (sección 7 del plan). */
+private fun EvaluationSample.isQrWithText(): Boolean =
+    capture.bankAppId != null && ExtractionPrompt.receiptText(capture) != null
+
+/** Efectivo con audio: lo que mide la meta de monto en audios de efectivo (sección 7 del plan). */
+private fun EvaluationSample.isCashAudio(): Boolean =
+    capture.bankAppId == null && (audioFile != null || capture.audioFile != null || capture.transcriptText != null)

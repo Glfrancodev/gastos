@@ -126,11 +126,12 @@ object EvaluationReportFormatter {
         val tokens = model.usage.tokens
         val tokenCell = "${tokens.inputTokens} / ${tokens.outputTokens} / ${tokens.reasoningTokens}"
         val extractionCost = model.usage.estimatedExtractionCostUsd
+        // Sin precio de la transcripción el total no se conoce: N/D en vez de mostrar solo la extracción.
         val combinedCost =
             if (extractionCost != null && transcriptionCostUsd != null) {
                 extractionCost + transcriptionCostUsd
             } else {
-                extractionCost
+                null
             }
         return listOf(
             "`${model.model}`",

@@ -260,7 +260,8 @@ class EvaluationRunnerTest {
             audioFile = null,
             ocrError = null
         )
-        fakeClient.enqueueExtractionFailure(OpenAiException.Timeout(null))
+        // Timeout en la llamada y en los dos reintentos: queda en el reporte.
+        repeat(3) { fakeClient.enqueueExtractionFailure(OpenAiException.Timeout(null)) }
         fakeClient.enqueueExtraction(json("""{"wrong":[]}"""))
 
         val report = EvaluationRunner(fakeClient, fixedClock).run(
@@ -275,6 +276,38 @@ class EvaluationRunnerTest {
         assertThat(model.diagnostics.abortedErrorCode).isNull()
         assertThat(model.accuracy.qrAmount).isEqualTo(AccuracyMetric(0, 2))
         assertThat(model.usage.estimatedExtractionCostUsd).isNull()
+        assertThat(fakeClient.extractionCalls).hasSize(4)
+    }
+
+    @Test
+    fun transientErrorsAreRetriedSoTheyDoNotCountAsMisses() = runTest {
+        val fakeClient = FakeOpenAiClient()
+        val audioFile = temp.newFile("retry.m4a")
+        val sample = EvaluationSample(
+            captureId = "cash-retry",
+            capture = Capture(id = "cash-retry", createdAt = createdAt, audioFile = "retry.m4a"),
+            categories = DefaultCategories.ALL,
+            expectedItems = listOf(ExpectedItem(1_000L, "mercado_comida")),
+            audioFile = audioFile,
+            ocrError = null
+        )
+        fakeClient.enqueueTranscriptionFailure(OpenAiException.Network(null))
+        fakeClient.enqueueTranscription("diez de pan")
+        fakeClient.enqueueExtractionFailure(OpenAiException.Server(503))
+        fakeClient.enqueueExtractionFailure(OpenAiException.RateLimited(null))
+        fakeClient.enqueueExtraction(itemsOutput(itemJson(spokenAmount = "10", category = "mercado_comida")))
+
+        val report = EvaluationRunner(fakeClient, fixedClock).run(
+            LoadedSamples(listOf(sample), unlabeledCount = 0, totalAvailableLabeled = 1),
+            config(models = listOf("gpt-6-luna"))
+        )
+
+        assertThat(fakeClient.transcriptionCalls).hasSize(2)
+        assertThat(fakeClient.extractionCalls).hasSize(3)
+        assertThat(report.transcription.errorsByCode).isEmpty()
+        val model = report.models.single()
+        assertThat(model.diagnostics.errorsByCode).isEqualTo(emptyMap<String, Int>())
+        assertThat(model.accuracy.cashAmount).isEqualTo(AccuracyMetric(1, 1))
     }
 
     @Test

@@ -397,6 +397,7 @@ Todas las opciones salvo `OPENAI_API_KEY` se pueden pasar como propiedad Gradle 
 
 ### 4. Cómo leer el reporte (para ADR 0006)
 
+- Los errores pasajeros (límite de velocidad, servidor, timeout, red) se reintentan dos veces (a los 2 y 10 segundos) para que un corte no cuente como desacierto del modelo. Si igual fallan, el código aparece en el reporte: si son muchos, conviene volver a correrlo antes de usar los números para el ADR 0006. Si falla la transcripción de un audio y el export trae `transcriptText`, se usa ese.
 - El reporte sale por consola y se guarda en `app/build/reports/evaluation/latest.md` (y una copia con fecha y hora). Solo contiene **números, porcentajes, códigos de error y `captureId`**: nunca imprime textos de comprobantes, transcripciones, destinatarios ni montos.
 - **Emparejamiento:** cuando una muestra tiene varios ítems, cada ítem esperado se empareja 1 a 1 con a lo sumo un ítem extraído maximizando primero los montos exactos y, a igual cantidad de montos, las categorías exactas. Los ítems esperados faltantes cuentan como desacierto.
 - **Metas de la sección 7:** monto QR con texto ≥ 95 %, monto en audios de efectivo ≥ 90 %, categoría exacta ≥ 80 %.
