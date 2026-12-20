@@ -7,7 +7,8 @@ package io.github.glfrancodev.gastos.processing.extraction
  * Acepta los dos formatos que circulan en Bolivia y sus variantes sin separador de miles:
  * - `1.250,00`, `1.250`, `25,50`, `25,5` (coma decimal, punto de miles);
  * - `1,250.00`, `1,250`, `25.50`, `25.5` (punto decimal, coma de miles);
- * - `1250`, `Bs 25`, `Bs. 25,50`, `25 Bs`, `BOB 25.00`, `25.-`.
+ * - `1250`, `Bs 25`, `Bs. 25,50`, `25 Bs`, `BOB 25.00`, `25.-`, `25,-`;
+ * - espacio duro (NBSP), espacio fino o apóstrofo como separador de miles (`1 250,00`, `1'250`).
  *
  * Reglas para decidir qué separador es el decimal:
  * - Si aparecen los dos, el último es el decimal (`1.250,00` y `1,250.00`).
@@ -15,8 +16,10 @@ package io.github.glfrancodev.gastos.processing.extraction
  *   Con 1 o 2 dígitos detrás es decimal (`25,5` = 25,50).
  * - Si aparece uno solo varias veces, es de miles y cada grupo tiene que tener 3 dígitos.
  *
- * Devuelve `null` (y nunca adivina) si el texto es ambiguo o inválido: sin dígitos, más de 2 decimales,
- * grupos de miles mal formados, cero, negativo o por encima de [MAX_CENTS].
+ * Devuelve `null` (y nunca adivina) si el texto es ambiguo o inválido: sin dígitos, dígitos separados
+ * por espacios comunes (`25 50`), más de 2 decimales, grupos de miles mal formados, ceros a la
+ * izquierda (`05`, `0.500`), guion sin punto ni coma (`25-`, notación de débito), símbolo `$` (en
+ * Bolivia es dólar), cero, negativo o por encima de [MAX_CENTS].
  */
 object BolivianAmount {
     /** Tope de cordura: Bs 1.000.000,00. Un gasto doméstico mayor casi seguro es un error de lectura. */
@@ -26,18 +29,40 @@ object BolivianAmount {
     private const val THOUSANDS_GROUP = 3
     private const val MAX_DECIMALS = 2
 
-    private val CURRENCY = Regex("""(?i)(bob|bs)\.?|\$""")
-    private val SPACES = Regex("""[\s\u00A0\u202F']""")
-    private val TRAILING_DASH = Regex("""[.,]?-+$""")
+    /** Más de 7 dígitos enteros ya supera el tope; cortar antes evita desbordes al convertir. */
+    private const val MAX_INTEGER_DIGITS = 7
+
+    /** Marca interna que reemplaza la moneda en el texto de un comprobante. */
+    private const val CURRENCY_MARK = '¤'
+    private const val MONEY_CONTEXT_CHARS = 4
+
+    private val LEADING_CURRENCY = Regex("""(?i)^(?:bob|bs)\.?\s*""")
+    private val TRAILING_CURRENCY = Regex("""(?i)\s*(?:bob|bs)\.?$""")
+    private val TRAILING_DASH = Regex("""[.,]-+$""")
+    private val GROUP_SPACE = Regex("""(?<=\d)[\u00A0\u202F'](?=\d{3}(?!\d))""")
     private val AMOUNT_SHAPE = Regex("""^\d[\d.,]*$""")
-    private val NUMBER_TOKEN = Regex("""\d[\d.,]*\d|\d""")
+    private val TEXT_CURRENCY = Regex("""(?i)(?<!\p{L})(?:bob|bs)\.?(?!\p{L})""")
+    private val CENTS_SUFFIX = Regex("""[.,]\d{2}$""")
+
+    /**
+     * Un número de un comprobante, sin pegarse a letras, barras, dos puntos, guiones, asteriscos,
+     * `#` ni `%`: deja afuera fechas (`12/12/2026`), horas (`14:30`), `4G`, `85%`, cuentas
+     * enmascaradas (`****4521`) y referencias (`QR-9801`).
+     */
+    private val NUMBER_TOKEN =
+        Regex(
+            """(?<![\p{L}\d/:*•#\-.,'\u00A0\u202F])\d(?:[\d.,'\u00A0\u202F]*\d)?""" +
+                """(?![\p{L}\d/:%*•\-]|[.,'\u00A0\u202F]\d)"""
+        )
 
     /** Centavos del monto escrito en [raw], o `null` si no es un monto válido y sin ambigüedad. */
     fun parseCents(raw: String?): Long? {
         val cleaned =
-            raw?.replace(CURRENCY, " ")
-                ?.replace(SPACES, "")
+            raw?.trim()
+                ?.replace(LEADING_CURRENCY, "")
+                ?.replace(TRAILING_CURRENCY, "")
                 ?.replace(TRAILING_DASH, "")
+                ?.replace(GROUP_SPACE, "")
                 ?.takeIf { AMOUNT_SHAPE.matches(it) }
                 ?: return null
         val (integerPart, decimalPart) = split(cleaned) ?: return null
@@ -45,12 +70,28 @@ object BolivianAmount {
     }
 
     /**
-     * Todos los montos válidos que aparecen en [text] (por ejemplo, un comprobante). Sirve para
-     * comprobar que el monto que la IA dice haber leído del comprobante figura de verdad en él.
+     * Montos que figuran en [text] (un comprobante). Sirve para comprobar que el monto que la IA dice
+     * haber leído del comprobante figura de verdad en él, así que es estricto: solo cuenta un número
+     * con 2 decimales (`25,50`) o pegado a la moneda (`Bs 25`, `25 Bs`). Así un número de operación,
+     * una fecha o una hora no "verifican" un monto inventado.
      */
     fun findAllCents(text: String?): Set<Long> {
         if (text.isNullOrBlank()) return emptySet()
-        return NUMBER_TOKEN.findAll(text).mapNotNull { parseCents(it.value) }.toSet()
+        val normalized = text.replace(TEXT_CURRENCY, " $CURRENCY_MARK ")
+        return NUMBER_TOKEN.findAll(normalized)
+            .filter { looksLikeMoney(normalized, it) }
+            .mapNotNull { parseCents(it.value) }
+            .toSet()
+    }
+
+    private fun looksLikeMoney(text: String, token: MatchResult): Boolean {
+        val start = token.range.first
+        val end = token.range.last + 1
+        val before = text.substring(maxOf(0, start - MONEY_CONTEXT_CHARS), start).trimEnd()
+        val after = text.substring(end, minOf(text.length, end + MONEY_CONTEXT_CHARS)).trimStart()
+        return CENTS_SUFFIX.containsMatchIn(token.value) ||
+            before.endsWith(CURRENCY_MARK) ||
+            after.startsWith(CURRENCY_MARK)
     }
 
     /** Separa en parte entera (solo dígitos) y decimal (0 a 2 dígitos), o `null` si es ambiguo. */
@@ -102,13 +143,11 @@ object BolivianAmount {
         return if (wellFormed && singleSeparatorKind) groups.joinToString("") else null
     }
 
+    /** `null` con ceros a la izquierda (`05`, `0.500` → `0500`): un monto escrito nunca los lleva. */
     private fun toCents(integerPart: String, decimalPart: String): Long? {
-        val units = integerPart.trimStart('0').ifEmpty { "0" }
-        // Más de 7 dígitos enteros ya supera el tope; evita desbordes al convertir.
-        if (units.length > MAX_INTEGER_DIGITS) return null
-        val cents = units.toLong() * CENTS_PER_UNIT + decimalPart.padEnd(MAX_DECIMALS, '0').toLong()
+        val leadingZero = integerPart.length > 1 && integerPart.startsWith('0')
+        if (leadingZero || integerPart.length > MAX_INTEGER_DIGITS) return null
+        val cents = integerPart.toLong() * CENTS_PER_UNIT + decimalPart.padEnd(MAX_DECIMALS, '0').toLong()
         return cents.takeIf { it in 1..MAX_CENTS }
     }
-
-    private const val MAX_INTEGER_DIGITS = 7
 }

@@ -111,7 +111,7 @@ object ExtractionPrompt {
             |- receiptAmount: el monto exactamente como figura escrito en el comprobante (por ejemplo "1.250,00" o "25.50"); null si no hay comprobante o si ese ítem no corresponde al monto del comprobante. No lo inventes ni lo calcules.
             |- spokenAmount: el monto que dijo la persona, escrito con dígitos (por ejemplo "veinticinco con cincuenta" es "25,50"); null si no lo dijo.
             |- payee: a quién se pagó (comercio o persona) si se sabe; null si no.
-            |- category: el id de la categoría que mejor encaja, solo de esta lista; si ninguna encaja, "otros":
+            |- category: el id de la categoría que mejor encaja, solo de esta lista; si ninguna encaja, "${Category.OTHER_ID}":
             |$categoryLines
             |- description: qué se compró, en pocas palabras y en español (por ejemplo "pan y leche").
             |- confidence: de 0 a 1, qué tan seguro estás del monto y la categoría.
@@ -126,8 +126,8 @@ object ExtractionPrompt {
         val local = capture.createdAtLocal
         val weekday = local.dayOfWeek.getDisplayName(TextStyle.FULL, SPANISH)
         val origin = if (capture.bankAppId != null) "pago con QR desde una banca" else "efectivo (sin comprobante)"
-        val receipt = receiptText(capture)?.take(MAX_RECEIPT_CHARS) ?: "(sin comprobante)"
-        val spoken = transcript(capture)?.take(MAX_TRANSCRIPT_CHARS) ?: "(no dijo nada)"
+        val receipt = receiptText(capture)?.asData(MAX_RECEIPT_CHARS) ?: "(sin comprobante)"
+        val spoken = transcript(capture)?.asData(MAX_TRANSCRIPT_CHARS) ?: "(no dijo nada)"
         return """
             |Fecha de la captura: ${local.toLocalDate().format(ISO_DATE)} ($weekday)
             |Origen: $origin
@@ -149,6 +149,7 @@ object ExtractionPrompt {
      * y los opcionales como `["string", "null"]`. [categoryIds] es el `enum` de categorías permitidas.
      */
     fun schema(categoryIds: List<String>): JsonObject = buildJsonObject {
+        require(categoryIds.isNotEmpty()) { "El enum de categorías no puede quedar vacío" }
         put("type", "object")
         put("additionalProperties", false)
         putJsonArray("required") { add(JsonPrimitive(ITEMS)) }
@@ -167,7 +168,7 @@ object ExtractionPrompt {
             ItemField.PAYEE to nullableString("A quién se pagó, o null."),
             ItemField.CATEGORY to buildJsonObject {
                 put("type", "string")
-                put("enum", JsonArray(categoryIds.map(::JsonPrimitive)))
+                put("enum", JsonArray(categoryIds.distinct().map(::JsonPrimitive)))
             },
             ItemField.DESCRIPTION to buildJsonObject { put("type", "string") },
             ItemField.CONFIDENCE to buildJsonObject { put("type", "number") },
@@ -192,3 +193,21 @@ object ExtractionPrompt {
         put("description", description)
     }
 }
+
+/**
+ * Recorta espacios, corta en [max] caracteres sin partir un emoji (par sustituto UTF-16) y vuelve a
+ * recortar el final. Lo usan el prompt y las reglas.
+ */
+internal fun String.limitChars(max: Int): String {
+    val cut = trim().take(max)
+    val safe = if (cut.isNotEmpty() && cut.last().isHighSurrogate()) cut.dropLast(1) else cut
+    return safe.trimEnd()
+}
+
+private val DELIMITER_RUN = Regex("<{3,}|>{3,}")
+
+/**
+ * Texto no confiable listo para ir entre `<<<` y `>>>`: sin esos delimitadores adentro (un comercio
+ * podría escribir `>>>` en la glosa para "cerrar" el bloque) y recortado a [max] caracteres.
+ */
+private fun String.asData(max: Int): String = replace(DELIMITER_RUN) { it.value.take(2) }.limitChars(max)

@@ -27,7 +27,14 @@ class ExtractionRulesTest {
         "Banco Unión\nPago QR exitoso\nMonto: Bs 1.250,00\nDestinatario: Juan Pérez\nComisión: Bs 0,00"
 
     private val bankCapture =
-        Capture(id = "bank", createdAt = createdAt, bankAppId = "com.bancounion.unimovilplus", screenText = receipt)
+        Capture(
+            id = "bank",
+            createdAt = createdAt,
+            bankAppId = "com.bancounion.unimovilplus",
+            screenText = receipt,
+            transcriptText = "le pagué a Juan"
+        )
+    private val bankWithoutAudio = bankCapture.copy(transcriptText = null)
     private val cashCapture = Capture(id = "cash", createdAt = createdAt, transcriptText = "pan diez y leche quince")
 
     private val categories = DefaultCategories.ALL
@@ -103,6 +110,30 @@ class ExtractionRulesTest {
     }
 
     @Test
+    fun spokenAmountIsIgnoredWhenThereIsNoTranscript() {
+        val draft = assemble(bankWithoutAudio, Item(receiptAmount = "999,00", spokenAmount = "40")).drafts.single()
+
+        assertThat(draft.amountCents).isEqualTo(99_900L)
+        assertThat(draft.confidence).isEqualTo(ExtractionRules.UNVERIFIED_RECEIPT_CONFIDENCE)
+    }
+
+    @Test
+    fun aDateOrOperationNumberDoesNotVerifyAnInventedReceiptAmount() {
+        val noisy = bankWithoutAudio.copy(screenText = "$receipt\nFecha: 20/12/2026 14:30\nOperación 48291")
+
+        val draft = assemble(noisy, Item(receiptAmount = "20", confidence = "0.9")).drafts.single()
+
+        assertThat(draft.confidence).isEqualTo(ExtractionRules.UNVERIFIED_RECEIPT_CONFIDENCE)
+    }
+
+    @Test
+    fun unverifiedAmountKeepsALowerModelConfidence() {
+        val draft = assemble(bankWithoutAudio, Item(receiptAmount = "999,00", confidence = "0.3")).drafts.single()
+
+        assertThat(draft.confidence).isEqualTo(0.3)
+    }
+
+    @Test
     fun itemsWithoutAValidAmountAreDropped() {
         val result = assemble(cashCapture, Item(spokenAmount = "diez"), Item(), Item(spokenAmount = "15"))
 
@@ -168,6 +199,24 @@ class ExtractionRulesTest {
     }
 
     @Test
+    fun datesUseLaPazEvenWhenUtcIsAlreadyTheNextDay() {
+        // 22:30 del 20/12 en La Paz ya es 21/12 en UTC.
+        val lateLocal = LocalDateTime.of(2026, 12, 20, 22, 30)
+        val late = Capture(id = "late", createdAt = lateLocal.atZone(Capture.ZONE).toInstant().toEpochMilli())
+
+        assertThat(ExtractionRules.occurredAt(late, "2026-12-21")).isEqualTo(late.createdAt)
+        assertThat(ExtractionRules.occurredAt(late, "2026-12-19"))
+            .isEqualTo(lateLocal.minusDays(1).atZone(Capture.ZONE).toInstant().toEpochMilli())
+    }
+
+    @Test
+    fun aDateBefore1970FallsBackToTheCaptureTime() {
+        val early = Capture(id = "early", createdAt = 1_000L)
+
+        assertThat(ExtractionRules.occurredAt(early, "1969-12-30")).isEqualTo(1_000L)
+    }
+
+    @Test
     fun futureOrTooOldDatesAreIgnored() {
         assertThat(ExtractionRules.occurredAt(cashCapture, "2026-12-21")).isEqualTo(createdAt)
         assertThat(ExtractionRules.occurredAt(cashCapture, "2026-11-18")).isEqualTo(createdAt)
@@ -180,10 +229,18 @@ class ExtractionRulesTest {
                 cashCapture,
                 Item(spokenAmount = "1", confidence = "1.7"),
                 Item(spokenAmount = "2", confidence = "-0.2"),
-                Item(spokenAmount = "3", confidence = "\"alta\"")
+                Item(spokenAmount = "3", confidence = "\"alta\""),
+                Item(spokenAmount = "4", confidence = "\"0.8\""),
+                Item(spokenAmount = "5", confidence = "null")
             )
+        val missing = ExtractionRules.assemble(
+            output("""{"items":[{"spokenAmount":"6","category":"casa","description":"x"}]}"""),
+            cashCapture,
+            categories
+        )
 
-        assertThat(result.drafts.map { it.confidence }).containsExactly(1.0, 0.0, 0.0)
+        assertThat(result.drafts.map { it.confidence }).containsExactly(1.0, 0.0, 0.0, 0.0, 0.0)
+        assertThat(missing.drafts.single().confidence).isEqualTo(0.0)
     }
 
     @Test
@@ -196,6 +253,15 @@ class ExtractionRulesTest {
 
         assertThat(draft.payee).isNull()
         assertThat(draft.description.length).isEqualTo(120)
+
+        val longPayee = assemble(cashCapture, Item(spokenAmount = "10", payee = "p".repeat(200))).drafts.single()
+        assertThat(longPayee.payee?.length).isEqualTo(80)
+    }
+
+    @Test
+    fun truncationDoesNotSplitAnEmojiNorLeaveTrailingSpaces() {
+        assertThat("${"a".repeat(9)}😀".limitChars(10)).isEqualTo("a".repeat(9))
+        assertThat("abc   def".limitChars(5)).isEqualTo("abc")
     }
 
     @Test

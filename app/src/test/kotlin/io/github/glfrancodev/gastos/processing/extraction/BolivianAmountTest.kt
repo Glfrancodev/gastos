@@ -47,9 +47,11 @@ class BolivianAmountTest {
         assertThat(cents("BOB 1.250,00")).isEqualTo(125_000L)
         assertThat(cents("25.-")).isEqualTo(2_500L)
         assertThat(cents("25,-")).isEqualTo(2_500L)
-        assertThat(cents(" 25\u00A0,50 ")).isEqualTo(2_550L)
+        assertThat(cents(" 25,50 ")).isEqualTo(2_550L)
         assertThat(cents("0,50")).isEqualTo(50L)
-        assertThat(cents("007")).isEqualTo(700L)
+        assertThat(cents("1\u00A0250,00")).isEqualTo(125_000L)
+        assertThat(cents("1\u202F250")).isEqualTo(125_000L)
+        assertThat(cents("1'250,00")).isEqualTo(125_000L)
     }
 
     @Test
@@ -70,7 +72,27 @@ class BolivianAmountTest {
             "12.12.2026",
             "25 y 30",
             ",50",
-            "1.250,00,00"
+            "1.250,00,00",
+            // Ceros a la izquierda: "0.500" no son Bs 500.
+            "007",
+            "05",
+            "00048291",
+            "0.500",
+            "0,500",
+            "00.500",
+            "0.001,50",
+            // Dígitos separados por espacios comunes o saltos: nunca se juntan.
+            "25 50",
+            "10\n20",
+            "Bs 10 Bs 20",
+            "1'25",
+            "25\u00A0,50",
+            // Guion de débito sin punto ni coma, dólares y marcas de moneda repetidas.
+            "25-",
+            "25,50-",
+            "$50",
+            "50$",
+            "bsbs 25"
         ).forEach { assertThat(cents(it), name = "'$it'").isNull() }
     }
 
@@ -99,11 +121,31 @@ class BolivianAmountTest {
             Cuenta: 10000012345678
             """.trimIndent()
 
-        val amounts = BolivianAmount.findAllCents(receipt)
-
-        assertThat(amounts.contains(125_000L), name = "monto").isEqualTo(true)
-        assertThat(amounts.contains(0L), name = "cero").isEqualTo(false)
+        assertThat(BolivianAmount.findAllCents(receipt)).containsOnly(125_000L)
         assertThat(BolivianAmount.findAllCents(null)).isEmpty()
         assertThat(BolivianAmount.findAllCents("Total 25.50")).containsOnly(2_550L)
+    }
+
+    @Test
+    fun receiptNoiseIsNotTakenAsAnAmount() {
+        val noise =
+            """
+            14:30 4G 85%
+            Fecha: 12/12/2026 - 12-12-2026 - 12.12.2026
+            Cuenta: ****4521 Ref: QR-9801 #77
+            Nro. de operación: 00048291
+            Transacción 48291
+            Total: Bs25 Comisión 2,00 Bs. 1.250 7 BOB
+            """.trimIndent()
+
+        // Solo cuentan los números con 2 decimales o pegados a la moneda.
+        assertThat(BolivianAmount.findAllCents(noise)).containsOnly(2_500L, 200L, 125_000L, 700L)
+    }
+
+    @Test
+    fun findsAmountsWrittenWithHardSpacesOrADash() {
+        assertThat(BolivianAmount.findAllCents("Monto: Bs 1\u00A0250,00")).containsOnly(125_000L)
+        assertThat(BolivianAmount.findAllCents("Total: Bs 25.- gracias")).containsOnly(2_500L)
+        assertThat(BolivianAmount.findAllCents("Subsidio 40")).isEmpty()
     }
 }
