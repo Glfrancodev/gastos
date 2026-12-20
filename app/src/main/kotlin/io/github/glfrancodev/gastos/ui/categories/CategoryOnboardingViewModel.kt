@@ -1,5 +1,6 @@
 package io.github.glfrancodev.gastos.ui.categories
 
+import android.database.sqlite.SQLiteException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -67,14 +68,20 @@ class CategoryOnboardingViewModel(
             initialValue = CategoryOnboardingUiState(isLoading = true)
         )
 
-    /** Habilita o deshabilita una categoría (salvo "Otros", que siempre queda activa). */
+    /**
+     * Habilita o deshabilita una categoría (la protección de "Otros" vive en el DAO y el
+     * repositorio). [writeMutex] es FIFO, así que cualquier toque encolado antes de tocar "Listo"
+     * se completa antes de que [onConfirm] cierre el onboarding.
+     */
     fun onToggleCategory(id: String, enabled: Boolean) {
         if (saving.value || completed.value) return
-        if (!enabled && id == Category.OTHER_ID) return
+        saveError.value = false
         viewModelScope.launch {
             writeMutex.withLock {
-                if (!saving.value && !completed.value) {
+                try {
                     categoryRepository.setEnabled(id, enabled)
+                } catch (_: SQLiteException) {
+                    saveError.value = true
                 }
             }
         }

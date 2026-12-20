@@ -59,11 +59,11 @@ class GastosDatabaseMigrationTest {
         assertThat(stored).containsExactly(SAMPLE_BANK_CAPTURE, SAMPLE_CASH_CAPTURE)
         assertThat(roomDb.captureDao().get(SAMPLE_BANK_CAPTURE.id)).isEqualTo(SAMPLE_BANK_CAPTURE)
         assertThat(roomDb.captureDao().get(SAMPLE_CASH_CAPTURE.id)).isEqualTo(SAMPLE_CASH_CAPTURE)
-        assertThat(roomDb.categoryDao().getAll()).isEqualTo(DefaultCategories.ALL)
+        assertThat(roomDb.categoryDao().observeAll().first()).isEqualTo(EXPECTED_D12_CATEGORIES)
     }
 
     @Test
-    fun migrate1To2PreservesCapturesAndSeedsDefaultCategories() = runBlocking {
+    fun migrate1To2PreservesCapturesAndSeedsLiteralD12Categories() = runBlocking {
         val dbName = "migration-1-to-2-test.db"
 
         helper.createDatabase(dbName, 1).use { db ->
@@ -86,17 +86,17 @@ class GastosDatabaseMigrationTest {
         val storedCaptures = roomDb.captureDao().observeAll().first()
         assertThat(storedCaptures).containsExactly(SAMPLE_BANK_CAPTURE, SAMPLE_CASH_CAPTURE)
 
-        val storedCategories = roomDb.categoryDao().getAll()
-        assertThat(storedCategories).isEqualTo(DefaultCategories.ALL)
+        val storedCategories = roomDb.categoryDao().observeAll().first()
+        assertThat(storedCategories).isEqualTo(EXPECTED_D12_CATEGORIES)
     }
 
     @Test
-    fun freshInstallSeedsDefaultCategoriesWithoutDuplicatesAndPreservesEditsOnReopen() = runBlocking {
+    fun freshInstallSeedsLiteralD12CategoriesWithoutDuplicatesAndPreservesEditsOnReopen() = runBlocking {
         val dbName = "fresh-install-categories.db"
 
         val firstOpen = GastosDatabase.builder(context, dbName).build()
         try {
-            assertThat(firstOpen.categoryDao().getAll()).isEqualTo(DefaultCategories.ALL)
+            assertThat(firstOpen.categoryDao().observeAll().first()).isEqualTo(EXPECTED_D12_CATEGORIES)
             firstOpen.categoryDao().updateEnabled("ropa", false)
         } finally {
             firstOpen.close()
@@ -106,12 +106,11 @@ class GastosDatabaseMigrationTest {
         val secondOpen = GastosDatabase.builder(context, dbName).build()
         helper.closeWhenFinished(secondOpen)
 
-        val categories = secondOpen.categoryDao().getAll()
-        assertThat(categories.size).isEqualTo(DefaultCategories.ALL.size)
-        assertThat(secondOpen.categoryDao().get("ropa")?.enabled).isEqualTo(false)
-        assertThat(secondOpen.categoryDao().get(Category.OTHER_ID)?.enabled).isEqualTo(true)
+        val categories = secondOpen.categoryDao().observeAll().first()
+        assertThat(categories.size).isEqualTo(EXPECTED_D12_CATEGORIES.size)
+        assertThat(categories.first { it.id == "ropa" }.enabled).isFalse()
+        assertThat(categories.first { it.id == Category.OTHER_ID }.enabled).isEqualTo(true)
         assertThat(categories.map { it.id }.distinct().size).isEqualTo(categories.size)
-        assertThat(categories.any { it.id == "ropa" && it.enabled }).isFalse()
     }
 
     /**
@@ -224,6 +223,22 @@ class GastosDatabaseMigrationTest {
     }
 
     companion object {
+        /**
+         * Expectativa literal (no circular con [DefaultCategories.ALL]) de los 7 registros D12 que
+         * deben producir tanto [GastosMigrations.MIGRATION_1_2] como el `onCreate` de instalaciones
+         * nuevas.
+         */
+        private val EXPECTED_D12_CATEGORIES =
+            listOf(
+                Category(id = "mercado_comida", name = "Mercado/comida", enabled = true, sortOrder = 0),
+                Category(id = "casa", name = "Casa", enabled = true, sortOrder = 1),
+                Category(id = "transporte", name = "Transporte", enabled = true, sortOrder = 2),
+                Category(id = "salud", name = "Salud", enabled = true, sortOrder = 3),
+                Category(id = "servicios", name = "Servicios (luz, agua, internet)", enabled = true, sortOrder = 4),
+                Category(id = "ropa", name = "Ropa", enabled = true, sortOrder = 5),
+                Category(id = "otros", name = "Otros", enabled = true, sortOrder = 6)
+            )
+
         private val SAMPLE_BANK_CAPTURE = Capture(
             id = "capture-bank-1",
             createdAt = 1_700_000_002_000L,

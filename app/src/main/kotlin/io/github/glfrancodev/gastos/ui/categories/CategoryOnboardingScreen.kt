@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,9 +168,13 @@ private fun OnboardingHeader(modifier: Modifier = Modifier) {
 
 @Composable
 private fun OnboardingCategoryRow(category: Category, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val fixedStateDescription = stringResource(R.string.categories_fixed_state_description)
     val rowModifier =
         if (category.isFixed) {
-            modifier
+            modifier.semantics(mergeDescendants = true) {
+                stateDescription = fixedStateDescription
+                disabled()
+            }
         } else {
             modifier.toggleable(
                 value = category.enabled,
@@ -198,11 +205,18 @@ private fun OnboardingCategoryRow(category: Category, onToggle: (Boolean) -> Uni
                 )
             }
         }
-        Checkbox(
-            checked = category.enabled,
-            onCheckedChange = null,
-            enabled = !category.isFixed
-        )
+        if (category.isFixed) {
+            Text(
+                text = stringResource(R.string.categories_fixed_badge),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Checkbox(
+                checked = category.enabled,
+                onCheckedChange = null
+            )
+        }
     }
 }
 

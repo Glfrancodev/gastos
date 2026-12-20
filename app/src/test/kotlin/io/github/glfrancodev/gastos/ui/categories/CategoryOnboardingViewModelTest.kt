@@ -93,7 +93,77 @@ class CategoryOnboardingViewModelTest {
         // Después de confirmar, un toque tardío no cambia la selección guardada.
         viewModel.onToggleCategory("casa", false)
         advanceUntilIdle()
-        assertThat(repository.get("casa")?.enabled).isEqualTo(true)
+        val categories = repository.observeAll().first()
+        assertThat(categories.first { it.id == "casa" }.enabled).isTrue()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun rapidDoubleTapFollowedByConfirmPersistsQueuedTogglesInOrder() = runTest(testDispatcher) {
+        val store =
+            SetupPreferencesStore(
+                createSettingsDataStore(backgroundScope) { File(tempFolder.root, "rapid_taps.preferences_pb") }
+            )
+        val viewModel = CategoryOnboardingViewModel(repository, store)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.uiState.first { !it.isLoading }
+
+        // Dos toques seguidos y confirmación inmediata sin esperar a que drenen las corrutinas.
+        viewModel.onToggleCategory("ropa", false)
+        viewModel.onToggleCategory("casa", false)
+        viewModel.onToggleCategory("salud", false)
+        viewModel.onToggleCategory("salud", true)
+        viewModel.onConfirm()
+
+        val finished = viewModel.uiState.first { it.completed }
+        assertThat(finished.completed).isTrue()
+        assertThat(store.categoriesOnboardingCompleted.first()).isTrue()
+        val persisted = repository.observeAll().first().associateBy { it.id }
+        assertThat(persisted.getValue("ropa").enabled).isFalse()
+        assertThat(persisted.getValue("casa").enabled).isFalse()
+        assertThat(persisted.getValue("salud").enabled).isTrue()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun showsSaveErrorWithoutCrashingWhenSqliteFailsOnToggle() = runTest(testDispatcher) {
+        val store =
+            SetupPreferencesStore(
+                createSettingsDataStore(backgroundScope) { File(tempFolder.root, "sqlite_error.preferences_pb") }
+            )
+        val viewModel = CategoryOnboardingViewModel(repository, store)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.uiState.first { !it.isLoading }
+
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER fail_category_update
+            BEFORE UPDATE ON categories
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated sqlite error');
+            END
+            """.trimIndent()
+        )
+
+        viewModel.onToggleCategory("ropa", false)
+        advanceUntilIdle()
+
+        val errorState = viewModel.uiState.first { it.saveError }
+        assertThat(errorState.saveError).isTrue()
+        assertThat(errorState.completed).isFalse()
+
+        // Al desaparecer la falla, un nuevo toque limpia el error y guarda.
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_category_update")
+        viewModel.onToggleCategory("ropa", false)
+        advanceUntilIdle()
+
+        val recovered = viewModel.uiState.first { !it.saveError }
+        assertThat(recovered.saveError).isFalse()
+        assertThat(repository.observeAll().first().first { it.id == "ropa" }.enabled).isFalse()
 
         collector.cancel()
     }

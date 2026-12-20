@@ -8,6 +8,9 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
+import io.github.glfrancodev.gastos.data.CategoryRepository
+import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
 import io.github.glfrancodev.gastos.ui.captures.CapturesRoute
 import io.github.glfrancodev.gastos.ui.categories.CategoriesSettingsRoute
 import io.github.glfrancodev.gastos.ui.categories.CategoryOnboardingRoute
@@ -54,6 +57,16 @@ private val BackStackSaver =
  */
 @Composable
 fun GastosNavigation(modifier: Modifier = Modifier) {
+    GastosNavigationHost(modifier = modifier)
+}
+
+@Composable
+internal fun GastosNavigationHost(
+    modifier: Modifier = Modifier,
+    readinessChecker: CaptureReadinessChecker? = null,
+    setupPreferencesStore: SetupPreferencesStore? = null,
+    categoryRepository: CategoryRepository? = null
+) {
     var backStack by rememberSaveable(stateSaver = BackStackSaver) {
         mutableStateOf(listOf(GastosDestination.HOME))
     }
@@ -89,6 +102,8 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
                         replaceRoot(GastosDestination.CATEGORY_ONBOARDING)
                     }
                 },
+                readinessChecker = readinessChecker,
+                setupPreferencesStore = setupPreferencesStore,
                 modifier = modifier
             )
 
@@ -98,6 +113,8 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
                     onboardingCompletedInSession = true
                     replaceRoot(GastosDestination.HOME)
                 },
+                categoryRepository = categoryRepository,
+                setupPreferencesStore = setupPreferencesStore,
                 modifier = modifier
             )
 
@@ -119,6 +136,7 @@ fun GastosNavigation(modifier: Modifier = Modifier) {
                 destination = destination,
                 onBack = ::navigateBack,
                 onOpenBankApps = { navigateTo(GastosDestination.BANK_APPS) },
+                categoryRepository = categoryRepository,
                 modifier = modifier
             )
     }
@@ -130,6 +148,7 @@ private fun SubScreen(
     destination: GastosDestination,
     onBack: () -> Unit,
     onOpenBankApps: () -> Unit,
+    categoryRepository: CategoryRepository?,
     modifier: Modifier = Modifier
 ) {
     when (destination) {
@@ -138,7 +157,12 @@ private fun SubScreen(
 
         GastosDestination.BANK_APPS -> BankAppsRoute(onBack = onBack, modifier = modifier)
 
-        GastosDestination.CATEGORIES -> CategoriesSettingsRoute(onBack = onBack, modifier = modifier)
+        GastosDestination.CATEGORIES ->
+            CategoriesSettingsRoute(
+                onBack = onBack,
+                categoryRepository = categoryRepository,
+                modifier = modifier
+            )
 
         GastosDestination.CAPTURES -> CapturesRoute(onBack = onBack, modifier = modifier)
 

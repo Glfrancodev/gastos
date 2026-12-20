@@ -37,9 +37,8 @@ class CategoriesSettingsViewModel(private val categoryRepository: CategoryReposi
                 initialValue = CategoriesSettingsUiState(isLoading = true)
             )
 
-    /** Habilita o deshabilita una categoría (salvo "Otros", que siempre queda activa). */
+    /** Habilita o deshabilita una categoría (la protección de "Otros" vive en DAO y repositorio). */
     fun onToggleCategory(id: String, enabled: Boolean) {
-        if (!enabled && id == Category.OTHER_ID) return
         viewModelScope.launch {
             categoryRepository.setEnabled(id, enabled)
         }

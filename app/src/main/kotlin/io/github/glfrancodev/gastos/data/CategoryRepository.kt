@@ -6,8 +6,9 @@ import kotlinx.coroutines.flow.Flow
  * Punto de entrada a las categorías de gasto (D6 y D12).
  *
  * Las categorías nunca se borran, solo se habilitan o deshabilitan. La categoría de respaldo
- * "Otros" ([Category.OTHER_ID]) no se puede deshabilitar para garantizar que la extracción de F4
- * siempre tenga adónde enviar los gastos que no encajen en otra categoría habilitada.
+ * "Otros" ([Category.OTHER_ID]) no se puede deshabilitar (resguardado acá y en [CategoryDao]) para
+ * garantizar que la extracción de F4 siempre tenga adónde enviar los gastos que no encajen en otra
+ * categoría habilitada.
  */
 class CategoryRepository(database: GastosDatabase) {
     private val dao = database.categoryDao()
@@ -15,15 +16,8 @@ class CategoryRepository(database: GastosDatabase) {
     /** Todas las categorías (habilitadas y deshabilitadas), en su orden de presentación. */
     fun observeAll(): Flow<List<Category>> = dao.observeAll()
 
-    /** Solo las categorías habilitadas, en su orden de presentación. */
-    fun observeEnabled(): Flow<List<Category>> = dao.observeEnabled()
-
-    suspend fun getAll(): List<Category> = dao.getAll()
-
-    /** Categorías habilitadas que la IA puede usar al clasificar un gasto. */
+    /** Categorías habilitadas que la IA puede usar al clasificar un gasto (F4 tarea 6). */
     suspend fun getEnabled(): List<Category> = dao.getEnabled()
-
-    suspend fun get(id: String): Category? = dao.get(id)
 
     /**
      * Habilita o deshabilita la categoría con [id].

@@ -25,8 +25,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - Preferí **`@AutoMigration`** para cambios puramente estructurales y aditivos (una columna
  *   nullable, una columna con `defaultValue`, una tabla nueva vacía): Room genera y valida el SQL
  *   a partir de los esquemas exportados, evitando errores de SQL a mano.
- * - Usá una **`Migration` manual** en [ALL] cuando necesités SQL a medida o sembrar datos (por
- *   ejemplo, sembrar las categorías iniciales en F4 `feat/f4-categorias`, transformar valores
+ * - Usá una **`Migration` manual** en [ALL] cuando necesités SQL a medida o sembrar datos (como
+ *   [MIGRATION_1_2], que crea y siembra las categorías iniciales de D12, o al transformar valores
  *   existentes o reconstruir una tabla con claves foráneas complejas).
  *
  * Las migraciones destructivas (`fallbackToDestructiveMigration*`) están terminantemente
@@ -34,8 +34,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 object GastosMigrations {
     /**
-     * Versión 1 → 2 (F4, `feat/f4-categorias`): crea la tabla `categories` y siembra las
-     * categorías sugeridas de D12 desde [DefaultCategories].
+     * Versión 1 → 2 (F4, `feat/f4-categorias`): crea la tabla `categories` y siembra las 7
+     * categorías iniciales de D12 con SQL literal congelado.
+     *
+     * No reutiliza [DefaultCategories] a propósito: una migración ya publicada debe ser inmutable.
+     * Si en el futuro cambia [DefaultCategories] para instalaciones nuevas, esta migración debe
+     * seguir produciendo exactamente las mismas filas e identificadores (importante para claves
+     * foráneas como `Expense.categoryId` en F4 tarea 5).
      */
     val MIGRATION_1_2: Migration =
         object : Migration(1, 2) {
@@ -51,7 +56,34 @@ object GastosMigrations {
                     )
                     """.trimIndent()
                 )
-                DefaultCategories.seedInto(db)
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('mercado_comida', 'Mercado/comida', 1, 0)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('casa', 'Casa', 1, 1)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('transporte', 'Transporte', 1, 2)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('salud', 'Salud', 1, 3)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('servicios', 'Servicios (luz, agua, internet)', 1, 4)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('ropa', 'Ropa', 1, 5)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `categories` (`id`, `name`, `enabled`, `sortOrder`) " +
+                        "VALUES ('otros', 'Otros', 1, 6)"
+                )
             }
         }
 

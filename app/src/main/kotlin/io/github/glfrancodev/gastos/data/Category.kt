@@ -7,8 +7,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /**
  * Categoría de gasto (plan, sección 3; D6 y D12).
  *
- * - Se siembra con las categorías iniciales de D12 en [GastosMigrations.MIGRATION_1_2] y en el
- *   callback `onCreate` de [GastosDatabase] usando [DefaultCategories] como fuente única.
+ * - En instalaciones nuevas se siembra desde [DefaultCategories] en el callback `onCreate` de
+ *   [GastosDatabase]. Las bases que migran desde la versión 1 reciben la siembra congelada en
+ *   [GastosMigrations.MIGRATION_1_2].
  * - Nunca se borra, solo se deshabilita: los gastos históricos conservan su categoría.
  * - "Otros" ([OTHER_ID]) es fija y no se puede deshabilitar porque sirve de respaldo cuando un
  *   gasto no encaja en ninguna otra categoría habilitada.
@@ -26,8 +27,11 @@ data class Category(@PrimaryKey val id: String, val name: String, val enabled: B
 }
 
 /**
- * Fuente única de las categorías sugeridas en D12. La usan tanto [GastosMigrations.MIGRATION_1_2]
- * como el callback `onCreate` de [GastosDatabase] para instalaciones nuevas.
+ * Categorías sugeridas de D12 para instalaciones nuevas (`onCreate` de [GastosDatabase]).
+ *
+ * [GastosMigrations.MIGRATION_1_2] congela su propio SQL literal y **no** llama a este objeto,
+ * para que un cambio futuro en la lista por defecto no altere retroactivamente las migraciones
+ * ya publicadas.
  */
 object DefaultCategories {
     /** Lista ordenada de categorías iniciales de D12, todas premarcadas al comienzo. */
@@ -44,7 +48,7 @@ object DefaultCategories {
 
     /**
      * Siembra [ALL] en la tabla `categories` sin duplicar ni sobrescribir filas existentes
-     * (`INSERT OR IGNORE`).
+     * (`INSERT OR IGNORE`). Pensado únicamente para `onCreate` en instalaciones nuevas.
      */
     fun seedInto(db: SupportSQLiteDatabase) {
         ALL.forEach { category ->

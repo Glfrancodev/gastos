@@ -1,7 +1,11 @@
 package io.github.glfrancodev.gastos.ui.categories
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -25,7 +29,7 @@ class CategoriesSettingsScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun togglesNonFixedCategoriesProtectsOtherAndNavigatesBack() {
+    fun togglesNonFixedCategoriesProtectsOtherWithSemanticsAndNavigatesBack() {
         val toggled = mutableListOf<Pair<String, Boolean>>()
         var backClicked = false
         val categories =
@@ -58,7 +62,13 @@ class CategoriesSettingsScreenTest {
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Otros"))
         composeRule
-            .onNodeWithText("Siempre activa: se usa cuando un gasto no encaja en las demás.")
+            .onNodeWithText("Otros")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Siempre activa"))
+        composeRule.onNodeWithText("✓ Siempre activa").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Se usa cuando un gasto no encaja en las demás.")
             .assertIsDisplayed()
         composeRule.onNodeWithText("Otros").performClick()
 

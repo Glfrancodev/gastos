@@ -224,11 +224,13 @@
     <string name="categories_onboarding_subtitle">Marcá las categorías que querés usar. Después las podés cambiar en Ajustes.</string>
     <string name="categories_onboarding_done">Listo</string>
     <string name="categories_onboarding_saving">Guardando…</string>
-    <string name="categories_onboarding_fixed_note">Siempre activa (para otros gastos)</string>
+    <string name="categories_fixed_badge">✓ Siempre activa</string>
+    <string name="categories_fixed_state_description">Siempre activa</string>
+    <string name="categories_onboarding_fixed_note">Para gastos que no encajen en las demás</string>
     <string name="categories_onboarding_save_error">No se pudieron guardar tus categorías. Probá de nuevo.</string>
     <string name="categories_settings_title">Categorías</string>
     <string name="categories_settings_subtitle">La IA clasifica tus gastos solo entre las categorías activas. Si desactivás una, los gastos anteriores la conservan.</string>
-    <string name="categories_settings_fixed_note">Siempre activa: se usa cuando un gasto no encaja en las demás.</string>
+    <string name="categories_settings_fixed_note">Se usa cuando un gasto no encaja en las demás.</string>
     <string name="categories_loading">Cargando categorías…</string>
     <plurals name="categories_enabled_count">
         <item quantity="one">%1$d categoría activa</item>

@@ -1,5 +1,8 @@
 package io.github.glfrancodev.gastos.ui.categories
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,7 +29,7 @@ class CategoryOnboardingScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun displaysDefaultCategoriesTogglesNonFixedKeepsOtherFixedAndHasLargeDoneButton() {
+    fun displaysDefaultCategoriesTogglesNonFixedKeepsOtherFixedWithSemanticsAndLargeDoneButton() {
         val toggled = mutableListOf<Pair<String, Boolean>>()
         var confirmed = false
 
@@ -48,7 +51,13 @@ class CategoryOnboardingScreenTest {
         composeRule.onNodeWithText("Mercado/comida").assertHeightIsAtLeast(64.dp).performClick()
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Otros"))
-        composeRule.onNodeWithText("Siempre activa (para otros gastos)").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Otros")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Siempre activa"))
+        composeRule.onNodeWithText("✓ Siempre activa").assertIsDisplayed()
+        composeRule.onNodeWithText("Para gastos que no encajen en las demás").assertIsDisplayed()
         composeRule.onNodeWithText("Otros").performClick()
 
         composeRule

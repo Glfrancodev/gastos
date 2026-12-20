@@ -71,7 +71,10 @@ class MainActivityTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithText(onboardingTitle).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Mercado/comida").assertIsDisplayed()
+        EXPECTED_D12_CATEGORY_NAMES.forEach { categoryName ->
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(categoryName))
+            composeRule.onNodeWithText(categoryName).assertIsDisplayed()
+        }
         composeRule.onNodeWithText(doneLabel).performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -276,5 +279,18 @@ class MainActivityTest {
         composeRule.onNodeWithText(keyTitle).assertIsDisplayed()
         composeRule.onNodeWithText(back).performClick()
         composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+    }
+
+    companion object {
+        private val EXPECTED_D12_CATEGORY_NAMES =
+            listOf(
+                "Mercado/comida",
+                "Casa",
+                "Transporte",
+                "Salud",
+                "Servicios (luz, agua, internet)",
+                "Ropa",
+                "Otros"
+            )
     }
 }
