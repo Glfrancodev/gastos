@@ -55,6 +55,25 @@ class CaptureRepositoryTest {
     }
 
     @Test
+    fun savingACaptureRequestsProcessingOnlyWhenSomethingWasStored() = runBlocking {
+        var requests = 0
+        val notifying = CaptureRepository(database, files, clock, newId = { "n-${nextId++}" }) { requests++ }
+
+        notifying.create(CaptureDraft(id = "a"))
+        assertThat(requests).isEqualTo(1)
+        notifying.createOrMerge(CaptureDraft(id = "b", bankAppId = "bank", screenText = "x"))
+        assertThat(requests).isEqualTo(2)
+        notifying.createOrMerge(CaptureDraft(id = "b", bankAppId = "bank", screenText = "x"))
+        assertThat(requests, name = "fila ya completa: no se toca").isEqualTo(2)
+        notifying.attachAudioOrCreate("b", "b.m4a", 1_000)
+        assertThat(requests).isEqualTo(3)
+        notifying.attachAudioOrCreate("b", "b2.m4a", 1_000)
+        assertThat(requests, name = "ya tenía audio").isEqualTo(3)
+        notifying.attachAudioOrCreate("late", "late.m4a", 1_000)
+        assertThat(requests).isEqualTo(4)
+    }
+
+    @Test
     fun createSavesAPendingCaptureWithEveryField() = runBlocking {
         val created =
             repository.create(
@@ -97,7 +116,7 @@ class CaptureRepositoryTest {
         val started = repository.startProcessing(id)
         assertThat(started.attempts).isEqualTo(1)
         assertThat(started.processingStartedAt).isEqualTo(1_000_000L)
-        repository.saveOcrText(id, "ocr")
+        repository.saveOcrTextWhileProcessing(id, "ocr")
         repository.saveTranscript(id, "habla")
         repository.complete(id)
         val done = repository.get(id)
@@ -130,8 +149,38 @@ class CaptureRepositoryTest {
     @Test
     fun stagesCanOnlyBeSavedWhileProcessing() = runBlocking {
         val id = repository.create(CaptureDraft()).id
-        assertThrows(IllegalStateException::class.java) { runBlocking { repository.saveOcrText(id, "x") } }
-        assertThat(repository.get(id)?.ocrText).isNull()
+        assertThat(repository.saveTranscript(id, "x")).isNull()
+        assertThat(repository.saveTranscript("nope", "x")).isNull()
+        assertThat(repository.get(id)?.transcriptText).isNull()
+    }
+
+    @Test
+    fun failAndReleaseDoNothingOutsideProcessing() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        assertThat(repository.fail(id, "E")).isNull()
+        assertThat(repository.releaseForRetry(id, "E")).isNull()
+        assertThat(repository.fail("nope", "E")).isNull()
+        assertThat(repository.get(id)?.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(repository.get(id)?.lastError).isNull()
+    }
+
+    @Test
+    fun tryStartProcessingOnlyTakesPendingCaptures() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        assertThat(repository.tryStartProcessing(id)?.attempts).isEqualTo(1)
+        assertThat(repository.tryStartProcessing(id)).isNull()
+        assertThat(repository.tryStartProcessing("nope")).isNull()
+        assertThat(repository.get(id)?.attempts).isEqualTo(1)
+    }
+
+    @Test
+    fun releaseCanRefundTheAttempt() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        repository.startProcessing(id)
+        val released = repository.releaseForRetry(id, "missing_api_key", refundAttempt = true)
+        assertThat(released?.attempts).isEqualTo(0)
+        assertThat(released?.status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(released?.lastError).isEqualTo("missing_api_key")
     }
 
     @Test
@@ -241,16 +290,14 @@ class CaptureRepositoryTest {
     fun releaseForRetryWithAndWithoutErrorCode() = runBlocking {
         val id = repository.create(CaptureDraft()).id
         repository.startProcessing(id)
-        val released = repository.releaseForRetry(id, "HTTP_429")
+        val released = repository.releaseForRetry(id, "HTTP_429")!!
         assertThat(released.status).isEqualTo(CaptureStatus.PENDING)
         assertThat(released.lastError).isEqualTo("HTTP_429")
         assertThat(released.processingStartedAt).isNull()
         assertThat(released.attempts).isEqualTo(1)
         repository.startProcessing(id)
-        assertThat(repository.releaseForRetry(id).lastError).isEqualTo("HTTP_429")
-        assertThrows(InvalidCaptureTransitionException::class.java) {
-            runBlocking { repository.releaseForRetry(id) }
-        }
+        assertThat(repository.releaseForRetry(id)?.lastError).isEqualTo("HTTP_429")
+        assertThat(repository.releaseForRetry(id)).isNull()
         assertThat(repository.get(id)?.status).isEqualTo(CaptureStatus.PENDING)
     }
 

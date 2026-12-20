@@ -11,6 +11,13 @@ import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Abrir la app es uno de los disparadores del procesamiento (plan, sección 3); rotar no cuenta.
+        if (savedInstanceState == null) {
+            appContainer.processingScheduler.run {
+                ensureDailyBackup()
+                requestProcessing()
+            }
+        }
         enableEdgeToEdge()
         setContent {
             GastosTheme {

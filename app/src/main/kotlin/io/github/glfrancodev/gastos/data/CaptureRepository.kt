@@ -16,7 +16,9 @@ class CaptureRepository(
     private val database: GastosDatabase,
     private val fileStore: FileStore,
     private val clock: Clock = Clock.systemUTC(),
-    private val newId: () -> String = { UUID.randomUUID().toString() }
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** Se llama después de guardar una captura nueva o completarla; encola el procesamiento (F4). */
+    private val onCaptureSaved: () -> Unit = {}
 ) {
     private val dao = database.captureDao()
 
@@ -42,6 +44,7 @@ class CaptureRepository(
     suspend fun create(draft: CaptureDraft): Capture {
         val capture = newCapture(draft)
         dao.insert(capture)
+        onCaptureSaved()
         return capture
     }
 
@@ -54,7 +57,8 @@ class CaptureRepository(
      */
     suspend fun createOrMerge(draft: CaptureDraft): Capture {
         val capture = newCapture(draft)
-        return database.withTransaction {
+        var saved = true
+        val result = database.withTransaction {
             val existing = dao.get(capture.id)
             when {
                 existing == null -> capture.also { dao.insert(it) }
@@ -72,9 +76,11 @@ class CaptureRepository(
                             }
                         ).also { dao.update(it) }
 
-                else -> existing
+                else -> existing.also { saved = false }
             }
         }
+        if (saved) onCaptureSaved()
+        return result
     }
 
     /** `PENDING → PROCESSING`. */
@@ -83,15 +89,32 @@ class CaptureRepository(
     /** `PROCESSING → DONE`. */
     suspend fun complete(id: String): Capture = transition(id) { it.complete() }
 
-    /** `PROCESSING → FAILED`. [errorCode] no debe llevar datos personales. */
-    suspend fun fail(id: String, errorCode: String): Capture = transition(id) { it.fail(errorCode) }
+    /**
+     * `PROCESSING → FAILED`. [errorCode] no debe llevar datos personales.
+     * @return la captura, o `null` si ya no existe o ya no está en `PROCESSING` (no lanza por eso).
+     */
+    suspend fun fail(id: String, errorCode: String): Capture? = transitionIfProcessing(id) { it.fail(errorCode) }
 
     /** Reproceso manual: `DONE`/`FAILED → PENDING`. */
     suspend fun requeue(id: String): Capture = transition(id) { it.requeue() }
 
-    /** Para el worker: `PROCESSING → PENDING` (reintento), guardando [errorCode] si viene. */
-    suspend fun releaseForRetry(id: String, errorCode: String? = null): Capture =
-        transition(id) { it.releaseToPending(errorCode) }
+    /**
+     * Para el worker: `PROCESSING → PENDING` (reintento), guardando [errorCode] si viene. Ver
+     * [Capture.releaseToPending] para [refundAttempt].
+     * @return la captura, o `null` si ya no existe o ya no está en `PROCESSING` (no lanza por eso).
+     */
+    suspend fun releaseForRetry(id: String, errorCode: String? = null, refundAttempt: Boolean = false): Capture? =
+        transitionIfProcessing(id) { it.releaseToPending(errorCode, refundAttempt) }
+
+    /**
+     * Para el worker: `PENDING → PROCESSING` (cuenta un intento), o `null` si la captura ya no existe
+     * o ya no está en `PENDING` (otra corrida la tomó o la usuaria la borró). Nunca lanza por eso.
+     */
+    suspend fun tryStartProcessing(id: String): Capture? = database.withTransaction {
+        dao.get(id)?.takeIf { it.status == CaptureStatus.PENDING }?.startProcessing(clock.millis())?.also {
+            dao.update(it)
+        }
+    }
 
     /**
      * Guarda un audio que llegó tarde (el resultado de la grabación llegó después de que el flujo dejó
@@ -104,7 +127,7 @@ class CaptureRepository(
      */
     suspend fun attachAudioOrCreate(id: String, audioFile: String, durationMs: Long): Capture? {
         val audioOnly = newCapture(CaptureDraft(id = id, audioFile = audioFile, audioDurationMs = durationMs))
-        return database.withTransaction {
+        val saved = database.withTransaction {
             val current = dao.get(id)
             when {
                 current == null -> audioOnly.also { dao.insert(it) }
@@ -112,10 +135,9 @@ class CaptureRepository(
                 else -> current.copy(audioFile = audioFile, audioDurationMs = durationMs).also { dao.update(it) }
             }
         }
+        if (saved != null) onCaptureSaved()
+        return saved
     }
-
-    /** Guarda el resultado del OCR; solo mientras la captura se procesa. */
-    suspend fun saveOcrText(id: String, text: String): Capture = updateWhileProcessing(id) { it.copy(ocrText = text) }
 
     /**
      * Guarda `ocrText` de forma atómica si la captura existe y sigue en `PROCESSING`, distinguiendo
@@ -146,9 +168,9 @@ class CaptureRepository(
      */
     suspend fun saveOcrTextIfAbsent(id: String, text: String): Boolean = dao.setOcrTextIfAbsent(id, text) > 0
 
-    /** Guarda la transcripción; solo mientras la captura se procesa. */
-    suspend fun saveTranscript(id: String, text: String): Capture =
-        updateWhileProcessing(id) { it.copy(transcriptText = text) }
+    /** Guarda la transcripción si la captura sigue en `PROCESSING`; si no (o si se borró), `null`. */
+    suspend fun saveTranscript(id: String, text: String): Capture? =
+        transitionIfProcessing(id) { it.copy(transcriptText = text) }
 
     /**
      * Recuperación: toda captura en `PROCESSING` desde hace más de [olderThanMs] vuelve a `PENDING`.
@@ -180,13 +202,9 @@ class CaptureRepository(
         updated
     }
 
-    private suspend fun updateWhileProcessing(id: String, change: (Capture) -> Capture): Capture =
+    private suspend fun transitionIfProcessing(id: String, change: (Capture) -> Capture): Capture? =
         database.withTransaction {
-            val current = requireCapture(id)
-            check(current.status == CaptureStatus.PROCESSING) { "Capture is not being processed" }
-            val updated = change(current)
-            dao.update(updated)
-            updated
+            dao.get(id)?.takeIf { it.status == CaptureStatus.PROCESSING }?.let(change)?.also { dao.update(it) }
         }
 
     /** Valida el borrador y arma la fila en `PENDING`. */

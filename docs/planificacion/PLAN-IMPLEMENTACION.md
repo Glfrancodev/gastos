@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 6 hechas en #26, #27, #28, #29, #30 y #31) |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 7 hechas en #26, #27, #28, #29, #30, #31 y #32) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -236,7 +236,17 @@ Una sola app, **un módulo Gradle (`app`)**, organizada por funcionalidad. Las d
 - al abrir la app
 - con un trabajo periódico diario de respaldo
 
-**Sin API key** el trabajo termina sin tocar `attempts`, y las capturas siguen en `PENDING`.
+**Sin API key** el trabajo termina sin tocar `attempts`, y las capturas siguen en `PENDING`. Lo mismo **sin categorías elegidas** (la IA clasifica solo entre las de la usuaria, D6).
+
+**Espera de capturas nuevas.** Una captura se procesa recién 2 minutos después del toque: el audio puede llegar tarde y solo se le agrega mientras sigue en `PENDING`.
+
+**Errores** (`CaptureProcessor`; tope de 5 intentos, después `FAILED` y se reintenta a mano desde Capturas):
+- Falta la key, key rechazada o sin cuota: la captura vuelve a `PENDING` **devolviendo** el intento y se corta la corrida hasta el próximo disparador.
+- Límite de velocidad: igual, devolviendo el intento, con backoff.
+- Red, timeout, error del servidor o pedido rechazado (HTTP 4xx, por ejemplo un modelo mal escrito): cuenta el intento y se corta la corrida para no gastar los intentos de las demás; backoff.
+- Pasajeros de la captura (JSON inválido, salida sin `items`, OCR sin memoria): cuenta el intento y se sigue con la siguiente.
+- Definitivos de la captura (negativa del modelo, respuesta incompleta, imagen o audio ilegibles sin otra fuente): `FAILED`.
+- Si WorkManager corta el trabajo, la captura en curso vuelve a `PENDING` devolviendo el intento.
 
 **Recuperación.** Al empezar, toda captura en `PROCESSING` con `processingStartedAt` de hace más de 10 minutos vuelve a `PENDING`. Cubre el caso en que HiOS mató el proceso a mitad de una llamada.
 
@@ -849,6 +859,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Procesa también las capturas acumuladas desde F3.
    - Tests con fakes.
    - `🧠 Opus 5.5 high` (por qué: corre sobre los datos reales de la usuaria principal; mismo riesgo que `feat/f2-flujo-captura`).
+   - ✅ Hecho en #32 (2026-12-20). WorkManager 2.12.0. `ProcessingScheduler`: cola única `capture-processing` (`APPEND_OR_REPLACE`, red requerida, backoff exponencial desde 1 minuto) y respaldo diario `capture-processing-daily` que solo vuelve a encolarla. Disparadores: captura guardada (`CaptureRepository.onCaptureSaved`, con 2 minutos de espera), key guardada, categorías elegidas, abrir la app y el diario. `CaptureProcessor` (corrida y política de errores, ver sección 3) y `CaptureStages` (OCR → transcripción guardada apenas vuelve → extracción y `completeWithExpenses`); si una fuente es ilegible se sigue con la otra. `CaptureRepository` suma `tryStartProcessing`, y `fail`, `releaseForRetry` (con `refundAttempt`) y `saveTranscript` pasan a no lanzar si la captura ya no está en `PROCESSING`. **Para la tarea 10:** "Reintentar" y "Reprocesar" usan `captureRepository.requeue(id)` y después `container.processingScheduler.requestProcessing()`; la captura nueva espera 2 minutos solo si se acaba de crear.
 8. **Rama `feat/f4-arnes-evaluacion`.**
    - Arnés JVM fuera del CI (tarea Gradle propia) que lee `samples/` con el formato de la sección 7, llama a OpenAI con la key de una variable de entorno y reporta el acierto por modelo, solo con números.
    - `🔎 Neon`.
@@ -1093,3 +1104,5 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - Fijada la convención `null` vs `""` en la sección 3 para `ocrText` y `transcriptText` (`null` = etapa no ejecutada; `""` = ejecutada sin texto legible).
 - 2026-12-20 — Ajuste de F4 · tarea 6 (#31):
   - El esquema de extracción pide dos montos como texto (`receiptAmount` y `spokenAmount`) en vez de `amount`, para que la prioridad del comprobante y la conversión a centavos sean código con tests (sección 3).
+- 2026-12-20 — Ajustes de F4 · tarea 7 (#32):
+  - El procesamiento también se frena sin categorías elegidas, espera 2 minutos a las capturas nuevas (audio tardío) y tiene una política de errores explícita con tope de 5 intentos (sección 3).

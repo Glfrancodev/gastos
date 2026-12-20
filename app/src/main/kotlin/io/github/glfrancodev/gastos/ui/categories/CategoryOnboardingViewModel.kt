@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.glfrancodev.gastos.data.Category
 import io.github.glfrancodev.gastos.data.CategoryRepository
+import io.github.glfrancodev.gastos.processing.ProcessingTrigger
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +37,8 @@ data class CategoryOnboardingUiState(
  */
 class CategoryOnboardingViewModel(
     private val categoryRepository: CategoryRepository,
-    private val setupPreferencesStore: SetupPreferencesStore
+    private val setupPreferencesStore: SetupPreferencesStore,
+    private val processingTrigger: ProcessingTrigger = ProcessingTrigger {}
 ) : ViewModel() {
     private val saving = MutableStateFlow(false)
     private val saveError = MutableStateFlow(false)
@@ -89,7 +91,7 @@ class CategoryOnboardingViewModel(
 
     /**
      * Espera a que terminen los cambios pendientes en Room y marca el onboarding de categorías
-     * como completado. En F4 tarea 7 (`ProcessingWorker`) acá se encola además el procesamiento.
+     * como completado y encola el procesamiento (las capturas esperaban las categorías).
      */
     fun onConfirm() {
         if (saving.value || completed.value) return
@@ -101,6 +103,7 @@ class CategoryOnboardingViewModel(
                     setupPreferencesStore.markCategoriesOnboardingCompleted()
                 }
                 completed.value = true
+                processingTrigger.requestProcessing()
             } catch (_: IOException) {
                 saveError.value = true
             } finally {
@@ -114,12 +117,14 @@ class CategoryOnboardingViewModel(
 
         fun factory(
             categoryRepository: CategoryRepository,
-            setupPreferencesStore: SetupPreferencesStore
+            setupPreferencesStore: SetupPreferencesStore,
+            processingTrigger: ProcessingTrigger = ProcessingTrigger {}
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CategoryOnboardingViewModel(
                     categoryRepository = categoryRepository,
-                    setupPreferencesStore = setupPreferencesStore
+                    setupPreferencesStore = setupPreferencesStore,
+                    processingTrigger = processingTrigger
                 )
             }
         }
