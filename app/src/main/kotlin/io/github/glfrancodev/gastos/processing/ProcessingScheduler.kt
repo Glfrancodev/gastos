@@ -16,6 +16,7 @@ import androidx.work.WorkerParameters
 import io.github.glfrancodev.gastos.appContainer
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -65,9 +66,24 @@ class ProcessingScheduler(
         scope.launch { enqueue(delay) }
     }
 
-    /** Pide una corrida dentro de [delay] y espera a que WorkManager la guarde (para los workers). */
-    suspend fun enqueue(delay: Duration = Duration.ZERO) {
-        withContext(dispatcher) { workManagerOrNull()?.let { schedule(it, delay) } }
+    /**
+     * Pide una corrida dentro de [delay] y espera a que WorkManager la guarde (para los workers).
+     * @return `false` si WorkManager no pudo leer o guardar el pedido (por ejemplo, almacenamiento lleno):
+     * el worker que llamó tiene que reintentar.
+     */
+    suspend fun enqueue(delay: Duration = Duration.ZERO): Boolean = withContext(dispatcher) {
+        val workManager = workManagerOrNull() ?: return@withContext true
+        try {
+            schedule(workManager, delay)
+            true
+        } catch (e: ExecutionException) {
+            Log.w(TAG, "WorkManager could not save the processing request", e)
+            false
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Log.w(TAG, "Interrupted while saving the processing request", e)
+            false
+        }
     }
 
     private fun schedule(workManager: WorkManager, delay: Duration) {
@@ -125,7 +141,8 @@ class ProcessingScheduler(
  * Corre una corrida de [CaptureProcessor] en segundo plano.
  * - Bloqueado (sin key, sin categorías, cuenta rechazada): termina bien y espera el próximo disparador.
  * - Con capturas para reintentar: `retry()` con backoff exponencial.
- * - Si no, con capturas recién hechas esperando su audio: pide otra corrida para cuando se asienten.
+ * - Si no, con capturas recién hechas esperando su audio: pide otra corrida para cuando se asienten
+ *   (si WorkManager no pudo guardarla, `retry()`).
  */
 class ProcessingWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
@@ -138,10 +155,12 @@ class ProcessingWorker(appContext: Context, params: WorkerParameters) : Coroutin
                 if (result.retry) {
                     Result.retry()
                 } else {
-                    if (result.settling) {
-                        container.processingScheduler.enqueue(Duration.ofMillis(CaptureProcessor.SETTLE_MS))
+                    val settleDelay = Duration.ofMillis(CaptureProcessor.SETTLE_MS)
+                    if (!result.settling || container.processingScheduler.enqueue(settleDelay)) {
+                        Result.success()
+                    } else {
+                        Result.retry()
                     }
-                    Result.success()
                 }
             }
         }
@@ -150,8 +169,6 @@ class ProcessingWorker(appContext: Context, params: WorkerParameters) : Coroutin
 
 /** Respaldo diario: solo encola la cola única, para que nunca corran dos procesamientos en paralelo. */
 class ProcessingKickWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result {
-        applicationContext.appContainer.processingScheduler.enqueue()
-        return Result.success()
-    }
+    override suspend fun doWork(): Result =
+        if (applicationContext.appContainer.processingScheduler.enqueue()) Result.success() else Result.retry()
 }
