@@ -7,6 +7,7 @@ import io.github.glfrancodev.gastos.capture.CaptureReadinessChecker
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.CategoryRepository
 import io.github.glfrancodev.gastos.data.DiskFileStore
+import io.github.glfrancodev.gastos.data.ExpenseRepository
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
 import io.github.glfrancodev.gastos.export.CaptureExporter
@@ -44,6 +45,7 @@ class AppContainer(context: Context) {
     val fileStore: FileStore by lazy { DiskFileStore(appContext.filesDir) }
     val captureRepository: CaptureRepository by lazy { CaptureRepository(database, fileStore) }
     val categoryRepository: CategoryRepository by lazy { CategoryRepository(database) }
+    val expenseRepository: ExpenseRepository by lazy { ExpenseRepository(database) }
     val ocrEngine: OcrEngine by lazy { MlKitOcrEngine() }
     val captureOcrProcessor: CaptureOcrProcessor by lazy {
         CaptureOcrProcessor(captureRepository, fileStore, ocrEngine)

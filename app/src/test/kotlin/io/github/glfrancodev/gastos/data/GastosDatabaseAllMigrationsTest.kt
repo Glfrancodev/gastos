@@ -64,6 +64,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         when (version) {
             1 -> seedV1(db)
             2 -> seedV2(db)
+            3 -> seedV3(db)
             else -> error("Agregá datos ficticios de siembra para la versión $version")
         }
     }
@@ -72,6 +73,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         when (fromVersion) {
             1 -> assertV1DataSurvived(db)
             2 -> assertV2DataSurvived(db)
+            3 -> assertV3DataSurvived(db)
             else -> error("Agregá las expectativas de migración para la versión $fromVersion")
         }
     }
@@ -114,6 +116,22 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         }
     }
 
+    private fun seedV3(db: SupportSQLiteDatabase) {
+        seedV2(db)
+        val expenseValues = ContentValues().apply {
+            put("id", V3_EXPENSE_ID)
+            put("captureId", V2_CAPTURE_ID)
+            put("amountCents", 12_550L)
+            put("occurredAt", V2_CREATED_AT)
+            put("categoryId", "casa")
+            put("paymentMethod", "QR")
+            put("description", "Sample v3 expense")
+            put("confidence", 0.9)
+            put("editedByUser", 1)
+        }
+        db.insert("expenses", SQLiteDatabase.CONFLICT_ABORT, expenseValues)
+    }
+
     private suspend fun assertV1DataSurvived(db: GastosDatabase) {
         val capture = db.captureDao().get(V1_CAPTURE_ID)
         assertThat(capture).isNotNull()
@@ -136,7 +154,17 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         assertThat(categories.first { it.id == Category.OTHER_ID }.enabled).isEqualTo(true)
     }
 
+    private suspend fun assertV3DataSurvived(db: GastosDatabase) {
+        assertV2DataSurvived(db)
+        val expense = db.expenseDao().get(V3_EXPENSE_ID)
+        assertThat(expense).isNotNull()
+        assertThat(expense?.amountCents).isEqualTo(12_550L)
+        assertThat(expense?.paymentMethod).isEqualTo(PaymentMethod.QR)
+        assertThat(expense?.editedByUser).isEqualTo(true)
+    }
+
     companion object {
+        private const val V3_EXPENSE_ID = "v3-seed-expense"
         private const val V1_CAPTURE_ID = "v1-seed-capture"
         private const val V1_CREATED_AT = 1_700_000_010_000L
         private const val V2_CAPTURE_ID = "v2-seed-capture"

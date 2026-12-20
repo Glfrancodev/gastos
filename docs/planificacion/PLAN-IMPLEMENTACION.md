@@ -832,6 +832,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
    - Reglas de reproceso (conserva los editados).
    - Tests de migración.
    - `⚙️ Sonnet 5.5`.
+   - ✅ Hecho en #30 (2026-12-20). `GastosDatabase` sube a versión 3 (`3.json` exportado sin tocar `1.json` ni `2.json`) con `MIGRATION_2_3` (SQL literal congelado, igual al de Room). `Expense`: monto `amountCents` (`Long`), `occurredAt` en epoch ms (zona `Capture.ZONE`), `confidence` `Double`, FK a `captures` con `CASCADE` y FK a `categories` sin acción (las categorías no se borran, solo se deshabilitan; el JOIN de la lista trae el nombre aunque esté deshabilitada). **Para las tareas 6, 7 y 10:** `ExpenseRepository.replaceForCapture(captureId, drafts)` (con `ExpenseDraft`) es atómico: borra los no editados, conserva los editados e inserta **todos** los nuevos (un editado no bloquea ítems; puede quedar un duplicado si el reproceso repite el ítem corregido, a cambio de nunca perder una edición); devuelve `null` si la captura ya se borró y revierte todo si una categoría no existe. `edit(id, ExpenseEdit)` marca `editedByUser`, `delete(id)`, `observeAll()` (con `categoryName`) y `observeByCapture(id)`. Montos deben ser > 0. Disponible como `container.expenseRepository`.
 6. **Rama `feat/f4-reglas-extraccion`.**
    - Prompt y esquema (`items[]`).
    - Reglas locales: el monto del comprobante gana, formatos de montos bolivianos, medio y banca determinísticos, "Otros", fecha dentro de 31 días.
