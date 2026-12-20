@@ -85,7 +85,7 @@
 
 ### `app/`
 
-- `build.gradle.kts`: `applicationId`, versión desde `GASTOS_VERSION` (usa `AppVersion`), firma (debug compartida; release desde variables `GASTOS_*`), R8 en release, Compose, Kover y la tarea `evaluateExtraction` (arnés JVM fuera del CI).
+- `build.gradle.kts`: `applicationId`, versión desde `GASTOS_VERSION` (usa `AppVersion`), firma (debug compartida; release desde variables `GASTOS_*`), R8 en release, Compose, Kover (variante `processing` con `koverVerifyProcessing`: ≥ 80 % de líneas en `processing/`) y la tarea `evaluateExtraction` (arnés JVM fuera del CI).
 - `debug.keystore`: keystore de debug **compartida a propósito** (no es secreta) para que los APK de debug del CI se instalen uno encima del otro.
 - `proguard-rules.pro`: reglas propias de R8 (vacío por ahora).
 - `schemas/`: esquema de Room exportado (`io.github.glfrancodev.gastos.data.GastosDatabase/N.json`), versionado: cada cambio de esquema agrega su archivo.

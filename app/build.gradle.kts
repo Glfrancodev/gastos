@@ -105,6 +105,20 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+// Meta de cobertura del plan (sección 7): ≥ 80 % de líneas en `processing/`. El CI corre
+// `koverVerifyProcessing`; `analysis/` se suma en F5, cuando exista.
+kover {
+    currentProject {
+        createVariant("processing") { add("debug") }
+    }
+    reports {
+        variant("processing") {
+            filters { includes { packages("io.github.glfrancodev.gastos.processing") } }
+            verify { rule("Cobertura de líneas en processing/") { minBound(80) } }
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

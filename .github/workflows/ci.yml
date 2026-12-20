@@ -31,7 +31,7 @@ jobs:
 
       - name: Formato, detekt, Lint, tests, cobertura y compilación (debug y release con R8)
         run: >-
-          ./gradlew spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug
+          ./gradlew spotlessCheck detekt lint testDebugUnitTest koverXmlReportDebug koverVerifyProcessing
           assembleDebug assembleRelease --console=plain
 
       - name: Subir APK de debug (para probar el PR en el celular)
