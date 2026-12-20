@@ -878,9 +878,9 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
     - ✅ Hecho en #34 (2026-12-20). Pantalla **Mis gastos** (`ui/expenses/`, accesible desde Inicio) con lista más nueva arriba, monto en Bs (`Long` centavos, parseo con coma o punto reutilizando `BolivianAmount.parseCents`), categoría (solo habilitadas más "Otros", conservando la histórica si fue desactivada), destinatario, fecha (escrita y `DatePicker` en `America/La_Paz` sin corrimiento UTC), descripción, borrado con confirmación y vistas "Ver captura" (`FileStoreThumbnailLoader`), "Escuchar audio" (`CaptureAudioPlayer`) y "Qué entendió la IA" (`transcriptText`). *Ajustes → Capturas* muestra el estado y `lastError` en palabras simples, **Reintentar** (`FAILED`) y **Reprocesar** (`DONE`, directo si `hasUserChanges` es falso y con confirmación si la usuaria corrigió o borró gastos). `CaptureProcessor.reprocessNow` corre bajo el mismo `Mutex` que `processPending` en `AppContainer.applicationScope` pasando `overwriteUserChanges = true` a `CaptureStages` y devolviendo `ReprocessResult` a la UI.
 
 **Checklist: Agente**
-- [ ] Cobertura ≥ 80 % en `processing/` (Kover verificado en CI).
+- [x] Cobertura ≥ 80 % en `processing/` (Kover verificado en CI). *(#35)*
 - [x] Arnés de evaluación documentado. *(#33)*
-- [ ] `docs/privacidad/` con lo que se manda a OpenAI y la retención de OpenAI.
+- [x] `docs/privacidad/` con lo que se manda a OpenAI y la retención de OpenAI. *(#35)*
 - [ ] ADR 0006 escrito con tus resultados.
 
 **Checklist: Vos**
@@ -1114,3 +1114,6 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - Pantalla **Mis gastos** accesible desde Inicio (lista, edición con `editedByUser`, borrado con confirmación, captura/audio/transcripción) y acciones **Reintentar** / **Reprocesar** en *Ajustes → Capturas* con `CaptureProcessor.reprocessNow` (mismo `Mutex` que `processPending`, `overwriteUserChanges = true`, ejecutado en `AppContainer.applicationScope`).
 - 2026-12-20 — F4 · tarea 8 (#33):
   - Arnés JVM `:app:evaluateExtraction` fuera del CI (sin módulos nuevos), documentado en `docs/PRUEBAS-MANUALES.md` y `docs/privacidad/README.md`, con reporte numérico en `app/build/reports/evaluation/latest.md` y emparejamiento óptimo 1 a 1 por muestra.
+- 2026-12-20 — Checklist del agente de F4 (#35):
+  - El CI verifica la meta de cobertura con `koverVerifyProcessing` (≥ 80 % de líneas en `processing/`; hoy 94,8 %). `analysis/` se suma en F5.
+  - `docs/privacidad/` explica qué hace OpenAI con lo que recibe: no entrena; texto en monitoreo de abuso hasta 30 días aunque vaya con `store: false`; audio de transcripción sin retención según su página.

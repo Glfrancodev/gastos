@@ -48,13 +48,20 @@
 
 En el spike de F1 (`v0.2.0`), para medir, el botón capturaba cualquier app y solo lo guardaba en memoria; desde F2 la captura y el texto se limitan a las bancas configuradas ([ADR 0002](../adr/0002-captura-con-servicio-de-accesibilidad.md)).
 
-Se completa en F4 (envíos de capturas a OpenAI) y F5 (retención).
+Los envíos a OpenAI (F4) están en "Terceros"; la retención dentro de la app se completa en F5.
 
 ## Terceros
 
 | Servicio | Qué recibe | Política | Desde |
 |---|---|---|---|
 | OpenAI (`api.openai.com`) | **Audio** del gasto (`POST /v1/audio/transcriptions`) y **texto** del comprobante más la transcripción (`POST /v1/responses`, con `store: false`). El pedido de extracción lleva solo: la fecha de la captura, si fue pago con QR o efectivo, el texto del comprobante (`screenText` u `ocrText`, hasta 6.000 caracteres), la transcripción (hasta 2.000) y los nombres de las categorías habilitadas. No lleva el identificador de la banca ni de la app que estaba en pantalla. **Nunca la imagen.** La API key va solo en el encabezado `Authorization`; ni la key ni el contenido de los pedidos se escriben en logs. **Cuándo:** el procesamiento corre en segundo plano con WorkManager (con internet) al guardar una captura (2 minutos después), al guardar la key, los modelos o el esfuerzo, al terminar de elegir las categorías, al abrir o volver a la app y una vez por día; sin key cargada o sin categorías elegidas no manda nada. Cada captura se manda una vez por intento: los cortes de internet, de OpenAI o del límite de velocidad no cuentan, y tras 5 intentos fallidos por otros motivos la captura queda en `FAILED` hasta que la reintentes. Lo que ya volvió (la transcripción, el resultado de la extracción) no se vuelve a mandar, y una captura con gastos que corregiste no se manda de forma automática. Desde *Ajustes → Capturas*, **Reintentar** (en una fallida) o **Reprocesar** (en una procesada; pide confirmación si ya editaste o borraste gastos) vuelve a enviar el texto del comprobante —y el audio solo si todavía no tiene transcripción guardada— a OpenAI con las mismas reglas (`store: false`, nunca la imagen). En la base solo queda un código de error sin datos personales (`lastError`, por ejemplo `network` o `unauthorized`). | [Uso de datos de la API de OpenAI](https://developers.openai.com/api/docs/guides/your-data) | F4 |
+
+**Qué hace OpenAI con lo que recibe** (según su página [Uso de datos de la API](https://developers.openai.com/api/docs/guides/your-data), consultada el 2026-12-20):
+- **No lo usa para entrenar** sus modelos (la API no entrena con los datos salvo que la cuenta lo active a propósito; Gastos no lo activa).
+- **Texto (`POST /v1/responses`):** con `store: false` no se guarda como estado de la aplicación, pero queda en los registros de monitoreo de abuso **hasta 30 días**, salvo que la ley exija guardarlo más tiempo o haga falta para proteger el servicio o a terceros.
+- **Audio (`POST /v1/audio/transcriptions`):** según esa página, no se guarda ni en el monitoreo de abuso ni como estado de la aplicación.
+- La retención cero (*Zero Data Retention*) existe, pero solo para clientes que OpenAI aprueba; esta app usa la cuenta común del autor.
+- La API key es del celular hasta E4 (D5): lo que se manda queda asociado a la cuenta de OpenAI de quien cargó la key.
 
 **Arnés de evaluación local (F4, solo para el autor, fuera del APK y del CI):** la tarea `./gradlew evaluateExtraction` corre únicamente cuando el autor la ejecuta a mano en su compu o VPS con sus muestras locales en `samples/` (carpeta ignorada por git) y su `OPENAI_API_KEY` en el entorno. Envía a OpenAI exactamente los mismos datos mínimos que la app (texto del comprobante `screenText`/`ocrText` y audio, nunca la imagen, con `store: false`), jamás imprime ni persiste la API key y escribe el reporte (`app/build/reports/evaluation/`, ignorado por git) solo con números, códigos de error y `captureId` (sin montos, destinatarios, textos ni transcripciones).
 
