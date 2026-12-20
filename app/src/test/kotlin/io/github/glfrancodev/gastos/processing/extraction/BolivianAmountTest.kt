@@ -94,6 +94,9 @@ class BolivianAmountTest {
             // El espacio duro y el apóstrofo siguen las reglas de grupos de 3 dígitos.
             "1000\u00A0000",
             "1000'000",
+            "1\u00A0000'000",
+            "1_250",
+            "1_250,00",
             // Guion de débito sin punto ni coma, dólares y marcas de moneda repetidas.
             "25-",
             "25,50-",
@@ -167,6 +170,8 @@ class BolivianAmountTest {
         }
         assertThat(BolivianAmount.findAllCents("Subsidio 40")).isEmpty()
         assertThat(BolivianAmount.findAllCents("Saldo 25-")).isEmpty()
+        assertThat(BolivianAmount.findAllCents("Bs 25.-5")).isEmpty()
+        assertThat(BolivianAmount.findAllCents("Bs 25.-abc")).isEmpty()
     }
 
     @Test
@@ -182,6 +187,33 @@ class BolivianAmountTest {
         listOf("Pagaste $50.00", "Pagaste 50.00$", "Equivale a \$us 50.00", "USD 50.00", "US$ 50").forEach {
             assertThat(BolivianAmount.findAllCents(it), name = it).isEmpty()
         }
-        assertThat(BolivianAmount.findAllCents("Bs 345,00 (USD 50.00)")).containsOnly(34_500L)
+        listOf(
+            "Equivale a \$us. 50.00",
+            "Monto (\$us.): 50.00",
+            "USD. 50.00",
+            "US$. 50.00",
+            "Equivale a $\u00A0us 50.00"
+        )
+            .forEach { assertThat(BolivianAmount.findAllCents(it), name = it).isEmpty() }
+        listOf(
+            "Bs 345,00 (USD 50.00)",
+            "Total: 345,00 (USD 50.00)",
+            "345,00 ($ 50.00)",
+            "Total: 345,00\nUSD 50.00",
+            "50.00 USD (345,00 Bs)",
+            "50.00 USD\n345,00 Bs"
+        ).forEach { assertThat(BolivianAmount.findAllCents(it), name = it).containsOnly(34_500L) }
+        assertThat(BolivianAmount.findAllCents("Moneda: Bs\n50.00 USD")).isEmpty()
+        assertThat(BolivianAmount.findAllCents("Bs\n(50.00 USD)")).isEmpty()
+    }
+
+    @Test
+    fun currencyOnAnotherLineOrInsideParenthesesDoesNotTagANumber() {
+        listOf(
+            "Nro. de operación: 48291\nBs 25,00",
+            "Total: 25,00 Bs\n48291",
+            "Fecha: 20 dic 2026\nBs 25,00",
+            "Ref 48291 (Bs 25,00)"
+        ).forEach { assertThat(BolivianAmount.findAllCents(it), name = it).containsOnly(2_500L) }
     }
 }

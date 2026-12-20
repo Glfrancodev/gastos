@@ -37,20 +37,16 @@ object BolivianAmount {
     private const val CURRENCY_MARK = '¤'
     private const val FOREIGN_MARK = '†'
 
-    /** Separador de miles interno para el espacio duro, el espacio fino y el apóstrofo. */
-    private const val GROUP_MARK = '_'
-
-    /** Lo que puede haber entre la moneda y el número: `Bs: 25`, `Monto (Bs) 25`. */
-    private const val SKIPPABLE_AROUND_CURRENCY = ":()"
+    /** Lo que puede haber entre la moneda y el número que la sigue: `Bs: 25`, `Monto (Bs) 25`. */
+    private const val SKIPPABLE_AFTER_CURRENCY = ":)"
 
     private val LEADING_CURRENCY = Regex("""(?i)^(?:bob|bs)\.?""")
     private val TRAILING_CURRENCY = Regex("""(?i)(?:bob|bs)\.?$""")
     private val TRAILING_DASH = Regex("""[.,]-+$""")
-    private val SPECIAL_GROUP_SEPARATOR = Regex("""(?<=\d)[\u00A0\u202F'](?=\d)""")
-    private val AMOUNT_SHAPE = Regex("""^\d[\d.,_]*$""")
+    private val AMOUNT_SHAPE = Regex("""^\d[\d.,\u00A0\u202F']*$""")
     private val TEXT_CURRENCY = Regex("""(?i)(?<!\p{L})(?:bob|bs)\.?(?!\p{L})""")
     private val TEXT_FOREIGN_CURRENCY =
-        Regex("""(?i)\$\s?us(?!\p{L})|(?<!\p{L})us\$|(?<!\p{L})usd(?!\p{L})|\$""")
+        Regex("""(?i)\$[\s\u00A0\u202F]?us\.?(?!\p{L})|(?<!\p{L})us\$\.?|(?<!\p{L})usd\.?(?!\p{L})|\$""")
     private val MONEY_SUFFIX = Regex("""[.,](?:\d{2}|-+)$""")
 
     /**
@@ -61,7 +57,7 @@ object BolivianAmount {
     private val NUMBER_TOKEN =
         Regex(
             """(?<![\p{L}\d/:*•#\-.,']|\d[\u00A0\u202F])\d(?:[\d.,'\u00A0\u202F]*\d)?(?:[.,]-+)?""" +
-                """(?![\p{L}\d/:%*•\-]|[.,'\u00A0\u202F]\d)"""
+                """(?![\p{L}\d/:%*•\-]|[.,'\u00A0\u202F]\d|[.,]-)"""
         )
 
     /** Centavos del monto escrito en [raw], o `null` si no es un monto válido y sin ambigüedad. */
@@ -74,7 +70,6 @@ object BolivianAmount {
                 ?.replace(TRAILING_CURRENCY, "")
                 ?.trimEnd()
                 ?.replace(TRAILING_DASH, "")
-                ?.replace(SPECIAL_GROUP_SEPARATOR, GROUP_MARK.toString())
                 ?.takeIf { AMOUNT_SHAPE.matches(it) }
                 ?: return null
         val (integerPart, decimalPart) = split(cleaned) ?: return null
@@ -111,13 +106,20 @@ object BolivianAmount {
         }
     }
 
-    /** Primer carácter desde [from] en la dirección [step] saltando espacios, `:` y paréntesis. */
+    /**
+     * Primer carácter desde [from] en la dirección [step], sin salir de la línea: salta espacios y,
+     * hacia atrás, también `:` y `)` (`Bs: 25`, `Monto (Bs) 25`). Nunca cruza un salto de línea ni
+     * entra en un paréntesis, para no pegar un número a la moneda de otro renglón o de otro monto.
+     */
     private fun neighbor(text: String, from: Int, step: Int): Char? {
         var index = from
-        while (index in text.indices && (text[index].isWhitespace() || text[index] in SKIPPABLE_AROUND_CURRENCY)) {
-            index += step
-        }
+        while (index in text.indices && isSkippable(text[index], step)) index += step
         return text.getOrNull(index)
+    }
+
+    private fun isSkippable(char: Char, step: Int): Boolean {
+        val horizontalSpace = char.isWhitespace() && char != '\n' && char != '\r'
+        return horizontalSpace || (step < 0 && char in SKIPPABLE_AFTER_CURRENCY)
     }
 
     /** Separa en parte entera (solo dígitos) y decimal (0 a 2 dígitos), o `null` si es ambiguo. */
@@ -160,7 +162,7 @@ object BolivianAmount {
     private fun ungroup(value: String): String? {
         if (value.isEmpty()) return null
         if (value.all(Char::isDigit)) return value
-        val groups = value.split('.', ',', GROUP_MARK)
+        val groups = value.split('.', ',', '\u00A0', '\u202F', '\'')
         val wellFormed =
             groups.first().length in 1..THOUSANDS_GROUP &&
                 groups.first().all(Char::isDigit) &&
