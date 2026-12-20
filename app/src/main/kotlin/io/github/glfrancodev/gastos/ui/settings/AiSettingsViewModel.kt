@@ -107,14 +107,21 @@ class AiSettingsViewModel(
         }
     }
 
+    /** Un modelo corregido destraba las capturas frenadas por un pedido rechazado: se pide procesarlas. */
     fun onSaveModels(extractionModel: String, transcriptionModel: String) {
         cancelTest()
-        viewModelScope.launch { settingsStore.setModels(extractionModel, transcriptionModel) }
+        viewModelScope.launch {
+            settingsStore.setModels(extractionModel, transcriptionModel)
+            processingTrigger.requestProcessing()
+        }
     }
 
     fun onSelectEffort(effort: String) {
         cancelTest()
-        viewModelScope.launch { settingsStore.setReasoningEffort(effort) }
+        viewModelScope.launch {
+            settingsStore.setReasoningEffort(effort)
+            processingTrigger.requestProcessing()
+        }
     }
 
     /**

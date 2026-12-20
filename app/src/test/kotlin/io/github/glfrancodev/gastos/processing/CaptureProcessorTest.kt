@@ -39,6 +39,8 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -212,6 +214,19 @@ class CaptureProcessorTest {
     }
 
     @Test
+    fun aCaptureLeftProcessingByADeadProcessIsRecoveredRightAway() = runBlocking {
+        bankCapture("c1")
+        clock.nowMs = NOW - MINUTE
+        captures.startProcessing("c1")
+        clock.nowMs = NOW
+        openAi.enqueueExtraction(items(item(receipt = "25,50")))
+
+        processor().processPending()
+
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
+    }
+
+    @Test
     fun stuckProcessingCapturesAreRecoveredAndProcessed() = runBlocking {
         bankCapture("c1")
         clock.nowMs = NOW - 20 * MINUTE
@@ -245,7 +260,7 @@ class CaptureProcessorTest {
     }
 
     @Test
-    fun connectionProblemsStopTheBatchCountingOnlyTheCurrentAttempt() = runBlocking {
+    fun connectionProblemsStopTheBatchWithoutSpendingAttempts() = runBlocking {
         bankCapture("c1")
         bankCapture("c2")
         openAi.enqueueExtractionFailure(OpenAiException.Network(null))
@@ -254,7 +269,7 @@ class CaptureProcessorTest {
 
         assertThat(result).isEqualTo(BatchResult.Ran(completed = 0, failed = 0, retry = true, settling = false))
         assertThat(status("c1").status).isEqualTo(CaptureStatus.PENDING)
-        assertThat(status("c1").attempts).isEqualTo(1)
+        assertThat(status("c1").attempts).isEqualTo(0)
         assertThat(status("c1").lastError).isEqualTo("network")
         assertThat(status("c2").attempts).isEqualTo(0)
     }
@@ -375,6 +390,75 @@ class CaptureProcessorTest {
 
         assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
         assertThat(expenses.getByCapture("c1").map { it.amountCents }).containsExactly(3_000L)
+        assertThat(openAi.extractionCalls.size, name = "no se paga OpenAI para descartar el resultado").isEqualTo(1)
+    }
+
+    @Test
+    fun aRejectedRequestBlocksTheQueueCountingTheAttemptUntilTheCaptureFails() = runBlocking {
+        bankCapture("c1")
+        bankCapture("c2")
+        openAi.enqueueExtractionFailure(OpenAiException.BadRequest(404, "model not found"))
+
+        val first = processor().processPending()
+
+        assertThat(first).isEqualTo(BatchResult.Blocked("bad_request"))
+        assertThat(status("c1").attempts).isEqualTo(1)
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.PENDING)
+        assertThat(status("c2").attempts).isEqualTo(0)
+
+        repeat(CaptureProcessor.MAX_ATTEMPTS - 1) { processor().processPending() }
+
+        // Al quinto intento c1 pasa a FAILED y la corrida sigue con c2, que vuelve a frenar la cola.
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.FAILED)
+        assertThat(status("c2").attempts).isEqualTo(1)
+        assertThat(status("c2").status).isEqualTo(CaptureStatus.PENDING)
+    }
+
+    @Test
+    fun aPaidTranscriptionIsNotPaidAgainOnRetry() = runBlocking {
+        cashCapture("c1")
+        openAi.enqueueTranscription("pan diez")
+        openAi.enqueueExtractionFailure(OpenAiException.InvalidJson())
+        openAi.enqueueExtraction(items(item(spoken = "10")))
+
+        processor().processPending()
+        processor().processPending()
+
+        assertThat(status("c1").status).isEqualTo(CaptureStatus.DONE)
+        assertThat(openAi.transcriptionCalls.size).isEqualTo(1)
+        assertThat(openAi.extractionCalls.size).isEqualTo(2)
+    }
+
+    @Test
+    fun unreadableAudioFallsBackToTheReceiptOrFails() = runBlocking {
+        fileStore.write(FileKind.AUDIO, "a.m4a", byteArrayOf(1))
+        fileStore.write(FileKind.AUDIO, "b.m4a", byteArrayOf(1))
+        capture("withReceipt", CaptureDraft(bankAppId = "b", screenText = "Bs 25,50", audioFile = "a.m4a"))
+        capture("onlyAudio", CaptureDraft(audioFile = "b.m4a"))
+        openAi.enqueueTranscriptionFailure(OpenAiException.AudioFileUnreadable())
+        openAi.enqueueExtraction(items(item(receipt = "25,50")))
+
+        processor().processPending()
+
+        assertThat(status("withReceipt").status).isEqualTo(CaptureStatus.DONE)
+        assertThat(status("withReceipt").transcriptText).isNull()
+        assertThat(status("onlyAudio").status).isEqualTo(CaptureStatus.FAILED)
+        assertThat(status("onlyAudio").lastError).isEqualTo("audio_unreadable")
+    }
+
+    @Test
+    fun concurrentRunsAreSerializedAndProcessEachCaptureOnce() = runBlocking {
+        bankCapture("c1")
+        bankCapture("c2")
+        openAi.enqueueExtraction(items(item(receipt = "25,50")))
+        val processor = processor()
+
+        val runs = List(2) { async(Dispatchers.IO) { processor.processPending() } }.awaitAll()
+
+        assertThat(runs.sumOf { (it as BatchResult.Ran).completed }).isEqualTo(2)
+        assertThat(openAi.extractionCalls.size).isEqualTo(2)
+        assertThat(status("c1").attempts).isEqualTo(1)
+        assertThat(status("c2").attempts).isEqualTo(1)
     }
 
     @Test

@@ -10,11 +10,18 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.glfrancodev.gastos.appContainer
+import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Pide que se procesen las capturas pendientes. Las pantallas lo reciben para no depender de WorkManager. */
 fun interface ProcessingTrigger {
@@ -23,47 +30,75 @@ fun interface ProcessingTrigger {
 
 /**
  * La única cola de procesamiento (plan, sección 3, "Disparadores"): un trabajo único de WorkManager
- * ([WORK_NAME]) que corre [ProcessingWorker] con red y backoff exponencial. Cada pedido se encadena
- * detrás del que esté corriendo (`APPEND_OR_REPLACE`), así una captura guardada a mitad de una corrida
- * no se pierde hasta el día siguiente. Un trabajo periódico diario ([DAILY_WORK_NAME]) solo vuelve a
- * encolar esa cola, como respaldo; nunca procesa por su cuenta.
+ * ([WORK_NAME]) que corre [ProcessingWorker] con red y backoff exponencial. Un trabajo periódico diario
+ * ([DAILY_WORK_NAME]) solo vuelve a encolar esa cola, como respaldo; nunca procesa por su cuenta.
  *
- * Si WorkManager no está inicializado (por ejemplo, en un test que no lo prepara), el pedido se ignora
- * con un aviso en el log: el próximo disparador lo vuelve a intentar.
+ * Cómo se decide cada pedido (que corre a hora `ahora + espera`), en un solo hilo para que dos pedidos
+ * seguidos no se pisen:
+ * - Si una corrida está **en curso**, se encadena una sola detrás (`APPEND_OR_REPLACE`): la que corre
+ *   pudo haber leído la lista antes de la captura nueva. Si ya hay una encadenada, no se agrega otra.
+ * - Si hay una **esperando** (backoff o espera inicial) que va a correr a tiempo, se deja; si correría
+ *   más tarde de lo pedido (por ejemplo, la usuaria guardó la key durante un backoff de horas), se
+ *   **reemplaza** para que corra cuando se pidió.
+ * - Si no hay nada, se encola.
+ *
+ * Así la cola tiene a lo sumo una corrida en curso y una esperando. Si WorkManager no está inicializado
+ * (por ejemplo, en un test que no lo prepara), el pedido se ignora con un aviso en el log.
  */
-class ProcessingScheduler(context: Context) : ProcessingTrigger {
+class ProcessingScheduler(
+    context: Context,
+    private val clock: Clock = Clock.systemUTC(),
+    dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+) : ProcessingTrigger {
     private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     override fun requestProcessing() = requestProcessingAfter(Duration.ZERO)
 
-    /** Encola la cola con una espera inicial (por ejemplo, para que una captura nueva se asiente). */
-    fun requestProcessingAfter(delay: Duration) = withWorkManager { workManager ->
-        val request =
-            OneTimeWorkRequestBuilder<ProcessingWorker>()
-                .setConstraints(networkConstraints())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF.toMillis(), TimeUnit.MILLISECONDS)
-                .setInitialDelay(delay.toMillis(), TimeUnit.MILLISECONDS)
-                .build()
-        workManager.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    /** Pide una corrida dentro de [delay] (por ejemplo, para que una captura nueva se asiente). */
+    fun requestProcessingAfter(delay: Duration) {
+        scope.launch { workManagerOrNull()?.let { schedule(it, delay) } }
     }
 
-    /** Programa el respaldo diario; si ya estaba programado, lo deja como está. */
-    fun ensureDailyBackup() = withWorkManager { workManager ->
-        val request =
-            PeriodicWorkRequestBuilder<ProcessingKickWorker>(1, TimeUnit.DAYS)
-                .setConstraints(networkConstraints())
-                .build()
-        workManager.enqueueUniquePeriodicWork(DAILY_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+    private fun schedule(workManager: WorkManager, delay: Duration) {
+        val unfinished = workManager.getWorkInfosForUniqueWork(WORK_NAME).get().filter { !it.state.isFinished }
+        val running = unfinished.any { it.state == WorkInfo.State.RUNNING }
+        val waiting = unfinished.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        val dueAt = clock.millis() + delay.toMillis()
+        val policy =
+            when {
+                running -> ExistingWorkPolicy.APPEND_OR_REPLACE.takeIf { waiting.isEmpty() }
+                waiting.any { it.state == WorkInfo.State.ENQUEUED && it.nextScheduleTimeMillis <= dueAt } -> null
+                else -> ExistingWorkPolicy.REPLACE
+            } ?: return
+        workManager.enqueueUniqueWork(WORK_NAME, policy, processingRequest(delay))
+    }
+
+    private fun processingRequest(delay: Duration) = OneTimeWorkRequestBuilder<ProcessingWorker>()
+        .setConstraints(networkConstraints())
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF.toMillis(), TimeUnit.MILLISECONDS)
+        .setInitialDelay(delay.toMillis(), TimeUnit.MILLISECONDS)
+        .build()
+
+    /** Programa el respaldo diario (la primera vez, para dentro de un día); si ya estaba, lo deja. */
+    fun ensureDailyBackup() {
+        scope.launch {
+            val request =
+                PeriodicWorkRequestBuilder<ProcessingKickWorker>(1, TimeUnit.DAYS)
+                    .setConstraints(networkConstraints())
+                    .setInitialDelay(1, TimeUnit.DAYS)
+                    .build()
+            workManagerOrNull()?.enqueueUniquePeriodicWork(DAILY_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        }
     }
 
     private fun networkConstraints() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    private fun withWorkManager(action: (WorkManager) -> Unit) {
-        try {
-            action(WorkManager.getInstance(appContext))
-        } catch (e: IllegalStateException) {
-            Log.w(TAG, "WorkManager is not available; processing will be requested again later", e)
-        }
+    private fun workManagerOrNull(): WorkManager? = try {
+        WorkManager.getInstance(appContext)
+    } catch (e: IllegalStateException) {
+        Log.w(TAG, "WorkManager is not available; processing will be requested again later", e)
+        null
     }
 
     companion object {
@@ -80,7 +115,7 @@ class ProcessingScheduler(context: Context) : ProcessingTrigger {
  * Corre una corrida de [CaptureProcessor] en segundo plano.
  * - Bloqueado (sin key, sin categorías, cuenta rechazada): termina bien y espera el próximo disparador.
  * - Con capturas para reintentar: `retry()` con backoff exponencial.
- * - Con capturas recién hechas esperando su audio: encola otra corrida para cuando se asienten.
+ * - Si no, con capturas recién hechas esperando su audio: pide otra corrida para cuando se asienten.
  */
 class ProcessingWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
@@ -89,10 +124,17 @@ class ProcessingWorker(appContext: Context, params: WorkerParameters) : Coroutin
             is BatchResult.Blocked -> Result.success()
 
             is BatchResult.Ran -> {
-                if (result.settling) {
-                    container.processingScheduler.requestProcessingAfter(Duration.ofMillis(CaptureProcessor.SETTLE_MS))
+                // Con retry, el reintento ya vuelve a mirar las capturas que se están asentando.
+                if (result.retry) {
+                    Result.retry()
+                } else {
+                    if (result.settling) {
+                        container.processingScheduler.requestProcessingAfter(
+                            Duration.ofMillis(CaptureProcessor.SETTLE_MS)
+                        )
+                    }
+                    Result.success()
                 }
-                if (result.retry) Result.retry() else Result.success()
             }
         }
     }

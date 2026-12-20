@@ -1,6 +1,6 @@
 package io.github.glfrancodev.gastos.processing
 
-import android.database.SQLException
+import android.database.sqlite.SQLiteConstraintException
 import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.CaptureStatus
@@ -31,7 +31,8 @@ interface ProcessingSettings {
 sealed interface BatchResult {
     /**
      * No se procesó nada (o se cortó) por algo que se arregla desde la app: falta la key, faltan las
-     * categorías, la key es rechazada o la cuenta no tiene cuota. Las capturas siguen en `PENDING` sin
+     * categorías, la key es rechazada, la cuenta no tiene cuota u OpenAI rechazó el pedido (por ejemplo,
+     * un modelo mal escrito). Las capturas siguen en `PENDING` sin
      * gastar intentos; las procesa el próximo disparador (guardar la key, abrir la app, el diario).
      */
     data class Blocked(val code: String) : BatchResult
@@ -51,16 +52,16 @@ sealed interface BatchResult {
  * pasa a `FAILED` y queda para reintentar a mano desde Capturas):
  * - **De la cuenta** (falta la key, key con formato inválido o rechazada, sin cuota): la captura vuelve
  *   a `PENDING` **devolviendo** el intento y se corta la corrida ([BatchResult.Blocked]).
- * - **Límite de velocidad**: igual, devolviendo el intento, y se reintenta con backoff.
- * - **De conexión o del servidor** (red, timeout, 5xx) y **pedido rechazado** (HTTP 4xx, por ejemplo
- *   un modelo mal escrito): cuenta el intento y se corta la corrida para no gastar los intentos de las
- *   demás; se reintenta con backoff.
+ * - **Límite de velocidad, red, timeout o caída del servidor**: igual, devolviendo el intento, y se
+ *   reintenta con backoff (un corte largo no manda capturas sanas a `FAILED`).
+ * - **Pedido rechazado** (HTTP 4xx, casi siempre un modelo mal escrito o un esfuerzo no aceptado): cuenta
+ *   el intento y frena la corrida sin reintento automático hasta el próximo disparador.
  * - **Propios de la captura y pasajeros** (JSON inválido, respuesta fallida, salida sin `items`, OCR
  *   sin memoria): cuenta el intento y se sigue con la siguiente.
  * - **Propios de la captura y definitivos** (negativa del modelo, respuesta incompleta o inesperada,
  *   imagen o audio ilegibles sin otra fuente): `FAILED` y se sigue.
  * - Si el trabajo se cancela (WorkManager lo frena), la captura en curso vuelve a `PENDING` devolviendo
- *   el intento. Si el proceso muere, la recupera la próxima corrida a los 10 minutos.
+ *   el intento. Si el proceso muere, la recupera la próxima corrida.
  */
 class CaptureProcessor(
     private val captureRepository: CaptureRepository,
@@ -74,7 +75,9 @@ class CaptureProcessor(
     private val mutex = Mutex()
 
     suspend fun processPending(): BatchResult = mutex.withLock {
-        captureRepository.recoverStuckProcessing()
+        // Bajo el mutex no hay otra corrida en el proceso (y la app tiene un solo proceso): toda captura en
+        // PROCESSING quedó de un proceso muerto (HiOS, reinicio) y se recupera ya, sin esperar 10 minutos.
+        captureRepository.recoverStuckProcessing(olderThanMs = 0)
         blockedReason()?.let { return@withLock BatchResult.Blocked(it) }
         val config = ProcessingConfig(settings.aiSettings(), categoryRepository.getEnabled())
         val now = clock.millis()
@@ -102,10 +105,15 @@ class CaptureProcessor(
             val capture = captureRepository.tryStartProcessing(pending.id) ?: continue
             when (val outcome = processOne(capture, config)) {
                 CaptureResult.Completed -> tally.completed++
+
                 CaptureResult.Failed -> tally.failed++
+
                 CaptureResult.Released -> tally.retry = true
+
                 CaptureResult.Skipped -> Unit
-                is CaptureResult.Stop -> return outcome.blockedCode?.let(BatchResult::Blocked) ?: tally.toRan(true)
+
+                is CaptureResult.Stop -> return outcome.blockedCode?.let(BatchResult::Blocked)
+                    ?: tally.toRan(retry = true)
             }
         }
         return tally.toRan(tally.retry)
@@ -128,9 +136,9 @@ class CaptureProcessor(
         data class Stop(val blockedCode: String?) : CaptureResult
     }
 
-    // SQLException/IllegalArgumentException: un gasto que la base rechaza (no debería pasar) marca la
-    // captura como fallida en vez de dejarla girando en PROCESSING y tumbar cada corrida.
-    @Suppress("TooGenericExceptionCaught")
+    // SQLiteConstraintException/IllegalArgumentException: un gasto que la base rechaza (no debería pasar)
+    // marca la captura como fallida en vez de dejarla girando. Otros errores de SQLite (disco lleno, base
+    // bloqueada) cortan la corrida: la captura se recupera en la próxima.
     private suspend fun processOne(capture: Capture, config: ProcessingConfig): CaptureResult = try {
         when (val outcome = stages.run(capture, config)) {
             StageOutcome.Completed -> CaptureResult.Completed
@@ -138,13 +146,13 @@ class CaptureProcessor(
             is StageOutcome.Failed -> retryOrFail(capture, outcome.code, outcome.retryable)
         }
     } catch (e: CancellationException) {
-        withContext(NonCancellable) { release(capture, errorCode = null, refundAttempt = true) }
+        release(capture, errorCode = null, refundAttempt = true)
         throw e
     } catch (e: OpenAiException) {
         handleOpenAiError(capture, e)
     } catch (_: MalformedExtractionException) {
         retryOrFail(capture, MALFORMED_OUTPUT, retryable = true)
-    } catch (_: SQLException) {
+    } catch (_: SQLiteConstraintException) {
         retryOrFail(capture, INTERNAL_ERROR, retryable = false)
     } catch (_: IllegalArgumentException) {
         retryOrFail(capture, INTERNAL_ERROR, retryable = false)
@@ -159,18 +167,25 @@ class CaptureProcessor(
             CaptureResult.Stop(blockedCode = error.code)
         }
 
-        is OpenAiException.RateLimited -> {
+        // Límite de velocidad, red, timeout o caída del servidor: no es culpa de la captura. Se devuelve
+        // el intento (un corte largo no manda capturas sanas a FAILED) y se reintenta con backoff.
+        is OpenAiException.RateLimited,
+        is OpenAiException.Network,
+        is OpenAiException.Timeout,
+        is OpenAiException.Server -> {
             release(capture, error.code, refundAttempt = true)
             CaptureResult.Stop(blockedCode = null)
         }
 
-        is OpenAiException.Network,
-        is OpenAiException.Timeout,
-        is OpenAiException.Server,
-        is OpenAiException.BadRequest -> {
-            retryOrFail(capture, error.code, retryable = true)
-            CaptureResult.Stop(blockedCode = null)
-        }
+        // Pedido rechazado (HTTP 4xx): casi siempre es la configuración (modelo mal escrito, esfuerzo que
+        // el modelo no acepta). Cuenta el intento y frena la corrida hasta el próximo disparador (cambiar
+        // los ajustes es uno), sin reintentos automáticos que quemen las demás. Si fuera de esta captura,
+        // al quinto intento pasa a FAILED y la cola sigue.
+        is OpenAiException.BadRequest ->
+            when (retryOrFail(capture, error.code, retryable = true)) {
+                CaptureResult.Failed -> CaptureResult.Failed
+                else -> CaptureResult.Stop(blockedCode = error.code)
+            }
 
         else -> retryOrFail(capture, error.code, error.retryable)
     }
@@ -181,12 +196,13 @@ class CaptureProcessor(
             release(capture, code, refundAttempt = false)
             CaptureResult.Released
         } else {
-            captureRepository.fail(capture.id, code)
+            withContext(NonCancellable) { captureRepository.fail(capture.id, code) }
             CaptureResult.Failed
         }
 
+    /** Siempre termina, aunque el trabajo se esté cancelando: nunca deja la captura en `PROCESSING`. */
     private suspend fun release(capture: Capture, errorCode: String?, refundAttempt: Boolean) {
-        captureRepository.releaseForRetry(capture.id, errorCode, refundAttempt)
+        withContext(NonCancellable) { captureRepository.releaseForRetry(capture.id, errorCode, refundAttempt) }
     }
 
     companion object {

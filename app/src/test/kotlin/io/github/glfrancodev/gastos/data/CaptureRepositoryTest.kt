@@ -135,7 +135,7 @@ class CaptureRepositoryTest {
         assertThat(repository.get(id)?.lastError).isEqualTo("HTTP_500")
         repository.requeue(id)
         val retried = repository.startProcessing(id)
-        assertThat(retried.attempts).isEqualTo(2)
+        assertThat(retried.attempts).isEqualTo(1)
         assertThat(retried.transcriptText).isEqualTo("habla")
     }
 

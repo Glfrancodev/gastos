@@ -4,6 +4,7 @@ import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.CaptureRepository
 import io.github.glfrancodev.gastos.data.Category
 import io.github.glfrancodev.gastos.data.CompleteWithExpensesResult
+import io.github.glfrancodev.gastos.data.ExpenseDraft
 import io.github.glfrancodev.gastos.data.ExpenseRepository
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileNames
@@ -18,6 +19,10 @@ import io.github.glfrancodev.gastos.processing.openai.OpenAiException
 import io.github.glfrancodev.gastos.processing.openai.TranscriptionRequest
 import io.github.glfrancodev.gastos.settings.AiSettings
 import java.io.File
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** Lo que una corrida necesita saber: modelos de IA y categorías entre las que se clasifica. */
 data class ProcessingConfig(val ai: AiSettings, val categories: List<Category>)
@@ -60,7 +65,12 @@ class CaptureStages(
      * @throws io.github.glfrancodev.gastos.processing.extraction.MalformedExtractionException si la
      *   respuesta no trae `items`.
      */
-    suspend fun run(capture: Capture, config: ProcessingConfig): StageOutcome {
+    suspend fun run(capture: Capture, config: ProcessingConfig): StageOutcome =
+        // La usuaria ya corrigió o borró gastos de esta captura: el automático no los toca (plan, sección 3),
+        // así que no se paga OpenAI para descartar el resultado. Solo se cierra la captura.
+        if (capture.expensesModifiedByUser) complete(capture, emptyList()) else runStages(capture, config)
+
+    private suspend fun runStages(capture: Capture, config: ProcessingConfig): StageOutcome {
         val afterOcr =
             when (val ocr = runOcr(capture)) {
                 is Step.Next -> ocr.capture
@@ -113,7 +123,10 @@ class CaptureStages(
             } catch (e: OpenAiException.AudioFileUnreadable) {
                 return withoutAudio(capture, e.code)
             }
-        val saved = captureRepository.saveTranscript(capture.id, text)
+        // La transcripción ya se pagó: se guarda aunque el trabajo se esté cancelando, y recién después se
+        // atiende la cancelación (antes de empezar la extracción).
+        val saved = withContext(NonCancellable) { captureRepository.saveTranscript(capture.id, text) }
+        currentCoroutineContext().ensureActive()
         return if (saved == null) Step.Stop(StageOutcome.Gone) else Step.Next(saved)
     }
 
@@ -151,13 +164,17 @@ class CaptureStages(
             } else {
                 emptyList()
             }
-        return when (expenseRepository.completeWithExpenses(capture.id, drafts)) {
+        return complete(capture, drafts)
+    }
+
+    /** Guarda los gastos y cierra la captura; si la extracción ya se pagó, aunque el trabajo se cancele. */
+    private suspend fun complete(capture: Capture, drafts: List<ExpenseDraft>): StageOutcome =
+        when (withContext(NonCancellable) { expenseRepository.completeWithExpenses(capture.id, drafts) }) {
             is CompleteWithExpensesResult.Saved, is CompleteWithExpensesResult.SkippedUserModified ->
                 StageOutcome.Completed
 
             is CompleteWithExpensesResult.NotProcessing, CompleteWithExpensesResult.Deleted -> StageOutcome.Gone
         }
-    }
 
     companion object {
         /** El archivo de audio de la captura no existe o su nombre no es válido. */

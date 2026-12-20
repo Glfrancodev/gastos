@@ -335,7 +335,7 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | P3 | Hacer una captura en modo avión y sacar el modo avión después de 5 minutos | La captura se procesa sola al volver la red, sin abrir la app | |
 | P4 | Sin key cargada, hacer dos capturas; después cargar la key | Quedan pendientes sin gastar intentos y se procesan al guardar la key | |
 | P5 | Cargar una key inválida y hacer una captura | La captura queda pendiente (no "fallida"); al corregir la key, se procesa | |
-| P6 | Cerrar la app a la fuerza (o reiniciar el celular) mientras se procesa una captura | A los 10 minutos como mucho la captura se retoma y termina | |
+| P6 | Mientras se procesa una captura, matar el proceso (`adb shell am kill io.github.glfrancodev.gastos`) o reiniciar el celular. No usar "Forzar detención": deja la app detenida y Android no corre sus trabajos hasta abrirla | La captura se retoma sola en la próxima corrida y termina | |
 | P7 | En el Tecno (HiOS), con ahorro de batería en su valor normal, dejar capturas pendientes y no abrir la app por un día | El respaldo diario las procesa; si no, anotar el resultado para el ADR 0005 | |
 
 ## Próximas fases
