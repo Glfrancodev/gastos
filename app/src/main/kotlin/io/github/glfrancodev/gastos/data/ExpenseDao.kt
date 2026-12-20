@@ -3,6 +3,7 @@ package io.github.glfrancodev.gastos.data
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -13,12 +14,13 @@ data class ExpenseWithCategory(@Embedded val expense: Expense, val categoryName:
 /** Acceso a la tabla `expenses`. Las reglas de reproceso viven en [ExpenseRepository]. */
 @Dao
 interface ExpenseDao {
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(expenses: List<Expense>)
 
     @Query("SELECT * FROM expenses WHERE id = :id")
     suspend fun get(id: String): Expense?
 
+    /** En orden cronológico (más antiguo primero), para procesar; la lista de [observeByCapture] va al revés. */
     @Query("SELECT * FROM expenses WHERE captureId = :captureId ORDER BY occurredAt ASC, id ASC")
     suspend fun getByCapture(captureId: String): List<Expense>
 

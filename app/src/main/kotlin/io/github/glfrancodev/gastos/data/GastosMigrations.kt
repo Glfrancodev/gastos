@@ -90,7 +90,8 @@ object GastosMigrations {
     /**
      * Versión 2 → 3 (F4, `feat/f4-modelo-gasto`): crea la tabla `expenses` (vacía) con sus claves
      * foráneas (`captureId` con `ON DELETE CASCADE`, `categoryId` sin acción) e índices, con SQL
-     * literal congelado que coincide con `3.json`. No toca `captures` ni `categories`.
+     * literal congelado que coincide con `3.json`, y agrega a `captures` la columna
+     * `expensesModifiedByUser` (`INTEGER NOT NULL DEFAULT 0`). Las capturas existentes quedan sin marca.
      */
     val MIGRATION_2_3: Migration =
         object : Migration(2, 3) {
@@ -117,6 +118,7 @@ object GastosMigrations {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_captureId` ON `expenses` (`captureId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_categoryId` ON `expenses` (`categoryId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_expenses_occurredAt` ON `expenses` (`occurredAt`)")
+                db.execSQL("ALTER TABLE `captures` ADD COLUMN `expensesModifiedByUser` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

@@ -34,6 +34,9 @@ interface CaptureDao {
     @Query("UPDATE captures SET ocrText = :text WHERE id = :id AND ocrText IS NULL")
     suspend fun setOcrTextIfAbsent(id: String, text: String): Int
 
+    @Query("UPDATE captures SET expensesModifiedByUser = 1 WHERE id = :id")
+    suspend fun markExpensesModified(id: String): Int
+
     @Query("DELETE FROM captures WHERE id = :id")
     suspend fun delete(id: String)
 }

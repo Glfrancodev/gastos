@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "571d5d5d8e6aecff6e91745175fc992d",
+    "identityHash": "5e123085b7244158e18810ba503a4405",
     "entities": [
       {
         "tableName": "captures",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `sourcePackage` TEXT, `bankAppId` TEXT, `screenshotFile` TEXT, `screenText` TEXT, `audioFile` TEXT, `audioDurationMs` INTEGER NOT NULL, `ocrText` TEXT, `transcriptText` TEXT, `status` TEXT NOT NULL, `attempts` INTEGER NOT NULL, `lastError` TEXT, `processingStartedAt` INTEGER, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `sourcePackage` TEXT, `bankAppId` TEXT, `screenshotFile` TEXT, `screenText` TEXT, `audioFile` TEXT, `audioDurationMs` INTEGER NOT NULL, `ocrText` TEXT, `transcriptText` TEXT, `status` TEXT NOT NULL, `attempts` INTEGER NOT NULL, `lastError` TEXT, `processingStartedAt` INTEGER, `expensesModifiedByUser` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -82,6 +82,13 @@
             "fieldPath": "processingStartedAt",
             "columnName": "processingStartedAt",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "expensesModifiedByUser",
+            "columnName": "expensesModifiedByUser",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -279,7 +286,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '571d5d5d8e6aecff6e91745175fc992d')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5e123085b7244158e18810ba503a4405')"
     ]
   }
 }

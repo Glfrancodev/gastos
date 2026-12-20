@@ -321,7 +321,7 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 
 | # | Qué hacer | Qué tiene que pasar | Resultado |
 |---|---|---|---|
-| G1 | **Actualización desde `v0.5.0-…` (migración 2→3):** en un celular con una versión que ya tenga categorías (la primera con la tabla `categories`) y capturas guardadas, instalar la nueva encima sin desinstalar y abrir la app | No se cierra ni pierde datos: las capturas y sus archivos siguen en **Ajustes → Capturas** y las categorías elegidas se conservan. (Hasta que llegue la lista de gastos, la tabla nueva no se ve; si hace falta, `adb shell run-as io.github.glfrancodev.gastos.debug sqlite3 databases/gastos.db ".tables"` muestra `expenses`.) | |
+| G1 | **Actualización desde `v0.5.0-…` (migración 2→3):** en un celular con una versión que ya tenga categorías (la primera con la tabla `categories`) y capturas guardadas, instalar la nueva encima sin desinstalar y abrir la app | No se cierra ni pierde datos: las capturas y sus archivos siguen en **Ajustes → Capturas** y las categorías elegidas se conservan. (Hasta que llegue la lista de gastos, la tabla nueva no se ve; si hace falta, `adb shell run-as io.github.glfrancodev.gastos.debug sqlite3 databases/gastos.db ".tables"` muestra `expenses`; `run-as` solo funciona con el APK de debug, no con el de release.) | |
 | G2 | **Actualización desde `v0.4.0` (cadena 1→3):** igual que C1, pero desde una instalación de `v0.4.0` con capturas | La app abre, las capturas siguen y aparece la elección de categorías | |
 
 ## Próximas fases

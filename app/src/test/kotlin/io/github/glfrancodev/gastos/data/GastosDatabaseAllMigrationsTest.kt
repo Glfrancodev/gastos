@@ -2,6 +2,7 @@ package io.github.glfrancodev.gastos.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -10,8 +11,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
+import assertk.assertions.isNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +61,7 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
         helper.closeWhenFinished(roomDb)
 
         assertMigratedData(roomDb, startVersion)
+        assertExpensesUsable(roomDb)
     }
 
     private fun seedDatabase(db: SupportSQLiteDatabase, version: Int) {
@@ -114,6 +118,29 @@ class GastosDatabaseAllMigrationsTest(private val startVersion: Int) {
             }
             db.insert("categories", SQLiteDatabase.CONFLICT_ABORT, values)
         }
+    }
+
+    /** La tabla `expenses` migrada acepta gastos, hace cumplir la FK de categoría y cascadea. */
+    private suspend fun assertExpensesUsable(db: GastosDatabase) {
+        val captureId = db.captureDao().observeAll().first().first().id
+        val expense = Expense(
+            id = "usable-expense",
+            captureId = captureId,
+            amountCents = 1_000L,
+            occurredAt = 1_700_000_000_000L,
+            categoryId = "otros",
+            paymentMethod = PaymentMethod.CASH,
+            description = "usable",
+            confidence = 1.0
+        )
+        db.expenseDao().insertAll(listOf(expense))
+        assertThat(db.expenseDao().get(expense.id)).isEqualTo(expense)
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { db.expenseDao().insertAll(listOf(expense.copy(id = "bad-fk", categoryId = "no_existe"))) }
+        }
+        assertThat(db.captureDao().get(captureId)?.expensesModifiedByUser).isEqualTo(false)
+        db.captureDao().delete(captureId)
+        assertThat(db.expenseDao().get(expense.id)).isNull()
     }
 
     private fun seedV3(db: SupportSQLiteDatabase) {

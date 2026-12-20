@@ -28,7 +28,25 @@ data class ExpenseEdit(
     val description: String
 )
 
-/** Punto de entrada a los gastos: lectura, edición, borrado y reemplazo por reproceso. */
+/** Resultado atómico de [ExpenseRepository.completeWithExpenses]. */
+sealed interface CompleteWithExpensesResult {
+    /** Los gastos quedaron guardados y la captura pasó a `DONE`. */
+    data class Saved(val capture: Capture, val expenses: List<Expense>) : CompleteWithExpensesResult
+
+    /**
+     * La captura tiene gastos editados o borrados por la usuaria ([Capture.expensesModifiedByUser]) y
+     * no se pidió pisarlos: los gastos quedaron intactos y la captura pasó a `DONE`.
+     */
+    data class SkippedUserModified(val capture: Capture) : CompleteWithExpensesResult
+
+    /** La captura ya no estaba en `PROCESSING` (otra corrida la movió); no se tocó nada. */
+    data class NotProcessing(val current: Capture) : CompleteWithExpensesResult
+
+    /** La captura se borró mientras se procesaba; no se insertó nada. */
+    data object Deleted : CompleteWithExpensesResult
+}
+
+/** Punto de entrada a los gastos: lectura, edición, borrado y cierre del procesamiento. */
 class ExpenseRepository(
     private val database: GastosDatabase,
     private val newId: () -> String = { UUID.randomUUID().toString() }
@@ -39,52 +57,74 @@ class ExpenseRepository(
     /** Todos los gastos con el nombre de su categoría, del más reciente al más antiguo. */
     fun observeAll(): Flow<List<ExpenseWithCategory>> = dao.observeAll()
 
-    /** Los gastos de una captura. */
+    /** Los gastos de una captura, del más reciente al más antiguo (como la lista). */
     fun observeByCapture(captureId: String): Flow<List<ExpenseWithCategory>> = dao.observeByCapture(captureId)
 
     suspend fun get(id: String): Expense? = dao.get(id)
 
+    /** Los gastos de una captura en orden cronológico (más antiguo primero). */
     suspend fun getByCapture(captureId: String): List<Expense> = dao.getByCapture(captureId)
 
     /**
-     * Reemplaza los gastos de una captura con el resultado de un procesamiento nuevo, de forma
-     * atómica (una sola transacción) y **sin perder ediciones**:
+     * Si la usuaria editó o borró algún gasto de la captura. La tarea 10 lo usa para pedir confirmación
+     * antes de un reproceso manual que pise sus correcciones.
+     */
+    suspend fun hasUserChanges(captureId: String): Boolean = captureDao.get(captureId)?.expensesModifiedByUser == true
+
+    /**
+     * Única vía del procesamiento para guardar el resultado: en **una sola transacción** verifica que
+     * la captura siga en `PROCESSING`, reemplaza sus gastos y la pasa a `DONE` (`Capture.complete`).
+     * Si el proceso muere a mitad, no queda nada a medias; y una corrida rezagada (la captura ya no
+     * está en `PROCESSING`) no toca nada.
      *
-     * 1. Borra los gastos de la captura con `editedByUser = false`.
-     * 2. Conserva los gastos con `editedByUser = true`, tal cual.
-     * 3. Inserta **todos** los [drafts] como gastos nuevos (`editedByUser = false`).
-     *
-     * Decisión (el plan solo dice "reemplaza los no editados y conserva los editados"): un gasto
-     * editado **no bloquea** ningún ítem del resultado nuevo, porque los ítems no tienen identidad
-     * estable entre procesamientos. Se elige la opción que nunca pierde una edición; el costo es que
-     * si el reproceso vuelve a producir el ítem que ella ya corrigió, queda un duplicado que se
-     * borra con dos toques. Tampoco se "resucita" nada: un gasto que ella borró vuelve a aparecer
-     * si el reproceso lo produce de nuevo.
+     * Reglas:
+     * - **Automático** ([overwriteUserChanges] = `false`): si la captura está marcada
+     *   ([Capture.expensesModifiedByUser]), **no inserta nada** y solo la pasa a `DONE`
+     *   ([CompleteWithExpensesResult.SkippedUserModified]); así nunca duplica un gasto corregido ni
+     *   resucita uno borrado (plan: "el procesamiento nunca duplica gastos"). Si no está marcada,
+     *   reemplaza todos los gastos (ninguno fue editado, porque editar marca la captura).
+     * - **Reproceso manual confirmado** ([overwriteUserChanges] = `true`, acción explícita de la
+     *   usuaria o del autor tras `hasUserChanges`): borra los no editados, **conserva los editados**
+     *   (nunca se pierde una edición) e inserta los nuevos, así que puede quedar un duplicado de un
+     *   gasto ya corregido, que se borra con dos toques. La marca no se modifica.
      *
      * Con [drafts] vacío solo se borran los no editados (la captura queda "sin gasto").
      *
-     * @return los gastos insertados, o `null` si la captura ya no existe (se borró mientras se
-     *   procesaba; no se inserta nada).
-     * @throws android.database.sqlite.SQLiteConstraintException si algún `categoryId` no existe;
-     *   en ese caso la transacción entera se revierte y no se pierde nada.
+     * @throws android.database.sqlite.SQLiteConstraintException si algún `categoryId` no existe; la
+     *   transacción entera se revierte (los gastos previos y el estado siguen como estaban).
      */
-    suspend fun replaceForCapture(captureId: String, drafts: List<ExpenseDraft>): List<Expense>? {
-        drafts.forEach { require(it.amountCents > 0) { "Expense amount must be positive" } }
+    suspend fun completeWithExpenses(
+        captureId: String,
+        drafts: List<ExpenseDraft>,
+        overwriteUserChanges: Boolean = false
+    ): CompleteWithExpensesResult {
+        drafts.forEach { it.validate() }
         return database.withTransaction {
-            if (captureDao.get(captureId) == null) return@withTransaction null
+            val current = captureDao.get(captureId) ?: return@withTransaction CompleteWithExpensesResult.Deleted
+            if (current.status != CaptureStatus.PROCESSING) {
+                return@withTransaction CompleteWithExpensesResult.NotProcessing(current)
+            }
+            val done = current.complete()
+            if (current.expensesModifiedByUser && !overwriteUserChanges) {
+                captureDao.update(done)
+                return@withTransaction CompleteWithExpensesResult.SkippedUserModified(done)
+            }
             dao.deleteUneditedByCapture(captureId)
             val inserted = drafts.map { it.toExpense(captureId) }
             dao.insertAll(inserted)
-            inserted
+            captureDao.update(done)
+            CompleteWithExpensesResult.Saved(done, inserted)
         }
     }
 
     /**
-     * Corrige un gasto y lo marca como editado por la usuaria (`editedByUser = true`).
+     * Corrige un gasto, lo marca como editado (`editedByUser = true`) y marca su captura
+     * ([Capture.expensesModifiedByUser]), todo en la misma transacción.
      * @return `true` si el gasto existía.
      */
     suspend fun edit(id: String, edit: ExpenseEdit): Boolean {
         require(edit.amountCents > 0) { "Expense amount must be positive" }
+        require(edit.occurredAt >= 0) { "Negative expense time" }
         return database.withTransaction {
             val current = dao.get(id) ?: return@withTransaction false
             dao.update(
@@ -96,12 +136,25 @@ class ExpenseRepository(
                     description = edit.description,
                     editedByUser = true
                 )
-            ) > 0
+            )
+            captureDao.markExpensesModified(current.captureId)
+            true
         }
     }
 
-    /** Borra un gasto. @return `true` si existía. */
-    suspend fun delete(id: String): Boolean = dao.delete(id) > 0
+    /** Borra un gasto y marca su captura ([Capture.expensesModifiedByUser]). @return `true` si existía. */
+    suspend fun delete(id: String): Boolean = database.withTransaction {
+        val current = dao.get(id) ?: return@withTransaction false
+        dao.delete(id)
+        captureDao.markExpensesModified(current.captureId)
+        true
+    }
+
+    private fun ExpenseDraft.validate() {
+        require(amountCents > 0) { "Expense amount must be positive" }
+        require(occurredAt >= 0) { "Negative expense time" }
+        require(confidence in 0.0..1.0) { "Confidence must be between 0 and 1" }
+    }
 
     private fun ExpenseDraft.toExpense(captureId: String) = Expense(
         id = newId(),
