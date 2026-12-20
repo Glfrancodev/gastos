@@ -19,9 +19,7 @@ import assertk.assertions.isLessThan
 import assertk.assertions.isNotEqualTo
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,8 +100,7 @@ class ProcessingSchedulerTest {
         val result = TestListenableWorkerBuilder<ProcessingKickWorker>(context).build().doWork()
 
         assertThat(result).isInstanceOf(ListenableWorker.Result.Success::class)
-        // El programador de la app decide en su propio hilo: se espera a que encole.
-        withTimeout(5_000) { while (unfinished().isEmpty()) delay(10) }
+        // El worker vuelve recién cuando WorkManager guardó el pedido (si no, Android podría perderlo).
         assertThat(unfinished().size).isEqualTo(1)
     }
 

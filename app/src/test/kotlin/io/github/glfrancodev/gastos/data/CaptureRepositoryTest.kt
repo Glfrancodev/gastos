@@ -269,6 +269,16 @@ class CaptureRepositoryTest {
     }
 
     @Test
+    fun recoveryWithZeroIgnoresTheClockEvenIfItWentBack() = runBlocking {
+        val id = repository.create(CaptureDraft()).id
+        repository.startProcessing(id)
+        clock.nowMs -= 60_000 // el celular se reinició con la hora atrasada
+
+        assertThat(repository.recoverStuckProcessing(olderThanMs = 0)).isEqualTo(1)
+        assertThat(repository.get(id)?.status).isEqualTo(CaptureStatus.PENDING)
+    }
+
+    @Test
     fun recoversProcessingWithoutStartTimestamp() = runBlocking {
         database.captureDao().insert(
             Capture(id = "odd", createdAt = 1, status = CaptureStatus.PROCESSING, processingStartedAt = null)

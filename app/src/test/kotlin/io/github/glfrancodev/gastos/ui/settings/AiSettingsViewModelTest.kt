@@ -171,6 +171,18 @@ class AiSettingsViewModelTest {
         assertThat(state.connection).isEqualTo(ConnectionState.Idle)
     }
 
+    @Test
+    fun `saving the models or the effort asks to process again`() = runTest(testDispatcher) {
+        val (vm, _, _) = viewModel()
+
+        vm.onSaveModels("gpt-x", "whisper-x")
+        vm.onSelectEffort("high")
+        vm.uiState.first { it.settings.reasoningEffort == "high" && it.settings.extractionModel == "gpt-x" }
+        advanceUntilIdle()
+
+        assertThat(processingRequests, name = "procesamiento pedido al cambiar modelos y esfuerzo").isEqualTo(2)
+    }
+
     /** Cliente que se queda esperando en `extract` hasta que el test lo suelta. */
     private class GatedClient(private val failure: Exception? = null) : OpenAiClient {
         val started = CompletableDeferred<Unit>()

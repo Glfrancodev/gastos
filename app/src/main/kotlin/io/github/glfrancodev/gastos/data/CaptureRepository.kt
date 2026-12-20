@@ -174,10 +174,17 @@ class CaptureRepository(
 
     /**
      * Recuperación: toda captura en `PROCESSING` desde hace más de [olderThanMs] vuelve a `PENDING`.
+     * Con `0` (o menos) vuelven todas, sin mirar el reloj: si la hora del celular retrocedió (reinicio,
+     * cambio de hora), una captura colgada podría tener `processingStartedAt` en el "futuro".
      * @return cuántas recuperó.
      */
     suspend fun recoverStuckProcessing(olderThanMs: Long = STUCK_AFTER_MS): Int = database.withTransaction {
-        val stuck = dao.getStuckProcessing(clock.millis() - olderThanMs)
+        val stuck =
+            if (olderThanMs <= 0) {
+                dao.getByStatus(CaptureStatus.PROCESSING)
+            } else {
+                dao.getStuckProcessing(clock.millis() - olderThanMs)
+            }
         stuck.forEach { dao.update(it.releaseToPending()) }
         stuck.size
     }

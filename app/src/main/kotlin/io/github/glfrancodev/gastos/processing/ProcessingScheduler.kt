@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Pide que se procesen las capturas pendientes. Las pantallas lo reciben para no depender de WorkManager. */
 fun interface ProcessingTrigger {
@@ -42,7 +43,10 @@ fun interface ProcessingTrigger {
  *   **reemplaza** para que corra cuando se pidió.
  * - Si no hay nada, se encola.
  *
- * Así la cola tiene a lo sumo una corrida en curso y una esperando. Si WorkManager no está inicializado
+ * Así la cola tiene a lo sumo una corrida en curso y una esperando. Las pantallas piden sin esperar
+ * ([requestProcessingAfter]); los workers usan [enqueue], que vuelve recién cuando WorkManager guardó el
+ * pedido: si el worker terminara antes, Android podría congelar el proceso y el pedido se perdería.
+ * Si WorkManager no está inicializado
  * (por ejemplo, en un test que no lo prepara), el pedido se ignora con un aviso en el log.
  */
 class ProcessingScheduler(
@@ -51,13 +55,19 @@ class ProcessingScheduler(
     dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 ) : ProcessingTrigger {
     private val appContext = context.applicationContext
+    private val dispatcher = dispatcher
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     override fun requestProcessing() = requestProcessingAfter(Duration.ZERO)
 
-    /** Pide una corrida dentro de [delay] (por ejemplo, para que una captura nueva se asiente). */
+    /** Pide una corrida dentro de [delay] (por ejemplo, para que una captura nueva se asiente), sin esperar. */
     fun requestProcessingAfter(delay: Duration) {
-        scope.launch { workManagerOrNull()?.let { schedule(it, delay) } }
+        scope.launch { enqueue(delay) }
+    }
+
+    /** Pide una corrida dentro de [delay] y espera a que WorkManager la guarde (para los workers). */
+    suspend fun enqueue(delay: Duration = Duration.ZERO) {
+        withContext(dispatcher) { workManagerOrNull()?.let { schedule(it, delay) } }
     }
 
     private fun schedule(workManager: WorkManager, delay: Duration) {
@@ -71,7 +81,7 @@ class ProcessingScheduler(
                 waiting.any { it.state == WorkInfo.State.ENQUEUED && it.nextScheduleTimeMillis <= dueAt } -> null
                 else -> ExistingWorkPolicy.REPLACE
             } ?: return
-        workManager.enqueueUniqueWork(WORK_NAME, policy, processingRequest(delay))
+        workManager.enqueueUniqueWork(WORK_NAME, policy, processingRequest(delay)).result.get()
     }
 
     private fun processingRequest(delay: Duration) = OneTimeWorkRequestBuilder<ProcessingWorker>()
@@ -129,9 +139,7 @@ class ProcessingWorker(appContext: Context, params: WorkerParameters) : Coroutin
                     Result.retry()
                 } else {
                     if (result.settling) {
-                        container.processingScheduler.requestProcessingAfter(
-                            Duration.ofMillis(CaptureProcessor.SETTLE_MS)
-                        )
+                        container.processingScheduler.enqueue(Duration.ofMillis(CaptureProcessor.SETTLE_MS))
                     }
                     Result.success()
                 }
@@ -143,7 +151,7 @@ class ProcessingWorker(appContext: Context, params: WorkerParameters) : Coroutin
 /** Respaldo diario: solo encola la cola única, para que nunca corran dos procesamientos en paralelo. */
 class ProcessingKickWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        applicationContext.appContainer.processingScheduler.requestProcessing()
+        applicationContext.appContainer.processingScheduler.enqueue()
         return Result.success()
     }
 }

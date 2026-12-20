@@ -32,8 +32,9 @@ sealed interface BatchResult {
     /**
      * No se procesó nada (o se cortó) por algo que se arregla desde la app: falta la key, faltan las
      * categorías, la key es rechazada, la cuenta no tiene cuota u OpenAI rechazó el pedido (por ejemplo,
-     * un modelo mal escrito). Las capturas siguen en `PENDING` sin
-     * gastar intentos; las procesa el próximo disparador (guardar la key, abrir la app, el diario).
+     * un modelo mal escrito). Las capturas siguen en `PENDING`, sin gastar intentos salvo el pedido
+     * rechazado (que cuenta uno); las procesa el próximo disparador (guardar la key o los modelos, abrir
+     * la app, el diario).
      */
     data class Blocked(val code: String) : BatchResult
 
@@ -132,7 +133,10 @@ class CaptureProcessor(
 
         data object Skipped : CaptureResult
 
-        /** Cortar la corrida: con [blockedCode] es un bloqueo de la cuenta; sin él, reintentar con backoff. */
+        /**
+         * Cortar la corrida: con [blockedCode] es un bloqueo (la cuenta o un pedido rechazado) que espera el
+         * próximo disparador; sin él, reintentar con backoff.
+         */
         data class Stop(val blockedCode: String?) : CaptureResult
     }
 
