@@ -68,7 +68,8 @@ fun CategoryOnboardingRoute(
         remember(resolvedRepository, resolvedPreferences) {
             CategoryOnboardingViewModel.factory(
                 categoryRepository = resolvedRepository,
-                setupPreferencesStore = resolvedPreferences
+                setupPreferencesStore = resolvedPreferences,
+                processingTrigger = appContainer.processingScheduler
             )
         }
     val viewModel: CategoryOnboardingViewModel = viewModel(factory = factory)

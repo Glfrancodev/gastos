@@ -324,6 +324,20 @@ Tocar el botón flotante (sobre una banca o sobre otra app) y esperar a que apar
 | G1 | **Actualización desde `v0.5.0-…` (migración 2→3):** en un celular con una versión que ya tenga categorías (la primera con la tabla `categories`) y capturas guardadas, instalar la nueva encima sin desinstalar y abrir la app | No se cierra ni pierde datos: las capturas y sus archivos siguen en **Ajustes → Capturas** y las categorías elegidas se conservan. (Hasta que llegue la lista de gastos, la tabla nueva no se ve; si hace falta, `adb shell run-as io.github.glfrancodev.gastos.debug sqlite3 databases/gastos.db ".tables"` muestra `expenses`; `run-as` solo funciona con el APK de debug, no con el de release.) | |
 | G2 | **Actualización desde `v0.4.0` (cadena 1→3):** igual que C1, pero desde una instalación de `v0.4.0` con capturas | La app abre, las capturas siguen y aparece la elección de categorías | |
 
+## F4 · Procesamiento
+
+> Se prueba con la beta de `v1.0.0`, en el **Samsung A32** y después en el **Tecno**, con la API key cargada. Los tests con fakes cubren las etapas y los errores; acá se verifica WorkManager real, la red y OpenAI.
+
+| # | Qué hacer | Qué tiene que pasar | Resultado |
+|---|---|---|---|
+| P1 | Con key y categorías elegidas, hacer una captura en una banca (pago QR) y esperar unos 3 minutos con internet | En **Ajustes → Capturas** pasa a "lista" y aparece su gasto con el monto del comprobante | |
+| P2 | Hacer una captura en efectivo diciendo "pan diez y leche quince" | Quedan dos gastos (Bs 10 y Bs 15) en la categoría de comida | |
+| P3 | Hacer una captura en modo avión y sacar el modo avión después de 5 minutos | La captura se procesa sola al volver la red, sin abrir la app | |
+| P4 | Sin key cargada, hacer dos capturas; después cargar la key | Quedan pendientes sin gastar intentos y se procesan al guardar la key | |
+| P5 | Cargar una key inválida y hacer una captura | La captura queda pendiente (no "fallida"); al corregir la key, se procesa | |
+| P6 | Mientras se procesa una captura, matar el proceso (`adb shell am kill io.github.glfrancodev.gastos`) o reiniciar el celular. No usar "Forzar detención": deja la app detenida y Android no corre sus trabajos hasta abrirla | La captura se retoma sola en la próxima corrida y termina | |
+| P7 | En el Tecno (HiOS), con ahorro de batería en su valor normal, dejar capturas pendientes y no abrir la app por un día | El respaldo diario las procesa; si no, anotar el resultado para el ADR 0005 | |
+
 ## Próximas fases
 
 Los pasos de F4–F5 se agregan acá en sus PRs.

@@ -11,11 +11,21 @@ import io.github.glfrancodev.gastos.ui.theme.GastosTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) appContainer.processingScheduler.ensureDailyBackup()
         enableEdgeToEdge()
         setContent {
             GastosTheme {
                 GastosNavigation()
             }
         }
+    }
+
+    /**
+     * Abrir la app (o volver a ella desde Recientes, como en HiOS con la app bloqueada) es uno de los
+     * disparadores del procesamiento (plan, sección 3). Pedirlo de más no apila corridas.
+     */
+    override fun onStart() {
+        super.onStart()
+        appContainer.processingScheduler.requestProcessing()
     }
 }

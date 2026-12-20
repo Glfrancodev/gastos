@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.glfrancodev.gastos.processing.ProcessingTrigger
 import io.github.glfrancodev.gastos.processing.openai.ExtractionRequest
 import io.github.glfrancodev.gastos.processing.openai.OpenAiClient
 import io.github.glfrancodev.gastos.processing.openai.OpenAiException
@@ -68,7 +69,8 @@ data class AiSettingsUiState(
 class AiSettingsViewModel(
     private val apiKeys: ApiKeyRepository,
     private val settingsStore: AiSettingsStore,
-    private val client: OpenAiClient
+    private val client: OpenAiClient,
+    private val processingTrigger: ProcessingTrigger = ProcessingTrigger {}
 ) : ViewModel() {
     private val connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     private val keySaveFailed = MutableStateFlow(false)
@@ -84,11 +86,16 @@ class AiSettingsViewModel(
 
     private var testJob: Job? = null
 
-    /** Guarda la key cifrada. Si cambia la key, el resultado de la prueba anterior deja de valer. */
+    /**
+     * Guarda la key cifrada. Si cambia la key, el resultado de la prueba anterior deja de valer. Con la
+     * key guardada se procesan las capturas que esperaban (plan, sección 3, "Disparadores").
+     */
     fun onSaveKey(rawKey: String) {
         cancelTest()
         viewModelScope.launch {
-            keySaveFailed.value = !apiKeys.save(rawKey)
+            val saved = apiKeys.save(rawKey)
+            keySaveFailed.value = !saved
+            if (saved) processingTrigger.requestProcessing()
         }
     }
 
@@ -100,14 +107,21 @@ class AiSettingsViewModel(
         }
     }
 
+    /** Un modelo corregido destraba las capturas frenadas por un pedido rechazado: se pide procesarlas. */
     fun onSaveModels(extractionModel: String, transcriptionModel: String) {
         cancelTest()
-        viewModelScope.launch { settingsStore.setModels(extractionModel, transcriptionModel) }
+        viewModelScope.launch {
+            settingsStore.setModels(extractionModel, transcriptionModel)
+            processingTrigger.requestProcessing()
+        }
     }
 
     fun onSelectEffort(effort: String) {
         cancelTest()
-        viewModelScope.launch { settingsStore.setReasoningEffort(effort) }
+        viewModelScope.launch {
+            settingsStore.setReasoningEffort(effort)
+            processingTrigger.requestProcessing()
+        }
     }
 
     /**
@@ -213,9 +227,10 @@ class AiSettingsViewModel(
         fun factory(
             apiKeys: ApiKeyRepository,
             settingsStore: AiSettingsStore,
-            client: OpenAiClient
+            client: OpenAiClient,
+            processingTrigger: ProcessingTrigger
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { AiSettingsViewModel(apiKeys, settingsStore, client) }
+            initializer { AiSettingsViewModel(apiKeys, settingsStore, client, processingTrigger) }
         }
     }
 }

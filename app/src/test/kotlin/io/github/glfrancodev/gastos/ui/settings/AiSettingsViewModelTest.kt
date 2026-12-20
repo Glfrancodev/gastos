@@ -3,6 +3,7 @@ package io.github.glfrancodev.gastos.ui.settings
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import io.github.glfrancodev.gastos.processing.ProcessingTrigger
 import io.github.glfrancodev.gastos.processing.openai.ExtractionRequest
 import io.github.glfrancodev.gastos.processing.openai.ExtractionResult
 import io.github.glfrancodev.gastos.processing.openai.FakeOpenAiClient
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -41,6 +43,7 @@ class AiSettingsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private val client = FakeOpenAiClient()
+    private var processingRequests = 0
 
     @Before
     fun setUp() {
@@ -56,7 +59,7 @@ class AiSettingsViewModelTest {
         val dataStore = createSettingsDataStore(backgroundScope) { File(tempFolder.root, "vm.preferences_pb") }
         val keys = ApiKeyRepository(dataStore, FakeKeyCipher(), testDispatcher)
         val store = AiSettingsStore(dataStore)
-        val vm = AiSettingsViewModel(keys, store, client)
+        val vm = AiSettingsViewModel(keys, store, client, ProcessingTrigger { processingRequests++ })
         backgroundScope.launch { vm.uiState.collect {} }
         return Triple(vm, keys, store)
     }
@@ -82,6 +85,8 @@ class AiSettingsViewModelTest {
         val saved = vm.uiState.first { it.apiKey.loaded }
         assertThat(saved.apiKey).isEqualTo(ApiKeyStatus(true, "abcd"))
         assertThat(saved.toString().contains("sk-test")).isFalse()
+        advanceUntilIdle()
+        assertThat(processingRequests, name = "procesamiento pedido al guardar la key").isEqualTo(1)
 
         vm.onDeleteKey()
         assertThat(vm.uiState.first { it.isLoaded && !it.apiKey.loaded }.apiKey).isEqualTo(ApiKeyStatus.NONE)
@@ -94,6 +99,8 @@ class AiSettingsViewModelTest {
         vm.onSaveKey("  ")
 
         assertThat(vm.uiState.first { it.keySaveFailed }.keySaveFailed).isEqualTo(true)
+        advanceUntilIdle()
+        assertThat(processingRequests).isEqualTo(0)
     }
 
     @Test
@@ -162,6 +169,18 @@ class AiSettingsViewModelTest {
 
         val state = vm.uiState.first { it.settings.reasoningEffort == "high" }
         assertThat(state.connection).isEqualTo(ConnectionState.Idle)
+    }
+
+    @Test
+    fun `saving the models or the effort asks to process again`() = runTest(testDispatcher) {
+        val (vm, _, _) = viewModel()
+
+        vm.onSaveModels("gpt-x", "whisper-x")
+        vm.onSelectEffort("high")
+        vm.uiState.first { it.settings.reasoningEffort == "high" && it.settings.extractionModel == "gpt-x" }
+        advanceUntilIdle()
+
+        assertThat(processingRequests, name = "procesamiento pedido al cambiar modelos y esfuerzo").isEqualTo(2)
     }
 
     /** Cliente que se queda esperando en `extract` hasta que el test lo suelta. */

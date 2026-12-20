@@ -19,6 +19,7 @@ import io.github.glfrancodev.gastos.data.CaptureStatus
 import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.GastosDatabase
+import io.github.glfrancodev.gastos.data.SaveOcrWhileProcessingResult
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -118,7 +119,10 @@ class CaptureOcrProcessorTest {
         val alreadyOcr =
             repository.create(CaptureDraft(id = "o1", screenshotFile = "o1.png"))
                 .let { repository.startProcessing(it.id) }
-                .let { repository.saveOcrText(it.id, "ya calculado") }
+                .let {
+                    (repository.saveOcrTextWhileProcessing(it.id, "ya calculado") as SaveOcrWhileProcessingResult.Saved)
+                        .capture
+                }
 
         val engine = FakeOcrEngine(OcrResult.Success("no debería correr"))
         val processor = CaptureOcrProcessor(repository, fileStore, engine)

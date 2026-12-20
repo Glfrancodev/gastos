@@ -62,19 +62,27 @@ data class Capture(
     fun fail(errorCode: String): Capture =
         moveTo(CaptureStatus.FAILED).copy(lastError = errorCode, processingStartedAt = null)
 
-    /** Reproceso manual: `DONE`/`FAILED → PENDING`. Desde `PROCESSING` no se permite. */
+    /**
+     * Reproceso manual: `DONE`/`FAILED → PENDING`, con los intentos en cero (un "Reintentar" tiene sus
+     * reintentos automáticos de nuevo). Desde `PROCESSING` no se permite.
+     */
     fun requeue(): Capture {
         if (status == CaptureStatus.PROCESSING) throw InvalidCaptureTransitionException(status, CaptureStatus.PENDING)
-        return moveTo(CaptureStatus.PENDING)
+        return moveTo(CaptureStatus.PENDING).copy(attempts = 0)
     }
 
     /**
-     * Worker o recuperación: `PROCESSING → PENDING`, sin tocar los intentos. Guarda [errorCode]
-     * (sin datos personales) si viene.
+     * Worker o recuperación: `PROCESSING → PENDING`. Guarda [errorCode] (sin datos personales) si viene.
+     * Con [refundAttempt] devuelve el intento que contó [startProcessing]: el problema no fue de esta
+     * captura (falta la key, la cuenta no tiene cuota, se cortó el trabajo) y no debe acercarla a `FAILED`.
      */
-    fun releaseToPending(errorCode: String? = null): Capture {
+    fun releaseToPending(errorCode: String? = null, refundAttempt: Boolean = false): Capture {
         if (status != CaptureStatus.PROCESSING) throw InvalidCaptureTransitionException(status, CaptureStatus.PENDING)
-        return moveTo(CaptureStatus.PENDING).copy(processingStartedAt = null, lastError = errorCode ?: lastError)
+        return moveTo(CaptureStatus.PENDING).copy(
+            processingStartedAt = null,
+            lastError = errorCode ?: lastError,
+            attempts = if (refundAttempt) (attempts - 1).coerceAtLeast(0) else attempts
+        )
     }
 
     private fun moveTo(next: CaptureStatus): Capture {

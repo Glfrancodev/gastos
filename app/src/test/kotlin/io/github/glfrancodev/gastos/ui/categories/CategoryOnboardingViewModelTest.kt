@@ -14,6 +14,7 @@ import io.github.glfrancodev.gastos.data.Category
 import io.github.glfrancodev.gastos.data.CategoryRepository
 import io.github.glfrancodev.gastos.data.DefaultCategories
 import io.github.glfrancodev.gastos.data.GastosDatabase
+import io.github.glfrancodev.gastos.processing.ProcessingTrigger
 import io.github.glfrancodev.gastos.settings.SetupPreferencesStore
 import io.github.glfrancodev.gastos.settings.createSettingsDataStore
 import java.io.File
@@ -66,7 +67,8 @@ class CategoryOnboardingViewModelTest {
             SetupPreferencesStore(
                 createSettingsDataStore(backgroundScope) { File(tempFolder.root, "onboarding.preferences_pb") }
             )
-        val viewModel = CategoryOnboardingViewModel(repository, store)
+        var processingRequests = 0
+        val viewModel = CategoryOnboardingViewModel(repository, store, ProcessingTrigger { processingRequests++ })
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
 
         val loaded = viewModel.uiState.first { !it.isLoading }
@@ -89,6 +91,7 @@ class CategoryOnboardingViewModelTest {
         assertThat(finished.isSaving).isFalse()
         assertThat(finished.saveError).isFalse()
         assertThat(store.categoriesOnboardingCompleted.first()).isTrue()
+        assertThat(processingRequests, name = "procesamiento pedido al elegir las categorías").isEqualTo(1)
 
         // Después de confirmar, un toque tardío no cambia la selección guardada.
         viewModel.onToggleCategory("casa", false)

@@ -40,7 +40,8 @@ fun AiSettingsRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             AiSettingsViewModel.factory(
                 apiKeys = container.apiKeyRepository,
                 settingsStore = container.aiSettingsStore,
-                client = container.openAiClient
+                client = container.openAiClient,
+                processingTrigger = container.processingScheduler
             )
         }
     val viewModel: AiSettingsViewModel = viewModel(factory = factory)

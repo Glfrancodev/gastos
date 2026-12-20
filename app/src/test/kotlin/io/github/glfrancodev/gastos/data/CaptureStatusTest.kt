@@ -47,7 +47,8 @@ class CaptureStatusTest {
         assertThat(done.status).isEqualTo(CaptureStatus.DONE)
         assertThat(done.lastError).isNull()
         assertThat(done.processingStartedAt).isNull()
-        assertThat(done.attempts).isEqualTo(2)
+        // El reproceso manual pone los intentos en cero: este es el primero de la nueva ronda.
+        assertThat(done.attempts).isEqualTo(1)
     }
 
     @Test
