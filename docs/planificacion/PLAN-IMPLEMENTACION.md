@@ -53,7 +53,7 @@
 | F1 | Spike de captura | En tu A32, el botón flotante aparece sobre Unión y Altoke; al tocarlo, una pantalla de diagnóstico muestra si hubo captura y texto. Hay un ADR con el resultado y la estrategia por banca | `v0.2.0` | ✅ completada sin probar (2026-12-19); la prueba y el ADR 0005 pasan a la beta de `v1.0.0` |
 | F2 | Flujo principal | Tocás el botón sobre un comprobante, hablás, tocás "Listo" y la captura (imagen + texto + audio) queda guardada. Sobre WhatsApp se guarda solo el audio | `v0.3.0` | ✅ completada sin probar (2026-12-19); la prueba pasa a la beta de `v1.0.0` |
 | F3 | En manos de la usuaria principal | La usuaria principal usa la app una semana en su Tecno. Se validan Económico, Yape y HiOS, y sus capturas se acumulan | `v0.4.0` | ✅ completada sin probar (2026-12-19): tareas técnicas hechas (#21, #23, #24); la semana en el Tecno, los `fix/f3-…` y el ADR 0005 pasan a la beta de `v1.0.0` |
-| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 7 hechas en #26, #27, #28, #29, #30, #31 y #32) |
+| F4 | Procesamiento con IA | Las capturas acumuladas se convierten en gastos con monto, fecha, destinatario y categoría, y se pueden corregir | `v0.5.0` | 🔄 en curso (tareas 1 a 8 hechas en #26, #27, #28, #29, #30, #31, #32 y #33) |
 | F5 | Análisis y cierre del MVP | Pantalla de inicio con "esta semana gastaste Bs X", gráficos, retención de archivos, y docs de uso y privacidad completas | `v1.0.0` | ⬜ pendiente |
 
 > **Pruebas postergadas hasta el MVP (decisión del autor, 2026-12-19).** Se sigue F1–F5 sin pruebas en el celular; cada fase igual publica su tag (`v0.2.0`…`v0.5.0`) sin probar. Las pruebas completas de todas las fases, el ADR 0005 con los resultados por banca y la semana de uso de la usuaria principal se hacen con `v1.0.0-beta.N`, antes de `v1.0.0`. Se frena en F4 para que cargues la API key y las muestras. Riesgo aceptado: si una banca rechaza el servicio de accesibilidad (R2) o no se lee su texto (R4), se rehace parte de F2 al final.
@@ -865,6 +865,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 8. **Rama `feat/f4-arnes-evaluacion`.**
    - Arnés JVM fuera del CI (tarea Gradle propia) que lee `samples/` con el formato de la sección 7, llama a OpenAI con la key de una variable de entorno y reporta el acierto por modelo, solo con números.
    - `🔎 Neon`.
+   - ✅ Hecho en #33 (2026-12-20). Tarea Gradle `:app:evaluateExtraction` (`JavaExec` sobre el classpath de tests JVM, dentro del módulo único `:app`, nunca ejecutada por `testDebugUnitTest` ni el CI) en `app/src/test/.../evaluation/`. Reusa `ExtractionPrompt`, `ExtractionRules`, `TranscriptionRequest.withLanguageHint`, `HttpOpenAiClient` y `DefaultCategories.ALL`; lee `samples/<captureId>/capture.json` (`formatVersion = 1`, preservando `null` vs `""` en `ocrText`/`transcriptText`) y `expected.json`, transcribe cada audio una sola vez por corrida (u opcionalmente reutiliza `transcriptText` del export con `-Peval.reuseTranscript=true`), empareja ítems 1 a 1 de forma óptima (primero montos exactos, luego categorías exactas) y escribe el reporte numérico (sin datos personales) por consola y en `app/build/reports/evaluation/latest.md`. **Para la tarea 9 (`docs/f4-adr-modelo`):** exportar `OPENAI_API_KEY` en el entorno, colocar las muestras etiquetadas en `samples/` y correr `./gradlew evaluateExtraction` (con `-Peval.limit=5` para una prueba barata o `-Peval.models=gpt-5-nano,gpt-6-luna,gpt-5-mini` para elegir modelos; detalle completo en `docs/PRUEBAS-MANUALES.md` § "F4 · Arnés de evaluación de IA"); los números y costos para el ADR 0006 quedan en `app/build/reports/evaluation/latest.md`.
 9. **Rama `docs/f4-adr-modelo`.**
    - ADR 0006 con el modelo elegido, el reporte del arnés y el costo estimado.
    - Se hace después de que corras el arnés.
@@ -877,7 +878,7 @@ Todo esto va a `docs/PRUEBAS-MANUALES.md`.
 
 **Checklist: Agente**
 - [ ] Cobertura ≥ 80 % en `processing/` (Kover verificado en CI).
-- [ ] Arnés de evaluación documentado.
+- [x] Arnés de evaluación documentado. *(#33)*
 - [ ] `docs/privacidad/` con lo que se manda a OpenAI y la retención de OpenAI.
 - [ ] ADR 0006 escrito con tus resultados.
 
@@ -1108,3 +1109,5 @@ Las fuentes de las decisiones técnicas están en [INVESTIGACION-INICIAL.md § 1
   - El esquema de extracción pide dos montos como texto (`receiptAmount` y `spokenAmount`) en vez de `amount`, para que la prioridad del comprobante y la conversión a centavos sean código con tests (sección 3).
 - 2026-12-20 — Ajustes de F4 · tarea 7 (#32):
   - El procesamiento también se frena sin categorías elegidas, espera 2 minutos a las capturas nuevas (audio tardío) y tiene una política de errores explícita con tope de 5 intentos (sección 3).
+- 2026-12-20 — F4 · tarea 8 (#33):
+  - Arnés JVM `:app:evaluateExtraction` fuera del CI (sin módulos nuevos), documentado en `docs/PRUEBAS-MANUALES.md` y `docs/privacidad/README.md`, con reporte numérico en `app/build/reports/evaluation/latest.md` y emparejamiento óptimo 1 a 1 por muestra.

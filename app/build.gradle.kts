@@ -138,3 +138,34 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// Arnés JVM de evaluación de IA (F4, tarea 8): corre solo a mano, fuera de testDebugUnitTest y del CI.
+// Reusa ExtractionPrompt, ExtractionRules y HttpOpenAiClient sobre samples/ con OPENAI_API_KEY del entorno.
+tasks.register<JavaExec>("evaluateExtraction") {
+    group = "verification"
+    description =
+        "Evalúa modelos de extracción contra OpenAI usando samples/ y OPENAI_API_KEY (solo a mano, fuera del CI)."
+
+    // Toma el FileCollection armado por AGP para tests JVM (trae las tareas de compilación sin ejecutar testDebugUnitTest).
+    classpath(tasks.named<Test>("testDebugUnitTest").get().classpath)
+    mainClass.set("io.github.glfrancodev.gastos.evaluation.EvaluationHarnessMainKt")
+    workingDir = rootProject.projectDir
+
+    // OPENAI_API_KEY se lee solo del entorno dentro del proceso JVM, nunca por propiedades -P.
+    systemProperty(
+        "eval.defaultOutputDir",
+        layout.buildDirectory.dir("reports/evaluation").get().asFile.absolutePath
+    )
+    listOf(
+        "eval.samplesDir",
+        "eval.models",
+        "eval.effort",
+        "eval.transcriptionModel",
+        "eval.limit",
+        "eval.reuseTranscript",
+        "eval.outputDir",
+        "eval.prices"
+    ).forEach { key ->
+        providers.gradleProperty(key).orNull?.let { systemProperty(key, it) }
+    }
+}
