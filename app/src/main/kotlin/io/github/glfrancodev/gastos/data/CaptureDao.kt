@@ -31,6 +31,9 @@ interface CaptureDao {
     )
     suspend fun getStuckProcessing(cutoffMs: Long, status: CaptureStatus = CaptureStatus.PROCESSING): List<Capture>
 
+    @Query("UPDATE captures SET ocrText = :text WHERE id = :id AND ocrText IS NULL")
+    suspend fun setOcrTextIfAbsent(id: String, text: String): Int
+
     @Query("DELETE FROM captures WHERE id = :id")
     suspend fun delete(id: String)
 }

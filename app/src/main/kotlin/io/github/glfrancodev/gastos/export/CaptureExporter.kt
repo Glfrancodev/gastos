@@ -4,6 +4,10 @@ import io.github.glfrancodev.gastos.data.Capture
 import io.github.glfrancodev.gastos.data.FileKind
 import io.github.glfrancodev.gastos.data.FileNames
 import io.github.glfrancodev.gastos.data.FileStore
+import io.github.glfrancodev.gastos.processing.ocr.OcrDecision
+import io.github.glfrancodev.gastos.processing.ocr.OcrEngine
+import io.github.glfrancodev.gastos.processing.ocr.OcrPolicy
+import io.github.glfrancodev.gastos.processing.ocr.OcrResult
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -19,6 +23,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -27,8 +32,15 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Resultado de [CaptureExporter.export]: el zip listo para compartir y cuántos archivos faltaron. */
-data class ExportResult(val file: File, val captureCount: Int, val missingFileCount: Int)
+/**
+ * Resultado de [CaptureExporter.export]: el zip listo para compartir, cuántos archivos faltaron y
+ * en cuántas capturas falló el OCR local durante la exportación.
+ */
+data class ExportResult(val file: File, val captureCount: Int, val missingFileCount: Int, val ocrFailureCount: Int = 0)
+
+private data class ExportWriteStats(val missingFileCount: Int, val ocrFailureCount: Int)
+
+private data class ExportOcrOutcome(val capture: Capture, val ocrErrorCode: String? = null)
 
 /**
  * Arma el zip de "Exportar capturas" (F3, para el autor): las filas de `captures` como
@@ -43,24 +55,39 @@ data class ExportResult(val file: File, val captureCount: Int, val missingFileCo
  * - [export], [delete] y [clearTemporaries] se serializan con un [Mutex]: no se pisan entre sí.
  * - Si un archivo referenciado no existe (o no se puede abrir), se omite sin romper la exportación y
  *   queda anotado en `missingFiles` de esa captura dentro del JSON.
+ * - Si se provee [ocrEngine], para las capturas con imagen que todavía no tienen `screenText` ni
+ *   `ocrText` (ver [OcrPolicy]), corre el OCR local en el celular, persiste el texto mediante
+ *   [persistOcrText] (para que futuras exportaciones y el worker no repitan el OCR) y escribe el
+ *   resultado en `captures.json`. Si el OCR falla en una imagen, no rompe la exportación: deja
+ *   `ocrText` en `null`, anota `ocrError` (solo el código) en esa fila y suma en
+ *   [ExportResult.ocrFailureCount]. Al terminar el lote (también ante error o cancelación), llama a
+ *   [OcrEngine.release] para no dejar el pipeline nativo residente en memoria.
  * - Corre en [ioDispatcher] y es cancelable; si falla o se cancela, borra el zip parcial.
  */
 class CaptureExporter(
     private val fileStore: FileStore,
     private val exportDirectory: File,
     private val clock: Clock = Clock.systemUTC(),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ocrEngine: OcrEngine? = null,
+    private val persistOcrText: (suspend (captureId: String, ocrText: String) -> Unit)? = null
 ) {
     private val lock = Mutex()
 
     /**
-     * Exporta [captures] a un zip nuevo (borra antes los zips anteriores).
+     * Exporta [captures] a un zip nuevo (borra antes los zips anteriores). [onOcrProgress] avisa el
+     * avance cuando corre OCR local (`current` de `total`).
      * @throws IOException si no se puede crear la carpeta o escribir el zip.
      */
-    suspend fun export(captures: List<Capture>): ExportResult =
-        withContext(ioDispatcher) { lock.withLock { exportLocked(captures) } }
+    suspend fun export(
+        captures: List<Capture>,
+        onOcrProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+    ): ExportResult = withContext(ioDispatcher) { lock.withLock { exportLocked(captures, onOcrProgress) } }
 
-    private suspend fun exportLocked(captures: List<Capture>): ExportResult {
+    private suspend fun exportLocked(
+        captures: List<Capture>,
+        onOcrProgress: (current: Int, total: Int) -> Unit
+    ): ExportResult {
         deleteTemporaries(olderThan = null)
         if (!exportDirectory.isDirectory && !exportDirectory.mkdirs() && !exportDirectory.isDirectory) {
             throw IOException("Cannot create export directory")
@@ -70,14 +97,17 @@ class CaptureExporter(
         val zipFile = File(exportDirectory, "gastos-capturas-${ZipNameFormatter.format(now.atZone(Capture.ZONE))}.zip")
         var completed = false
         return try {
-            val missing =
+            val stats =
                 ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zip ->
-                    writeZip(zip, captures, now)
+                    writeZip(zip, captures, now, onOcrProgress)
                 }
             completed = true
-            ExportResult(zipFile, captures.size, missing)
+            ExportResult(zipFile, captures.size, stats.missingFileCount, stats.ocrFailureCount)
         } finally {
             if (!completed) zipFile.delete()
+            if (ocrEngine != null) {
+                withContext(NonCancellable) { ocrEngine.release() }
+            }
         }
     }
 
@@ -107,10 +137,18 @@ class CaptureExporter(
         }
     }
 
-    /** Escribe todo el zip y devuelve la cantidad de archivos omitidos por no existir. */
-    private suspend fun writeZip(zip: ZipOutputStream, captures: List<Capture>, exportedAt: Instant): Int {
+    /** Escribe todo el zip y devuelve cuántos archivos faltaron y en cuántos falló el OCR. */
+    private suspend fun writeZip(
+        zip: ZipOutputStream,
+        captures: List<Capture>,
+        exportedAt: Instant,
+        onOcrProgress: (current: Int, total: Int) -> Unit
+    ): ExportWriteStats {
         val addedEntries = mutableSetOf<String>()
+        val ocrTotal = if (ocrEngine != null) captures.count(OcrPolicy::shouldRun) else 0
+        var ocrCurrent = 0
         var missingTotal = 0
+        var ocrFailureTotal = 0
         val rows = JSONArray()
         for (capture in captures) {
             currentCoroutineContext().ensureActive()
@@ -122,7 +160,13 @@ class CaptureExporter(
                 if (capture.audioFile != null) missing += "audio"
             }
             missingTotal += missing.size
-            rows.put(capture.toJson(missing))
+            if (ocrEngine != null && OcrPolicy.shouldRun(capture)) {
+                ocrCurrent += 1
+                onOcrProgress(ocrCurrent, ocrTotal)
+            }
+            val ocrOutcome = resolveOcrForExport(capture, screenshotPresent = "screenshot" !in missing)
+            if (ocrOutcome.ocrErrorCode != null) ocrFailureTotal += 1
+            rows.put(ocrOutcome.capture.toJson(missing, ocrOutcome.ocrErrorCode))
         }
         val root =
             JSONObject()
@@ -137,7 +181,23 @@ class CaptureExporter(
         zip.putNextEntry(ZipEntry(JSON_ENTRY))
         zip.write(root.toString(JSON_INDENT).toByteArray(Charsets.UTF_8))
         zip.closeEntry()
-        return missingTotal
+        return ExportWriteStats(missingFileCount = missingTotal, ocrFailureCount = ocrFailureTotal)
+    }
+
+    private suspend fun resolveOcrForExport(capture: Capture, screenshotPresent: Boolean): ExportOcrOutcome {
+        val engine = ocrEngine
+        val decision = if (engine != null && screenshotPresent) OcrPolicy.evaluate(capture) else null
+        if (engine == null || decision !is OcrDecision.Run) return ExportOcrOutcome(capture)
+        val imageFile = fileStore.resolve(FileKind.SCREENSHOT, decision.screenshotFile)
+        return when (val result = engine.recognize(imageFile)) {
+            is OcrResult.Success -> {
+                val normalized = result.text.trim()
+                persistOcrText?.invoke(capture.id, normalized)
+                ExportOcrOutcome(capture.copy(ocrText = normalized))
+            }
+
+            is OcrResult.Failure -> ExportOcrOutcome(capture, ocrErrorCode = result.error.code)
+        }
     }
 
     /** @return `true` si el archivo quedó en el zip (o ya estaba); `false` si no hay nombre o falta. */
@@ -182,7 +242,7 @@ class CaptureExporter(
         zip.closeEntry()
     }
 
-    private fun Capture.toJson(missingFiles: List<String>): JSONObject = JSONObject()
+    private fun Capture.toJson(missingFiles: List<String>, ocrError: String? = null): JSONObject = JSONObject()
         .put("id", id)
         .put("createdAt", createdAt)
         .put("createdAtLocal", DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(createdAtLocal))
@@ -199,6 +259,7 @@ class CaptureExporter(
         .put("lastError", lastError ?: JSONObject.NULL)
         .put("processingStartedAt", processingStartedAt ?: JSONObject.NULL)
         .put("missingFiles", JSONArray(missingFiles))
+        .apply { if (ocrError != null) put("ocrError", ocrError) }
 
     companion object {
         /** Versión del formato de `captures.json`; sube si cambia la forma del JSON. */

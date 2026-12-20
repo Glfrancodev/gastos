@@ -211,6 +211,7 @@
     <string name="export_privacy_warning">El zip trae tus comprobantes, el texto leído y tus audios, y va sin cifrar. Compartilo solo con vos o con alguien de confianza, y borralo de donde lo guardes cuando ya no lo necesites.</string>
     <string name="export_action">Exportar y compartir</string>
     <string name="export_in_progress">Armando el zip…</string>
+    <string name="export_ocr_progress">Leyendo comprobantes %1$d/%2$d…</string>
     <string name="export_error">No se pudo armar el zip. Revisá que haya espacio en el celular y probá de nuevo.</string>
     <plurals name="export_omitted">
         <item quantity="one">%1$d archivo ya no estaba en el celular y quedó anotado en captures.json.</item>

@@ -76,9 +76,16 @@ class ExportScreenTest {
 
     @Test
     fun exportingShowsProgressAndDisablesTheButton() {
-        show(ExportUiState(captureCount = 3, phase = ExportPhase.Exporting))
+        show(ExportUiState(captureCount = 3, phase = ExportPhase.Exporting()))
 
         composeRule.onNodeWithText(text(R.string.export_in_progress)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun exportingWithOcrShowsReceiptProgressAndDisablesTheButton() {
+        show(ExportUiState(captureCount = 80, phase = ExportPhase.Exporting(ocrCurrent = 3, ocrTotal = 80)))
+
+        composeRule.onNodeWithText(text(R.string.export_ocr_progress, 3, 80)).assertIsNotEnabled()
     }
 
     @Test

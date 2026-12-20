@@ -25,7 +25,7 @@ private const val STOP_TIMEOUT_MS = 5_000L
 sealed interface ExportPhase {
     data object Idle : ExportPhase
 
-    data object Exporting : ExportPhase
+    data class Exporting(val ocrCurrent: Int = 0, val ocrTotal: Int = 0) : ExportPhase
 
     /** El zip está listo: la pantalla abre el selector de "Compartir" y avisa con `onShareLaunched`. */
     data class ReadyToShare(val file: File) : ExportPhase
@@ -75,12 +75,15 @@ class ExportViewModel(private val captureRepository: CaptureRepository, private 
         if (current is ExportPhase.Exporting || current is ExportPhase.ReadyToShare || current is ExportPhase.Sharing) {
             return
         }
-        phase.value = ExportPhase.Exporting
+        phase.value = ExportPhase.Exporting()
         omittedFiles.value = 0
         exportJob =
             viewModelScope.launch {
                 try {
-                    val result = exporter.export(captureRepository.observeAll().first())
+                    val result =
+                        exporter.export(captureRepository.observeAll().first()) { current, total ->
+                            phase.value = ExportPhase.Exporting(ocrCurrent = current, ocrTotal = total)
+                        }
                     omittedFiles.value = result.missingFileCount
                     phase.value = ExportPhase.ReadyToShare(result.file)
                 } catch (cancellation: CancellationException) {

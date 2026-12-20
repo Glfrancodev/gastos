@@ -10,6 +10,9 @@ import io.github.glfrancodev.gastos.data.DiskFileStore
 import io.github.glfrancodev.gastos.data.FileStore
 import io.github.glfrancodev.gastos.data.GastosDatabase
 import io.github.glfrancodev.gastos.export.CaptureExporter
+import io.github.glfrancodev.gastos.processing.ocr.CaptureOcrProcessor
+import io.github.glfrancodev.gastos.processing.ocr.MlKitOcrEngine
+import io.github.glfrancodev.gastos.processing.ocr.OcrEngine
 import io.github.glfrancodev.gastos.processing.openai.HttpOpenAiClient
 import io.github.glfrancodev.gastos.processing.openai.OpenAiClient
 import io.github.glfrancodev.gastos.settings.AiSettingsStore
@@ -41,8 +44,17 @@ class AppContainer(context: Context) {
     val fileStore: FileStore by lazy { DiskFileStore(appContext.filesDir) }
     val captureRepository: CaptureRepository by lazy { CaptureRepository(database, fileStore) }
     val categoryRepository: CategoryRepository by lazy { CategoryRepository(database) }
+    val ocrEngine: OcrEngine by lazy { MlKitOcrEngine() }
+    val captureOcrProcessor: CaptureOcrProcessor by lazy {
+        CaptureOcrProcessor(captureRepository, fileStore, ocrEngine)
+    }
     val captureExporter: CaptureExporter by lazy {
-        CaptureExporter(fileStore, CaptureExporter.directoryIn(appContext.cacheDir))
+        CaptureExporter(
+            fileStore = fileStore,
+            exportDirectory = CaptureExporter.directoryIn(appContext.cacheDir),
+            ocrEngine = ocrEngine,
+            persistOcrText = { id, text -> captureRepository.saveOcrTextIfAbsent(id, text) }
+        )
     }
     val bankAppsRepository: BankAppsRepository by lazy { BankAppsRepository.from(appContext) }
     val buttonPositionStore: ButtonPositionStore by lazy { ButtonPositionStore.from(appContext) }
